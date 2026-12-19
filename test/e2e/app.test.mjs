@@ -259,9 +259,19 @@ test('панели сдвигаются и раздвигаются: ширин�
     await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 });
     await page.mouse.move(x1, y1, { steps: 4 });
     await page.mouse.up();
-    await page.waitForTimeout(450); // размеры меняются с плавной анимацией
+    await settle();
   };
   const resizer = () => box('.side-resizer');
+  // размеры меняются с анимацией — ждём, пока перестанут меняться
+  const settle = async () => {
+    let prev = '';
+    for (let i = 0; i < 30; i++) {
+      const cur = JSON.stringify(await page.evaluate(() => ['#side', '#stage', '#pane-plan'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().width))));
+      if (cur === prev) return;
+      prev = cur;
+      await page.waitForTimeout(120);
+    }
+  };
   const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: ${a} ≈ ${b}`);
 
   // ширина панели справа: тянем левую границу на 100 px влево
@@ -282,8 +292,9 @@ test('панели сдвигаются и раздвигаются: ширин�
     const el = document.elementFromPoint(x, y);
     return `${el?.tagName}.${el?.className}`;
   }, [rz.x + rz.w / 2, side.y + 300]);
+  await page.waitForTimeout(300);
   await page.mouse.dblclick(rz.x + rz.w / 2, side.y + 300);
-  await page.waitForTimeout(450);
+  await settle();
   const dd = await page.evaluate(() => JSON.stringify({ downs: window.__downs, w: houseplan.layout.s.sideW }));
   near((await box('#side')).w, 312, 2, `двойной клик вернул ширину (под указателем ${at}, ${dd}, rz ${JSON.stringify(rz)})`);
 
@@ -291,8 +302,9 @@ test('панели сдвигаются и раздвигаются: ширин�
   let stage = await box('#stage');
   await drag(stage.x + stage.w / 2, stage.y + stage.h / 2, stage.x + stage.w * 0.3, stage.y + stage.h / 2);
   near((await box('#pane-plan')).w, stage.w * 0.3, 8, 'план занял 30%');
+  await page.waitForTimeout(300);
   await page.mouse.dblclick(stage.x + stage.w * 0.3, stage.y + stage.h / 2);
-  await page.waitForTimeout(450);
+  await settle();
   near((await box('#pane-plan')).w, stage.w * 0.5, 8, 'двойной клик — поровну');
 
   // Ctrl+\ скрывает и показывает панель, план с 3D занимают освободившееся место
@@ -302,15 +314,15 @@ test('панели сдвигаются и раздвигаются: ширин�
     window.addEventListener('keydown', (e) => window.__keys.push(`${e.code}|${e.key}|${e.ctrlKey}`), { capture: true });
   });
   await page.keyboard.press('Control+Backslash');
-  await page.waitForTimeout(500);
+  await settle();
   const hidden = await page.evaluate(() => ({ w: document.getElementById('side').offsetWidth, pressed: document.querySelector('.side-toggle').getAttribute('aria-pressed') }));
   const diag = await page.evaluate(() => JSON.stringify({ keys: window.__keys, modal: houseplan.modalOpen, layout: houseplan.state.layout, hidden: houseplan.layout.s.sideHidden, body: document.body.className, active: document.activeElement?.className }));
   assert.equal(hidden.w, 0, `панель скрыта ${diag}`);
   assert.equal(hidden.pressed, 'false');
   const wide = await box('#stage');
-  assert.ok(wide.w > stage.w + 250, 'сцена стала шире');
+  assert.ok(wide.w > stage.w + 250, `сцена стала шире: ${stage.w} → ${wide.w}`);
   await page.keyboard.press('Control+Backslash');
-  await page.waitForTimeout(500);
+  await settle();
   near((await box('#side')).w, 312, 2, 'панель вернулась');
 
   // утянули границу панели к краю — свернулась; кнопка в шапке показывает снова
@@ -320,13 +332,13 @@ test('панели сдвигаются и раздвигаются: ширин�
   await drag(rz.x + rz.w / 2, side.y + 300, vw - 40, side.y + 300);
   assert.equal(await page.evaluate(() => document.getElementById('side').offsetWidth), 0, 'свернулась у края');
   await page.click('.side-toggle');
-  await page.waitForTimeout(500);
+  await settle();
   near((await box('#side')).w, 312, 2, 'кнопка в шапке показала панель');
 
   // открыть вкладку на скрытой панели (например, ИИ) — панель появляется сама
   await page.evaluate(() => houseplan.layout.setSideHidden(true));
   await page.evaluate(() => houseplan.ui.side.open('checks'));
-  await page.waitForTimeout(500);
+  await settle();
   assert.ok((await box('#side')).w > 300, 'панель показалась при открытии вкладки');
   await page.evaluate(() => houseplan.layout.reset());
 });
