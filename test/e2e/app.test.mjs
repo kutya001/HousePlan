@@ -242,6 +242,76 @@ test('ИИ-помощник (API подменён): ключ, постройка
   await page.unroute('https://api.anthropic.com/**');
 });
 
+test('панели сдвигаются и раздвигаются: ширина панели, граница плана и 3D, скрыть панель', async () => {
+  await page.evaluate(() => {
+    houseplan.layout.reset();
+    houseplan.setViewMode('split');
+    document.activeElement?.blur?.();
+  });
+  await page.waitForTimeout(400);
+  const box = (sel) => page.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  }, sel);
+  const drag = async (x0, y0, x1, y1) => {
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 });
+    await page.mouse.move(x1, y1, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: ${a} ≈ ${b}`);
+
+  // ширина панели справа: тянем левую границу на 100 px влево
+  let side = await box('#side');
+  near(side.w, 312, 2, 'ширина по умолчанию');
+  await drag(side.x, side.y + 300, side.x - 100, side.y + 300);
+  side = await box('#side');
+  near(side.w, 412, 4, 'панель стала шире');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('houseplan.layout.v1')));
+  near(saved.sideW, 412, 4, 'ширина запомнилась');
+  // двойной клик — как было
+  await page.mouse.dblclick(side.x, side.y + 300);
+  await page.waitForTimeout(150);
+  near((await box('#side')).w, 312, 2, 'двойной клик вернул ширину');
+
+  // граница плана и 3D
+  let stage = await box('#stage');
+  await drag(stage.x + stage.w / 2, stage.y + stage.h / 2, stage.x + stage.w * 0.3, stage.y + stage.h / 2);
+  near((await box('#pane-plan')).w, stage.w * 0.3, 8, 'план занял 30%');
+  await page.mouse.dblclick(stage.x + stage.w * 0.3, stage.y + stage.h / 2);
+  await page.waitForTimeout(150);
+  near((await box('#pane-plan')).w, stage.w * 0.5, 8, 'двойной клик — поровну');
+
+  // Ctrl+\ скрывает и показывает панель, план с 3D занимают освободившееся место
+  await page.keyboard.press('Control+Backslash');
+  await page.waitForTimeout(200);
+  const hidden = await page.evaluate(() => ({ w: document.getElementById('side').offsetWidth, pressed: document.querySelector('.side-toggle').getAttribute('aria-pressed') }));
+  assert.equal(hidden.w, 0, 'панель скрыта');
+  assert.equal(hidden.pressed, 'false');
+  const wide = await box('#stage');
+  assert.ok(wide.w > stage.w + 250, 'сцена стала шире');
+  await page.keyboard.press('Control+Backslash');
+  await page.waitForTimeout(200);
+  near((await box('#side')).w, 312, 2, 'панель вернулась');
+
+  // утянули границу панели к краю — свернулась; кнопка в шапке показывает снова
+  side = await box('#side');
+  const vw = await page.evaluate(() => window.innerWidth);
+  await drag(side.x, side.y + 300, vw - 40, side.y + 300);
+  assert.equal(await page.evaluate(() => document.getElementById('side').offsetWidth), 0, 'свернулась у края');
+  await page.click('.side-toggle');
+  await page.waitForTimeout(200);
+  near((await box('#side')).w, 312, 2, 'кнопка в шапке показала панель');
+
+  // открыть вкладку на скрытой панели (например, ИИ) — панель появляется сама
+  await page.evaluate(() => houseplan.layout.setSideHidden(true));
+  await page.evaluate(() => houseplan.ui.side.open('checks'));
+  assert.ok((await box('#side')).w > 300, 'панель показалась при открытии вкладки');
+  await page.evaluate(() => houseplan.layout.reset());
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(errors, []);
 });

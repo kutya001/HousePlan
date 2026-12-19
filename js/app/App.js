@@ -34,6 +34,7 @@ import { CommandPalette } from '../ui/CommandPalette.js';
 import { View3DBar } from '../ui/View3DBar.js';
 import { SelectionBar } from '../ui/SelectionBar.js';
 import { HintPill } from '../ui/HintPill.js';
+import { PaneLayout } from './paneLayout.js';
 
 const VIEW_KEY = 'houseplan.view.v1';
 const $ = (id) => document.getElementById(id);
@@ -75,6 +76,8 @@ export class App {
     this.ui.variants = new VariantsDialog(this);
     this.ui.palette = new CommandPalette(this);
     this.ui.side = new SidePanel(this, $('side'));
+    // сдвигаемые и раздвигаемые панели: ширина панели справа, граница плана и 3D
+    this.layout = new PaneLayout(this, { side: $('side'), stage: $('stage') });
     this.ui.topbar = new TopBar(this, $('topbar'));
     this.ui.toolbar = new Toolbar(this, $('rail'));
     this.ui.bottombar = new BottomBar(this, $('bottombar'));

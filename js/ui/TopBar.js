@@ -83,12 +83,17 @@ export class TopBar {
         h('button', { class: 'icon-btn', 'data-tip': 'Поиск команд · Ctrl+K', 'aria-label': 'Поиск команд', onclick: () => app.ui.palette.open() }, icon('search')),
         h('button', { class: 'icon-btn', 'data-tip': 'Настройки', 'aria-label': 'Настройки', onclick: () => app.ui.settings.open() }, icon('settings')),
         h('button', { class: 'icon-btn', 'data-tip': 'Справка · F1', 'aria-label': 'Справка', onclick: () => app.ui.help.open() }, icon('help')),
-        h('button', { class: 'icon-btn side-toggle', 'aria-label': 'Панель свойств', 'data-tip': 'Свойства и каталог', onclick: () => app.ui.side.toggle() }, icon('panel')),
+        (this.sideBtn = h('button', { class: 'icon-btn side-toggle', 'aria-label': 'Панель справа', 'aria-pressed': 'true', 'data-tip': 'Панель справа: этажи, свойства, каталог · Ctrl+\\', onclick: () => app.ui.side.toggle() }, icon('panel'))),
       ),
     );
     this._syncHistory();
     this._syncView();
     this._syncLevel();
+    // кнопка показывает, видна ли панель справа
+    const syncSide = () => this.sideBtn?.setAttribute('aria-pressed', String(!!app.ui.side?.isOpen));
+    app.bus.on('panes:changed', syncSide);
+    app.bus.on('sheet:changed', syncSide);
+    syncSide();
   }
 
   _fileItems() {

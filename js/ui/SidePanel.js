@@ -75,7 +75,10 @@ export class SidePanel {
   }
 
   get isOpen() {
-    return document.body.classList.contains(this.app.state.isPhone ? 'sheet-open' : 'side-open');
+    const st = this.app.state;
+    // на компьютере панель на экране, пока пользователь её не скрыл
+    if (st.layout === 'desktop') return !this.app.layout?.sideHidden;
+    return document.body.classList.contains(st.isPhone ? 'sheet-open' : 'side-open');
   }
 
   showTab(id) {
@@ -92,6 +95,8 @@ export class SidePanel {
   /** Открыть панель на вкладке. size — для шторки телефона: 'half' | 'full'. */
   open(tab = this.tab, size = 'half') {
     const state = this.app.state;
+    // скрытая на компьютере панель показывается, когда её зовут (ИИ, проверка, свойства)
+    if (state.layout === 'desktop' && this.app.layout?.sideHidden) this.app.layout.setSideHidden(false);
     if (tab === 'levels' && !state.isPhone) {
       this.showTab('properties');
       if (state.compact) document.body.classList.add('side-open');
@@ -115,6 +120,11 @@ export class SidePanel {
   }
 
   toggle(tab) {
+    if (this.app.state.layout === 'desktop' && this.app.layout) {
+      if (this.isOpen && (!tab || tab === this.tab)) this.app.layout.toggleSide();
+      else this.open(tab || this.tab);
+      return;
+    }
     if (this.isOpen && (!tab || tab === this.tab)) this.close();
     else this.open(tab || this.tab);
   }

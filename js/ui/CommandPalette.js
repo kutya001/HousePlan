@@ -37,6 +37,8 @@ export class CommandPalette {
     cmd('Вид: план', 'plan', () => app.setViewMode('plan'), 'Вид · 1');
     cmd('Вид: план и 3D', 'split', () => app.setViewMode('split'), 'Вид · 2');
     cmd('Вид: 3D', 'cube', () => app.setViewMode('3d'), 'Вид · 3');
+    cmd('Панель справа: скрыть или показать', 'panel', () => app.ui.side.toggle(), 'Вид · Ctrl+\\');
+    cmd('Размеры панелей — как было', 'panel', () => app.layout?.reset(), 'Вид');
     cmd('Прогулка манекеном 170 см', 'person', () => app.walk(), '3D');
     cmd('Прогулка: появляться у входа на участке', 'home', () => app.state.setSetting('walkSpawn', 'entrance'), '3D');
     cmd('Прогулка: появляться в доме, на активном этаже', 'room', () => app.state.setSetting('walkSpawn', 'inside'), '3D');

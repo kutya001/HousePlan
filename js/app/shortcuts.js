@@ -65,6 +65,9 @@ export const SHORTCUT_HELP = [
     ['PageUp / PageDown', 'Этаж выше / ниже'],
     ['Колесо, + / −', 'Масштаб'],
     ['Home', 'Показать весь дом'],
+    ['Ctrl+\\', 'Скрыть / показать панель справа'],
+    ['Тянуть границу панели', 'Шире или уже; к краю — свернуть; двойной клик — как было'],
+    ['Тянуть границу плана и 3D', 'Больше места плану или 3D; двойной клик — поровну'],
     ['Пробел + мышь, правая кнопка', 'Сдвинуть план'],
   ]],
   ['Прогулка манекеном (3D)', [
@@ -122,6 +125,7 @@ export function setupShortcuts(app) {
       else if (code === 'KeyO') app.file.open();
       else if (code === 'KeyK') app.ui.palette.open();
       else if (code === 'Comma') app.ui.settings.open();
+      else if (code === 'Backslash' || code === 'IntlBackslash') app.ui.side.toggle();
       else handled = false;
     } else if (code === 'Delete' || code === 'Backspace') cmd.deleteSelection();
     else if (code === 'Escape') {
