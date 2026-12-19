@@ -10,7 +10,7 @@ const cache = new Map();
 const highlightCache = new Map();
 
 /** Глубина рельефа по рисункам (bumpScale): кладка и камень — заметнее, доска и черепица — слабее. */
-const RELIEF = { brick: 2.2, stone: 2.6, blockwork: 1.6, paving: 1.8, tiles: 2, metal: 1.6, shingle: 1.2, siding: 1.4, timber: 1.6, log: 2.4, wood: 1, profsheet: 2, seam: 1.6, slate: 1.6, ondulin: 2, walltile: 0.8, panels: 0.8, gravel: 1.4, plaster: 0.5, concrete: 0.5, picket: 1.2, deck: 1.2 };
+const RELIEF = { brick: 2.2, stone: 2.6, blockwork: 1.6, paving: 1.8, tiles: 2, metal: 1.6, shingle: 1.2, siding: 1.4, timber: 1.6, log: 2.4, wood: 1, profsheet: 2, seam: 1.6, slate: 1.6, ondulin: 2, walltile: 0.8, panels: 0.8, gravel: 1.4, soil: 1.2, plaster: 0.5, concrete: 0.5, picket: 1.2, deck: 1.2 };
 let quality = 'medium';
 
 /** Качество графики: на «быстром» материалы без рельефа. Меняется вместе с пересборкой сцены. */
@@ -20,7 +20,7 @@ export function setQuality(q) {
 
 export function mat(color, opts = {}) {
   const map = TEX.on && opts.map ? opts.map : '';
-  const key = `${quality === 'low' ? 'L' : ''}${color}|${opts.roughness ?? 0.85}|${opts.metalness ?? 0}|${opts.opacity ?? 1}|${opts.emissive ?? ''}|${map}`;
+  const key = `${quality === 'low' ? 'L' : ''}${color}|${opts.roughness ?? 0.85}|${opts.metalness ?? 0}|${opts.opacity ?? 1}|${opts.emissive ?? ''}|${opts.emissiveIntensity ?? ''}|${map}`;
   if (!cache.has(key)) {
     const m = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
@@ -67,10 +67,15 @@ export const lampGlowMat = new THREE.MeshStandardMaterial({
 
 export function setLampGlow(k, windows = true) {
   lampGlowMat.emissiveIntensity = 1.6 * k;
-  const g = glassMat();
-  g.emissive = g.emissive || new THREE.Color();
+  // светятся только окна: у стеклянных перил и мебели свой материал
+  const g = windowGlassMat();
   g.emissive.set('#ffc477');
   g.emissiveIntensity = windows ? 0.85 * k : 0;
+}
+
+/** Стекло окон и дверей — отдельный материал: вечером светится тёплым светом. */
+export function windowGlassMat() {
+  return mat('#a9cde3', { roughness: 0.04, metalness: 0.25, opacity: 0.36, emissive: '#000000', emissiveIntensity: 0 });
 }
 
 export function glassMat() {

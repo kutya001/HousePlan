@@ -4,7 +4,7 @@
  * копия кладётся в кэш; без сети приложение открывается из кэша.
  * Файлы попадают в кэш по мере использования (3D — после первого открытия 3D-вида).
  */
-const CACHE = 'houseplan-v15';
+const CACHE = 'houseplan-v16';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -56,7 +56,9 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     // no-cache — сверять файл с сервером, а не брать из HTTP-кэша браузера: после обновления
     // сайта нельзя получить половину модулей старыми (GitHub Pages разрешает кэш на 10 минут)
-    Promise.race([fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }), timeout(6000)])
+    // модули ждём дольше: на медленной сети часть модулей из старого кэша и часть свежих
+    // после обновления сайта не стыкуются («does not provide an export named …»)
+    Promise.race([fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }), timeout(req.destination === 'script' ? 20000 : 6000)])
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
@@ -64,6 +66,12 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('./index.html'))),
+      .catch(() =>
+        caches
+          .match(req, { ignoreSearch: true })
+          // index.html — только для страниц; модуль или картинка без сети получают ошибку сети,
+          // а не HTML (иначе вместо понятной ошибки — «неверный MIME-тип»)
+          .then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())),
+      ),
   );
 });

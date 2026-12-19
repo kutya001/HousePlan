@@ -350,7 +350,7 @@ export function registerPatterns(defs) {
 
 /** Какой текстурой покрыть пол из данного материала. */
 export const FLOOR_TEXTURE = { parquet: 'parquet', laminate: 'laminate', tile: 'tile', stone: 'floorstone', carpet: 'carpet', concrete: 'concrete' };
-export const ZONE_TEXTURE = { lawn: 'grass', paving: 'paving', deck: 'deck', gravel: 'gravel', asphalt: 'concrete', soil: 'carpet' };
+export const ZONE_TEXTURE = { lawn: 'grass', paving: 'paving', deck: 'deck', gravel: 'gravel', asphalt: 'concrete', soil: 'soil' };
 
 export function patternTexture(kind) {
   if (cache.has(kind)) return cache.get(kind);

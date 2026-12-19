@@ -2,8 +2,8 @@
  * Команды уровня приложения: их вызывают кнопки, меню и горячие клавиши.
  * Каждая команда — один шаг истории.
  */
-import { getEntity, removeEntity, removeLevel, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel } from '../model/project.js';
-import { duplicateEntities, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel } from '../model/operations.js';
+import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel } from '../model/project.js';
+import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel } from '../model/operations.js';
 import { fmtLen } from '../core/format.js';
 import { createRoom } from '../model/factories.js';
 import { findFaces } from '../geometry/roomDetect.js';
@@ -144,16 +144,15 @@ export class Commands {
     const sel = this.state.selection;
     if (!sel.length) return false;
     this.store.commit((p) => {
+      // как при перетаскивании мышью: соседние стены, Т-примыкания и вершины комнат
+      // едут вместе со стеной, углы не рвутся
+      const MOVABLE = ['wall', 'item', 'stair', 'roof', 'room', 'zone', 'site'];
+      for (const r of collectMoveRefs(p, sel.filter((s) => MOVABLE.includes(s.kind)))) r.set({ x: r.orig.x + dx, y: r.orig.y + dy });
       for (const s of sel) {
+        if (MOVABLE.includes(s.kind) || s.kind === 'opening') continue;
         const e = getEntity(p, s.kind, s.id);
         if (!e) continue;
-        if (s.kind === 'wall') {
-          e.x1 += dx;
-          e.x2 += dx;
-          e.y1 += dy;
-          e.y2 += dy;
-        } else if (e.points) e.points.forEach((q) => ((q.x += dx), (q.y += dy)));
-        else if (s.kind === 'site') p.site.boundary.forEach((q) => ((q.x += dx), (q.y += dy)));
+        if (e.points) e.points.forEach((q) => ((q.x += dx), (q.y += dy)));
         else if ('x' in e) {
           e.x += dx;
           e.y += dy;
@@ -233,6 +232,7 @@ export class Commands {
     this.store.commit((p) => {
       const [l] = p.levels.splice(i, 1);
       p.levels.splice(j, 0, l);
+      renumberLevels(p); // «1 этаж» после перестановки снова первый
     });
   }
 

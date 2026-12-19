@@ -135,6 +135,7 @@ export class View3D {
   }
 
   setVisible(v) {
+    const was = this.visible;
     this.visible = v;
     this.edit?.render();
     if (v) {
@@ -144,8 +145,11 @@ export class View3D {
         this.frame();
         this.framedOnce = true;
       }
-      this._last = performance.now();
-      requestAnimationFrame(this._loop);
+      // цикл отрисовки один: повторный вызов не запускает второй (иначе сцена рисуется N раз за кадр)
+      if (!was) {
+        this._last = performance.now();
+        requestAnimationFrame(this._loop);
+      }
     } else if (this.walking) this.character.stop();
   }
 
@@ -227,7 +231,11 @@ export class View3D {
   }
 
   _fitShadow() {
-    const box = new THREE.Box3().setFromObject(this.root);
+    // габариты построек без участка: плоскость земли (160 м и больше) растягивала тень
+    // на всю карту — она выходила размытой и «лесенкой»
+    const box = new THREE.Box3();
+    for (const ch of this.root.children) if (ch.name !== 'site') box.expandByObject(ch);
+    if (box.isEmpty()) box.setFromObject(this.root);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());

@@ -161,4 +161,15 @@ export function setupShortcuts(app) {
     app.editor.keyUp(ev);
     app.view3d?.keyUp(ev);
   });
+
+  // окно потеряло фокус (Alt+Tab): keyup уже не придёт — отпускаем всё,
+  // иначе манекен идёт сам, а левая кнопка так и двигает план «пробелом»
+  const releaseKeys = () => {
+    if (app.editor.spaceDown) app.editor.keyUp({ code: 'Space' });
+    app.view3d?.character?.keys?.clear();
+  };
+  window.addEventListener('blur', releaseKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseKeys();
+  });
 }

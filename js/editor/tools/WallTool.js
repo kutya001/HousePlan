@@ -197,9 +197,13 @@ export class WallTool extends Tool {
       this.render();
       return true;
     }
-    if (ev.key === 'Backspace' && this.input) {
-      this.input = this.input.slice(0, -1);
-      this.render();
+    // Backspace стирает цифру длины, а без неё — последнюю точку цепочки
+    // (раньше уходил в «Удалить выделенное» и стирал выделенную комнату)
+    if (ev.key === 'Backspace') {
+      if (this.input) {
+        this.input = this.input.slice(0, -1);
+        this.render();
+      } else this.undoPoint();
       return true;
     }
     if (ev.key === 'Enter') {

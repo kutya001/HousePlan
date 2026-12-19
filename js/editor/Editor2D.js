@@ -118,6 +118,8 @@ export class Editor2D {
 
   resize() {
     const rect = this.container.getBoundingClientRect();
+    // план скрыт (режим «3D») — размер не трогаем, иначе при возврате масштаб сбрасывается
+    if (rect.width < 2 || rect.height < 2) return;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));

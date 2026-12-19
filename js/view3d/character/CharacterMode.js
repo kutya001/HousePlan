@@ -57,6 +57,9 @@ export class CharacterMode {
     this.anim = new Animator();
     this.view.scene.add(this.model.root);
     this.cam = new FollowCamera(this.view.camera);
+    // новая камера всегда «со спины»: сбрасываем запомненный режим прошлой прогулки
+    this._fp = false;
+    this._drag = null;
     // смотрим туда же, куда смотрела камера (точка у входа повернёт лицом к дому)
     const dir = new THREE.Vector3();
     this.view.camera.getWorldDirection(dir);
@@ -115,6 +118,8 @@ export class CharacterMode {
     this.hud.destroy();
     this.keys.clear();
     this.joy = { x: 0, y: 0 };
+    // палец, который ещё тащил камеру, иначе блокирует касания в следующей прогулке
+    this._drag = null;
     this.app.bus.emit('character:moved', { active: false });
     if (!silent) this.view.onWalkEnd();
   }
@@ -174,6 +179,7 @@ export class CharacterMode {
   onProjectChanged() {
     if (!this.active) return;
     this.cam.resetFade(false); // сцена новая — старые сетки уже не в ней
+    this._doorGeomsFor = null; // стены и двери могли сдвинуться — геометрию дверей заново
     this.world = this._buildWorld();
     this.ctrl.setWorld(this.world);
   }

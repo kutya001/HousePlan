@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import { box, mergeGeometries, mesh, prism3D, planarUV } from '../meshUtils.js';
-import { mat, glassMat, TEX } from '../materials.js';
+import { mat, windowGlassMat, TEX } from '../materials.js';
 import { pointOnWall } from '../../geometry/wallGeometry.js';
 import { openingLook, archRise } from '../../model/openings.js';
 
@@ -39,7 +39,7 @@ export function buildOpening(g, o, base, wallH, wallMats = null) {
     leaf: mat(look.leafColor, { roughness: look.leaf === 'metal' || look.gate ? 0.45 : 0.6, metalness: look.leaf === 'metal' ? 0.3 : 0 }),
     trim: mat(shade(look.leafColor, 0.82), { roughness: 0.6 }),
     metal: mat('#9aa1a8', { roughness: 0.35, metalness: 0.6 }),
-    glass: glassMat(),
+    glass: windowGlassMat(),
   };
   const add = (host, list, material, cast = true) => {
     const geo = mergeGeometries(list.filter(Boolean));

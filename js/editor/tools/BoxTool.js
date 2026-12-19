@@ -156,8 +156,9 @@ export class BoxTool extends Tool {
       this.render();
       return true;
     }
-    if (ev.key === 'Backspace' && this.input) {
-      this.input = this.input.slice(0, -1);
+    // во время рисования коробки Backspace не должен удалять выделенное
+    if (ev.key === 'Backspace') {
+      if (this.input) this.input = this.input.slice(0, -1);
       this.render();
       return true;
     }
