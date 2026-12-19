@@ -75,7 +75,10 @@ export function setLampGlow(k, windows = true) {
 
 /** Стекло окон и дверей — отдельный материал: вечером светится тёплым светом. */
 export function windowGlassMat() {
-  return mat('#a9cde3', { roughness: 0.04, metalness: 0.25, opacity: 0.36, emissive: '#000000', emissiveIntensity: 0 });
+  const m = mat('#a9cde3', { roughness: 0.04, metalness: 0.25, opacity: 0.36, emissive: '#000000', emissiveIntensity: 0 });
+  // окна заметнее отражают небо и облака — как настоящее стекло на фасаде
+  m.envMapIntensity = 2.2;
+  return m;
 }
 
 export function glassMat() {

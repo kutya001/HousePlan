@@ -283,14 +283,40 @@ const PATTERNS = {
   },
   // ── участок ──
   grass: {
-    period: [3, 3],
-    px: [256, 256],
+    period: [4, 4],
+    px: [512, 512],
     draw(g, w, h, r) {
-      g.fillStyle = gray(0.92);
+      g.fillStyle = gray(0.86);
       g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 2600; i++) {
-        g.fillStyle = `rgba(0,0,0,${0.03 + r() * 0.08})`;
-        g.fillRect(r() * w, r() * h, 1, 2 + r() * 3);
+      // крупные пятна: где трава гуще и темнее, где выгорела — без них газон «пластиковый».
+      // Каждое пятно рисуется ещё и со сдвигом на период — стыки повтора не видны
+      for (let i = 0; i < 26; i++) {
+        const x = r() * w;
+        const y = r() * h;
+        const rad = 30 + r() * 70;
+        const dark = r() < 0.55;
+        for (const ox of [-w, 0, w])
+          for (const oy of [-h, 0, h]) {
+            const grd = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+            grd.addColorStop(0, dark ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.10)');
+            grd.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = grd;
+            g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+          }
+      }
+      // травинки: тёмные и светлые штрихи с наклоном
+      g.lineCap = 'round';
+      for (let i = 0; i < 9000; i++) {
+        const x = r() * w;
+        const y = r() * h;
+        const len = 2 + r() * 5;
+        const lean = (r() - 0.5) * 2.5;
+        g.strokeStyle = r() < 0.7 ? `rgba(0,0,0,${0.05 + r() * 0.1})` : `rgba(255,255,255,${0.05 + r() * 0.12})`;
+        g.lineWidth = 0.8 + r() * 0.8;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + lean, y - len);
+        g.stroke();
       }
     },
   },

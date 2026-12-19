@@ -30,6 +30,62 @@ function cone(r, h, x, y, z, seg = 10) {
   return g;
 }
 
+/** Гладкий детерминированный «шум» по направлению — бугры кроны, без случайности между сборками. */
+function lumps(x, y, z, seed) {
+  return (
+    Math.sin(x * 3.1 + seed) * Math.sin(y * 2.7 + seed * 1.7) * 0.5 +
+    Math.sin(z * 3.7 - seed * 0.6 + x * 1.3) * 0.35 +
+    Math.sin((x + y + z) * 6.3 + seed * 2.1) * 0.15
+  );
+}
+
+/**
+ * Комок листвы: сфера с буграми (не идеальный шар — так крона выглядит живой).
+ * Вершины смещаются функцией направления, поэтому стыки граней не расходятся.
+ */
+function foliage(r, x, y, z, sy = 1, seed = 1, rough = 0.22) {
+  const g = new THREE.IcosahedronGeometry(r, 2);
+  const pos = g.attributes.position;
+  const nor = g.attributes.normal;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i).normalize();
+    const k = 1 + rough * lumps(v.x, v.y, v.z, seed);
+    nor.setXYZ(i, v.x, v.y, v.z);
+    pos.setXYZ(i, v.x * r * k, v.y * r * k * sy, v.z * r * k);
+  }
+  g.translate(x, y, z);
+  return g;
+}
+
+/** Ярус ели: конус с неровным «рваным» краем лап. */
+function conTier(r, h, y, seed, seg = 14) {
+  const g = new THREE.ConeGeometry(r, h, seg, 1, true);
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const py = pos.getY(i);
+    if (py > -h / 2 + 1e-4) continue; // только нижнее кольцо
+    const a = Math.atan2(pos.getZ(i), pos.getX(i));
+    const k = 1 + 0.12 * Math.sin(a * 7 + seed) + 0.06 * Math.sin(a * 13 - seed);
+    pos.setX(i, pos.getX(i) * k);
+    pos.setZ(i, pos.getZ(i) * k);
+    pos.setY(i, py - 0.05 * h * (1 + Math.sin(a * 5 + seed)));
+  }
+  g.computeVertexNormals();
+  g.translate(0, y + h / 2, 0);
+  return g;
+}
+
+/** Ветка от ствола: наклонённый цилиндр. */
+function branch(len, r, y, ang, tilt) {
+  const g = new THREE.CylinderGeometry(r * 0.6, r, len, 6);
+  g.translate(0, len / 2, 0);
+  g.rotateZ(tilt);
+  g.rotateY(ang);
+  g.translate(0, y, 0);
+  return g;
+}
+
 function legs(add, w, d, h, r = 0.025, inset = 0.06, color = WOOD) {
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(cylinder(r, h, sx * (w / 2 - inset), 0, sz * (d / 2 - inset), 8), color);
 }
@@ -421,29 +477,54 @@ const B = {
 
   // ── Участок ──
   tree(add, w, d, h, c) {
-    add(cylinder(0.14, h * 0.45, 0, 0, 0, 8, 0.1), '#6b4e36');
-    add(sphere(Math.min(w, d) * 0.42, 0, h * 0.62, 0, (h * 0.55) / Math.min(w, d)), c);
-    add(sphere(Math.min(w, d) * 0.28, w * 0.15, h * 0.78, -d * 0.08, 0.9), lighten(c));
+    // ствол сужается кверху, две ветки уходят в крону
+    const R = Math.min(w, d) / 2;
+    const seed = (w * 7.3 + h * 3.1) % 10;
+    const trunkR = Math.max(0.09, Math.min(0.22, h * 0.025));
+    add(cylinder(trunkR, h * 0.55, 0, 0, 0, 9, trunkR * 0.55), '#5e4632');
+    add(branch(R * 0.75, trunkR * 0.55, h * 0.38, 0.6, 0.85), '#5e4632');
+    add(branch(R * 0.65, trunkR * 0.5, h * 0.45, 3.4, 0.75), '#5e4632');
+    // крона из нескольких комков: внизу и внутри — темнее, сверху на солнце — светлее
+    const shade = darken(c);
+    const light = lighten(c);
+    const cy = h * 0.64;
+    const ry = (h * 0.5) / 2;
+    add(foliage(R * 0.62, 0, cy, 0, ry / (R * 0.62), seed), c);
+    for (let i = 0; i < 5; i++) {
+      const a = seed + i * 1.257;
+      const rr = R * (0.36 + 0.06 * Math.sin(a * 3));
+      const up = i % 2 ? 0.12 : -0.08;
+      add(foliage(rr, Math.cos(a) * R * 0.5, cy + h * up, Math.sin(a) * R * 0.5, 0.85, a), up < 0 ? shade : c);
+    }
+    add(foliage(R * 0.38, R * 0.08, h * 0.86, -R * 0.06, 0.8, seed + 4), light);
   },
   fruit_tree(add, w, d, h, c) {
     B.tree(add, w, d, h, c);
-    for (let i = 0; i < 6; i++) {
-      const a = i * 1.1;
-      add(sphere(0.07, Math.cos(a) * w * 0.38, h * (0.5 + (i % 3) * 0.08), Math.sin(a) * d * 0.38, 1, 0), '#c8433a');
+    for (let i = 0; i < 10; i++) {
+      const a = i * 1.9;
+      const rr = Math.min(w, d) * (0.42 + (i % 2) * 0.06);
+      add(sphere(0.06, Math.cos(a) * rr, h * (0.5 + (i % 4) * 0.07), Math.sin(a) * rr, 1, 1), '#c8433a');
     }
   },
   conifer(add, w, d, h, c) {
-    add(cylinder(0.12, h * 0.25, 0, 0, 0, 8), '#5b4330');
+    add(cylinder(0.12, h * 0.3, 0, 0, 0, 8, 0.06), '#4f3a2a');
     const r = Math.min(w, d) / 2;
-    add(cone(r, h * 0.5, 0, h * 0.15, 0, 10), c);
-    add(cone(r * 0.78, h * 0.42, 0, h * 0.38, 0, 10), c);
-    add(cone(r * 0.55, h * 0.35, 0, h * 0.62, 0, 10), c);
+    const seed = (w * 5.1 + h) % 10;
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const tr = r * (1 - t * 0.82);
+      const th = h * 0.34 * (1 - t * 0.35);
+      add(conTier(tr, th, h * (0.12 + t * 0.7), seed + i), i % 2 ? darken(c) : c);
+    }
   },
   bush(add, w, d, h, c) {
-    const g = sphere(0.5, 0, 0, 0, 1, 1);
-    g.scale(w, h, d);
-    g.translate(0, h * 0.5, 0);
-    add(g, c);
+    // несколько комков разного размера вместо одного шара
+    const seed = (w * 3.7 + d) % 10;
+    const r = Math.min(w, d) / 2;
+    add(foliage(r * 0.8, 0, h * 0.48, 0, (h * 0.5) / (r * 0.8), seed, 0.18), c);
+    add(foliage(r * 0.55, r * 0.42, h * 0.38, r * 0.2, (h * 0.42) / (r * 0.55), seed + 2, 0.2), darken(c));
+    add(foliage(r * 0.5, -r * 0.38, h * 0.42, -r * 0.18, (h * 0.45) / (r * 0.5), seed + 5, 0.2), lighten(c));
   },
   flowerbed(add, w, d, h, c) {
     add(box(w, h * 0.7, d), '#7d6048');

@@ -28,8 +28,10 @@ export function buildSite(project) {
     { x: cx + half, y: cy + half },
     { x: cx - half, y: cy + half },
   ];
-  const ground = groundLayer(square, -0.03, -0.01, pits);
-  if (ground) group.add(mesh(ground, mat('#cdd5c3', { roughness: 1 }), null, { cast: false }));
+  // земля за участком — луговая трава, чуть суше и темнее газона; дальше тает в дымке
+  let ground = groundLayer(square, -0.03, -0.01, pits);
+  if (ground && TEX.on) ground = planarUV(ground);
+  if (ground) group.add(mesh(ground, mat('#a7b58c', { roughness: 1, map: 'grass' }), null, { cast: false }));
   buildPitSoil(pitList, group);
 
   let lawn = groundLayer(b, -0.01, 0.01, pits);
