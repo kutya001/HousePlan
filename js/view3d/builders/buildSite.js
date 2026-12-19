@@ -21,6 +21,9 @@ export function buildSite(project) {
   // котлован под домом вырезаем чуть шире наружных стен подвала: иначе срез газона и
   // откосы лежат в одной плоскости со стенами и в разрезе «мерцают» (z-fighting)
   const pits = pitList.map((p) => (p.kind === 'house' ? padPolygon(p.poly, PIT_PAD) : p.poly));
+  // покрытия участка у котлована — ещё на 4 мм дальше: срезы газона и дорожки иначе
+  // в одной плоскости и тоже «мерцают» (у приямков края прячутся в подпорных стенках)
+  const zonePits = pitList.map((p) => (p.kind === 'house' ? padPolygon(p.poly, PIT_PAD + 0.004) : p.poly));
   const cx = (bb.minX + bb.maxX) / 2;
   const cy = (bb.minY + bb.maxY) / 2;
   const half = size / 2;
@@ -44,7 +47,7 @@ export function buildSite(project) {
     const m = ZONE_MATERIALS[z.material] || ZONE_MATERIALS.lawn;
     const top = z.material === 'water' ? 0.015 : z.material === 'deck' ? 0.12 : 0.03;
     // ямы вырезаем и из дорожек, террас, грядок: покрытие не висит над подвалом и ступенями приямка
-    let geo = groundLayer(z.points, 0, top, pits);
+    let geo = groundLayer(z.points, 0, top, zonePits);
     if (!geo) continue;
     if (TEX.on && ZONE_TEXTURE[z.material]) geo = planarUV(geo);
     const material = z.material === 'water' ? mat(m.color, { roughness: 0.1, metalness: 0.1 }) : mat(m.color, { roughness: 0.95, map: ZONE_TEXTURE[z.material] });
@@ -117,18 +120,15 @@ function buildPitSoil(pitList, group) {
       for (let s = 0; s < k; s++) {
         const p = { x: a.x + ((c.x - a.x) * s) / k, y: a.y + ((c.y - a.y) * s) / k };
         const q = { x: a.x + ((c.x - a.x) * (s + 1)) / k, y: a.y + ((c.y - a.y) * (s + 1)) / k };
-        const m = { x: (p.x + q.x) / 2 + nx * 0.03, y: (p.y + q.y) / 2 + ny * 0.03 };
-        if (others.some((o) => pointInPolygon(m, o))) continue;
-        // откос начинается в PIT_PAD от стены, а не в её плоскости
-        const o0 = PIT_PAD;
-        const o1 = PIT_PAD + 0.06;
-        parts.push(
-          extrudePolygon(
-            [{ x: p.x + nx * o0, y: p.y + ny * o0 }, { x: q.x + nx * o0, y: q.y + ny * o0 }, { x: q.x + nx * o1, y: q.y + ny * o1 }, { x: p.x + nx * o1, y: p.y + ny * o1 }],
-            bottom,
-            -0.012,
-          ),
-        );
+        // откос — в зазоре между стеной и срезом газона (не в плоскости ни того, ни другого)
+        const o0 = PIT_PAD / 2;
+        const o1 = PIT_PAD / 2 + 0.06;
+        const quad = [{ x: p.x + nx * o0, y: p.y + ny * o0 }, { x: q.x + nx * o0, y: q.y + ny * o0 }, { x: q.x + nx * o1, y: q.y + ny * o1 }, { x: p.x + nx * o1, y: p.y + ny * o1 }];
+        // там, где примыкает приямок или другая яма, откос вырезаем точно по её контуру:
+        // раньше кусок длиной до 0,6 м мог торчать в приямок у двери
+        const hit = others.filter((o) => polygonsOverlap(o, quad));
+        const pieces = hit.length ? subtractPolygons(quad, hit) : [quad];
+        for (const piece of pieces) if (piece.length >= 3) parts.push(extrudePolygon(piece, bottom, -0.012));
       }
     }
   }

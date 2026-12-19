@@ -28,7 +28,7 @@ function coplanarPairs(root, accept) {
       const t = new THREE.Vector3(-n.z, 0, n.x);
       const tri = v.map((p) => [p.dot(t), p.y]);
       if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push({ tri, meshId, mat: o.material.uuid, kind: o.userData.ref?.kind || '-', color: `#${o.material.color.getHexString()}` });
+      buckets.get(key).push({ tri, plane: { n: [n.x, n.z], d: n.dot(v[0]) }, meshId, mat: o.material.uuid, kind: o.userData.ref?.kind || '-', color: `#${o.material.color.getHexString()}` });
     }
   });
   const found = [];
@@ -39,7 +39,7 @@ function coplanarPairs(root, accept) {
         const B = list[b];
         if (A.meshId === B.meshId || A.mat === B.mat || !accept(A, B)) continue;
         const area = overlap(A.tri, B.tri);
-        if (area > 1e-4) found.push({ a: `${A.kind} ${A.color}`, b: `${B.kind} ${B.color}`, area });
+        if (area > 1e-4) found.push({ a: `${A.kind} ${A.color}`, b: `${B.kind} ${B.color}`, area, plane: A.plane });
       }
   return found;
 }
@@ -94,4 +94,35 @@ test('3D: грунт котлована и срез газона не совпа
   const soil = new Set(['#8a7560', '#a7b58c', '#8dbb6e']); // грунт, луг, газон
   const pairs = coplanarPairs(scene(p), (A, B) => (A.kind === 'wall' && soil.has(B.color)) || (B.kind === 'wall' && soil.has(A.color)));
   assert.deepEqual(pairs, []);
+});
+
+test('3D: у приямка входа в подвал грунт котлована не торчит в приямок и не совпадает с газоном', async () => {
+  const { createOpening } = await import('../../js/model/factories.js');
+  const { cellarEntries } = await import('../../js/geometry/cellarEntry.js');
+  const p = buildHousePreset('mansard');
+  const lvl = p.levels.find((l) => /цокол|подвал/i.test(l.name));
+  const w = p.walls.find((x) => x.levelId === lvl.id && x.kind === 'exterior');
+  p.openings.push(createOpening(w.id, 'door', { t: 1.6, descent: 'out' }));
+  const entry = cellarEntries(p)[0];
+  assert.ok(entry, 'приямок построен');
+  const root = scene(p);
+  // грунт котлована (откосы) — ни одной вершины внутри приямка
+  const xs = entry.pit.map((q) => q.x);
+  const zs = entry.pit.map((q) => q.y);
+  const [x0, x1, z0, z1] = [Math.min(...xs) + 1e-3, Math.max(...xs) - 1e-3, Math.min(...zs) + 1e-3, Math.max(...zs) - 1e-3];
+  let inside = 0;
+  root.traverse((o) => {
+    if (!o.isMesh || `#${o.material.color.getHexString()}` !== '#8a7560') return;
+    const a = o.geometry.attributes.position;
+    for (let i = 0; i < a.count; i++) if (a.getX(i) > x0 && a.getX(i) < x1 && a.getZ(i) > z0 && a.getZ(i) < z1 && a.getY(i) > entry.base) inside++;
+  });
+  assert.equal(inside, 0, 'откос котлована не заходит в приямок');
+  // срезы газона, дорожек и откосы у котлована не лежат в одной плоскости
+  const ground = new Set(['#8a7560', '#a7b58c', '#8dbb6e']);
+  const zoneish = (A) => A.kind === 'zone';
+  const pairs = coplanarPairs(root, (A, B) => (ground.has(A.color) && (zoneish(B) || ground.has(B.color))) || (ground.has(B.color) && zoneish(A)));
+  // края выреза у приямка спрятаны в подпорных стенках — их не считаем
+  const onHole = (q) => entry.hole.some((h) => Math.abs(q.plane.n[0] * h.x + q.plane.n[1] * h.y - q.plane.d) < 1e-3);
+  const visible = pairs.filter((q) => !onHole(q) && Math.abs(q.plane.d) < 15); // и край участка
+  assert.deepEqual(visible, []);
 });
