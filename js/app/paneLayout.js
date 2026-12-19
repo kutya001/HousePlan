@@ -118,10 +118,20 @@ export class PaneLayout {
   }
 
   /** Перетаскивание с захватом указателя: мышь, перо, палец. */
-  _drag(handle, onMove, onEnd, onStart) {
+  _drag(handle, onMove, onEnd, onStart, onDouble) {
+    let last = null;
     handle.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
+      // второе нажатие подряд на том же месте — «как было» (двойной клик и двойное касание:
+      // на сенсорных экранах dblclick не приходит)
+      const now = performance.now();
+      if (last && now - last.t < 400 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8) {
+        last = null;
+        onDouble?.();
+        return;
+      }
+      last = { t: now, x: e.clientX, y: e.clientY };
       onStart?.(e);
       handle.setPointerCapture?.(e.pointerId);
       document.body.classList.add('resizing', handle === this.splitHandle && this.stacked ? 'resizing-rows' : 'resizing-cols');
@@ -168,8 +178,8 @@ export class PaneLayout {
         startW = clampSide(this.s.sideW, window.innerWidth);
         startX = e.clientX;
       },
+      () => this.set({ sideW: SIDE_DEFAULT }),
     );
-    h.addEventListener('dblclick', () => this.set({ sideW: SIDE_DEFAULT }));
     h.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 64 : 16;
       const w = clampSide(this.s.sideW, window.innerWidth);
@@ -185,12 +195,17 @@ export class PaneLayout {
 
   _bindSplit() {
     const h = this.splitHandle;
-    this._drag(h, (ev) => {
-      const r = this.stage.getBoundingClientRect();
-      const f = this.stacked ? splitFromPointer(ev.clientY, r.top, r.height) : splitFromPointer(ev.clientX, r.left, r.width);
-      this.set({ split: f }, { save: false });
-    });
-    h.addEventListener('dblclick', () => this.set({ split: SPLIT_DEFAULT }));
+    this._drag(
+      h,
+      (ev) => {
+        const r = this.stage.getBoundingClientRect();
+        const f = this.stacked ? splitFromPointer(ev.clientY, r.top, r.height) : splitFromPointer(ev.clientX, r.left, r.width);
+        this.set({ split: f }, { save: false });
+      },
+      null,
+      null,
+      () => this.set({ split: SPLIT_DEFAULT }),
+    );
     h.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 0.1 : 0.05;
       const back = this.stacked ? 'ArrowUp' : 'ArrowLeft';
