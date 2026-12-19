@@ -116,10 +116,11 @@ export class PaneLayout {
   }
 
   /** Перетаскивание с захватом указателя: мышь, перо, палец. */
-  _drag(handle, onMove, onEnd) {
+  _drag(handle, onMove, onEnd, onStart) {
     handle.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
+      onStart?.();
       handle.setPointerCapture?.(e.pointerId);
       document.body.classList.add('resizing', handle === this.splitHandle && this.stacked ? 'resizing-rows' : 'resizing-cols');
       handle.classList.add('dragging');
@@ -142,6 +143,7 @@ export class PaneLayout {
   _bindSide() {
     const h = this.sideHandle;
     let collapse = false;
+    let startW = SIDE_DEFAULT;
     this._drag(
       h,
       (ev) => {
@@ -152,8 +154,15 @@ export class PaneLayout {
       },
       () => {
         h.classList.remove('will-collapse');
-        if (collapse) this.toggleSide();
+        // свернули — при следующем показе панель той же ширины, что была до перетаскивания
+        if (collapse) {
+          this.s.sideW = startW;
+          this.toggleSide();
+        }
         collapse = false;
+      },
+      () => {
+        startW = clampSide(this.s.sideW, window.innerWidth);
       },
     );
     h.addEventListener('dblclick', () => this.set({ sideW: SIDE_DEFAULT }));
