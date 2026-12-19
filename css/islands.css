@@ -56,11 +56,10 @@
     gap: var(--island-gap);
     padding: var(--island-gap);
     background: var(--island-bg);
-    /* скрыть или показать панель справа — плавно */
-    transition: grid-template-columns 0.32s var(--ease-out);
   }
-  body.resizing .app {
-    transition: none;
+  /* панель справа появляется плавно (скрыть — Ctrl+\ или кнопка в шапке) */
+  .side {
+    animation: island-fade 0.24s var(--ease-out) both;
   }
   .topbar,
   .rail,
@@ -94,9 +93,6 @@
   }
   .stage[data-view='split'] .pane-3d {
     border-left-color: var(--island-line);
-  }
-  .stage {
-    transition: margin 0.32s var(--ease-out);
   }
   /* скрытая панель: колонка 0, щель за ней сцена забирает себе */
   body.side-hidden .stage {
@@ -164,8 +160,3 @@
   box-shadow: inset 0 0 0 1px var(--accent-soft-2);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .app {
-    transition: none !important;
-  }
-}
