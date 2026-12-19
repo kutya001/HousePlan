@@ -285,10 +285,16 @@ test('панели сдвигаются и раздвигаются: ширин�
   near((await box('#pane-plan')).w, stage.w * 0.5, 8, 'двойной клик — поровну');
 
   // Ctrl+\ скрывает и показывает панель, план с 3D занимают освободившееся место
+  await page.evaluate(() => {
+    document.activeElement?.blur?.();
+    window.__keys = [];
+    window.addEventListener('keydown', (e) => window.__keys.push(`${e.code}|${e.key}|${e.ctrlKey}`), { capture: true });
+  });
   await page.keyboard.press('Control+Backslash');
   await page.waitForTimeout(200);
   const hidden = await page.evaluate(() => ({ w: document.getElementById('side').offsetWidth, pressed: document.querySelector('.side-toggle').getAttribute('aria-pressed') }));
-  assert.equal(hidden.w, 0, 'панель скрыта');
+  const diag = await page.evaluate(() => JSON.stringify({ keys: window.__keys, modal: houseplan.modalOpen, layout: houseplan.state.layout, hidden: houseplan.layout.s.sideHidden, body: document.body.className, active: document.activeElement?.className }));
+  assert.equal(hidden.w, 0, `панель скрыта ${diag}`);
   assert.equal(hidden.pressed, 'false');
   const wide = await box('#stage');
   assert.ok(wide.w > stage.w + 250, 'сцена стала шире');
