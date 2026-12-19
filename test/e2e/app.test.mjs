@@ -276,9 +276,16 @@ test('панели сдвигаются и раздвигаются: ширин�
   near(saved.sideW, 412, 4, 'ширина запомнилась');
   // двойной клик — как было
   rz = await resizer();
+  const at = await page.evaluate(([x, y]) => {
+    window.__downs = 0;
+    document.querySelector('.side-resizer').addEventListener('pointerdown', () => window.__downs++);
+    const el = document.elementFromPoint(x, y);
+    return `${el?.tagName}.${el?.className}`;
+  }, [rz.x + rz.w / 2, side.y + 300]);
   await page.mouse.dblclick(rz.x + rz.w / 2, side.y + 300);
   await page.waitForTimeout(450);
-  near((await box('#side')).w, 312, 2, 'двойной клик вернул ширину');
+  const dd = await page.evaluate(() => JSON.stringify({ downs: window.__downs, w: houseplan.layout.s.sideW }));
+  near((await box('#side')).w, 312, 2, `двойной клик вернул ширину (под указателем ${at}, ${dd}, rz ${JSON.stringify(rz)})`);
 
   // граница плана и 3D
   let stage = await box('#stage');
