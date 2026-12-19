@@ -10,12 +10,16 @@ const cache = new Map();
 const highlightCache = new Map();
 
 /** Глубина рельефа по рисункам (bumpScale): кладка и камень — заметнее, доска и черепица — слабее. */
-const RELIEF = { brick: 2.2, stone: 2.6, blockwork: 1.6, paving: 1.8, tiles: 2, metal: 1.6, shingle: 1.2, siding: 1.4, timber: 1.6, log: 2.4, wood: 1, profsheet: 2, seam: 1.6, slate: 1.6, ondulin: 2, walltile: 0.8, panels: 0.8, gravel: 1.4, soil: 1.2, plaster: 0.5, concrete: 0.5, picket: 1.2, deck: 1.2 };
+const RELIEF = { brick: 2.2, stone: 2.6, blockwork: 1.6, paving: 1.8, tiles: 2, metal: 1.6, shingle: 1.2, siding: 1.4, timber: 1.6, log: 2.4, wood: 1, profsheet: 2, seam: 1.6, slate: 1.6, ondulin: 2, walltile: 0.8, panels: 0.8, gravel: 1.4, soil: 1.2, woodgrain: 0.5, fabric: 0.8, plaster: 0.5, concrete: 0.5, picket: 1.2, deck: 1.2 };
 let quality = 'medium';
 
 /** Качество графики: на «быстром» материалы без рельефа. Меняется вместе с пересборкой сцены. */
 export function setQuality(q) {
   quality = q;
+}
+
+export function getQuality() {
+  return quality;
 }
 
 export function mat(color, opts = {}) {

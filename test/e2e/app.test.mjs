@@ -259,21 +259,25 @@ test('панели сдвигаются и раздвигаются: ширин�
     await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 });
     await page.mouse.move(x1, y1, { steps: 4 });
     await page.mouse.up();
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(450); // размеры меняются с плавной анимацией
   };
+  const resizer = () => box('.side-resizer');
   const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg}: ${a} ≈ ${b}`);
 
   // ширина панели справа: тянем левую границу на 100 px влево
   let side = await box('#side');
   near(side.w, 312, 2, 'ширина по умолчанию');
-  await drag(side.x, side.y + 300, side.x - 100, side.y + 300);
+  let rz = await resizer();
+  const hx = rz.x + rz.w / 2;
+  await drag(hx, side.y + 300, hx - 100, side.y + 300);
   side = await box('#side');
   near(side.w, 412, 4, 'панель стала шире');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('houseplan.layout.v1')));
   near(saved.sideW, 412, 4, 'ширина запомнилась');
   // двойной клик — как было
-  await page.mouse.dblclick(side.x, side.y + 300);
-  await page.waitForTimeout(150);
+  rz = await resizer();
+  await page.mouse.dblclick(rz.x + rz.w / 2, side.y + 300);
+  await page.waitForTimeout(450);
   near((await box('#side')).w, 312, 2, 'двойной клик вернул ширину');
 
   // граница плана и 3D
@@ -281,7 +285,7 @@ test('панели сдвигаются и раздвигаются: ширин�
   await drag(stage.x + stage.w / 2, stage.y + stage.h / 2, stage.x + stage.w * 0.3, stage.y + stage.h / 2);
   near((await box('#pane-plan')).w, stage.w * 0.3, 8, 'план занял 30%');
   await page.mouse.dblclick(stage.x + stage.w * 0.3, stage.y + stage.h / 2);
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(450);
   near((await box('#pane-plan')).w, stage.w * 0.5, 8, 'двойной клик — поровну');
 
   // Ctrl+\ скрывает и показывает панель, план с 3D занимают освободившееся место
@@ -291,7 +295,7 @@ test('панели сдвигаются и раздвигаются: ширин�
     window.addEventListener('keydown', (e) => window.__keys.push(`${e.code}|${e.key}|${e.ctrlKey}`), { capture: true });
   });
   await page.keyboard.press('Control+Backslash');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(500);
   const hidden = await page.evaluate(() => ({ w: document.getElementById('side').offsetWidth, pressed: document.querySelector('.side-toggle').getAttribute('aria-pressed') }));
   const diag = await page.evaluate(() => JSON.stringify({ keys: window.__keys, modal: houseplan.modalOpen, layout: houseplan.state.layout, hidden: houseplan.layout.s.sideHidden, body: document.body.className, active: document.activeElement?.className }));
   assert.equal(hidden.w, 0, `панель скрыта ${diag}`);
@@ -299,23 +303,43 @@ test('панели сдвигаются и раздвигаются: ширин�
   const wide = await box('#stage');
   assert.ok(wide.w > stage.w + 250, 'сцена стала шире');
   await page.keyboard.press('Control+Backslash');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(500);
   near((await box('#side')).w, 312, 2, 'панель вернулась');
 
   // утянули границу панели к краю — свернулась; кнопка в шапке показывает снова
   side = await box('#side');
+  rz = await resizer();
   const vw = await page.evaluate(() => window.innerWidth);
-  await drag(side.x, side.y + 300, vw - 40, side.y + 300);
+  await drag(rz.x + rz.w / 2, side.y + 300, vw - 40, side.y + 300);
   assert.equal(await page.evaluate(() => document.getElementById('side').offsetWidth), 0, 'свернулась у края');
   await page.click('.side-toggle');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(500);
   near((await box('#side')).w, 312, 2, 'кнопка в шапке показала панель');
 
   // открыть вкладку на скрытой панели (например, ИИ) — панель появляется сама
   await page.evaluate(() => houseplan.layout.setSideHidden(true));
   await page.evaluate(() => houseplan.ui.side.open('checks'));
+  await page.waitForTimeout(500);
   assert.ok((await box('#side')).w > 300, 'панель показалась при открытии вкладки');
   await page.evaluate(() => houseplan.layout.reset());
+});
+
+test('телефон: островков и границ нет, нижняя панель на месте', async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(600);
+  const s = await page.evaluate(() => {
+    const vis = (sel) => {
+      const el = document.querySelector(sel);
+      return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0;
+    };
+    return { layout: document.body.dataset.layout, bottombar: vis('#bottombar'), resizer: vis('.side-resizer'), divider: vis('.split-divider'), pad: getComputedStyle(document.getElementById('app')).paddingLeft };
+  });
+  assert.equal(s.layout, 'phone');
+  assert.ok(s.bottombar, 'нижняя панель инструментов видна');
+  assert.ok(!s.resizer && !s.divider, 'границ для перетаскивания на телефоне нет');
+  assert.equal(s.pad, '0px', 'на телефоне каркас без отступов островков');
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.waitForTimeout(600);
 });
 
 test('в консоли нет ошибок', () => {

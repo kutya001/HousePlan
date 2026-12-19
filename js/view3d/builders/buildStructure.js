@@ -9,10 +9,12 @@ import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
 import { levelBelow, getLevel, levelWallHeight, isBasement } from '../../model/project.js';
 import { basementShapes } from '../../geometry/excavation.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
+import { projectOnSegment, polygonSignedArea } from '../../core/geometry.js';
 import { stairRails, GUARD_HEIGHT, STRINGER_D, stairFootprintsAbove, stairFootprintsOverOpening } from '../../geometry/stairRails.js';
 import { railingMesh } from './railing.js';
 import { railLook } from '../../model/railings.js';
 import { foundationOf } from '../../model/foundation.js';
+import { wallType } from '../../model/wallTypes.js';
 
 /** Подъём чистого пола над отметкой этажа в 3D — против мерцания совпадающих граней. */
 export const FLOOR_LIFT = 0.006;
@@ -59,6 +61,86 @@ export function buildFloors(project, level, base, index) {
     if (geo) group.add(mesh(geo, mat('#a29d95', { roughness: 0.95 }), null, { cast: false }));
   }
   return group;
+}
+
+export const BASEBOARD_H = 0.07;
+export const BASEBOARD_T = 0.014;
+
+/**
+ * Плинтусы по низу стен в комнатах: полоса 7 × 1,4 см вдоль внутренних граней стен,
+ * с разрывами под двери и проёмы без порога. Без плинтусов комната выглядит «нарисованной».
+ */
+export function buildBaseboards(project, level, base) {
+  const walls = project.walls.filter((w) => w.levelId === level.id && !wallType(w).glass);
+  if (!walls.length) return null;
+  const doorsOf = new Map();
+  for (const o of project.openings) {
+    if ((o.sill ?? 0) > 0.05) continue;
+    if (!doorsOf.has(o.wallId)) doorsOf.set(o.wallId, []);
+    doorsOf.get(o.wallId).push(o);
+  }
+  const geos = [];
+  const TOL = 0.015;
+  for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
+    const pts = room.points;
+    if (pts.length < 3) continue;
+    const ccw = polygonSignedArea(pts) > 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < 0.2) continue;
+      const host = walls.filter((w) => {
+        const wa = { x: w.x1, y: w.y1 };
+        const wb = { x: w.x2, y: w.y2 };
+        return projectOnSegment(a, wa, wb).dist < TOL && projectOnSegment(b, wa, wb).dist < TOL;
+      });
+      if (!host.length) continue;
+      const half = Math.max(...host.map((w) => w.thickness / 2));
+      const dx = (b.x - a.x) / L;
+      const dy = (b.y - a.y) / L;
+      // внутренняя нормаль ребра комнаты
+      const nx = ccw ? -dy : dy;
+      const ny = ccw ? dx : -dx;
+      // разрывы под двери: интервалы вдоль ребра
+      const cuts = [];
+      for (const w of host) {
+        const wl = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1;
+        const wdx = (w.x2 - w.x1) / wl;
+        const wdy = (w.y2 - w.y1) / wl;
+        for (const o of doorsOf.get(w.id) || []) {
+          const s0 = (w.x1 + wdx * (o.t - o.width / 2) - a.x) * dx + (w.y1 + wdy * (o.t - o.width / 2) - a.y) * dy;
+          const s1 = (w.x1 + wdx * (o.t + o.width / 2) - a.x) * dx + (w.y1 + wdy * (o.t + o.width / 2) - a.y) * dy;
+          cuts.push([Math.min(s0, s1) - 0.02, Math.max(s0, s1) + 0.02]);
+        }
+      }
+      cuts.sort((p, q) => p[0] - q[0]);
+      // ребро по осям стен укорачиваем на полтолщины примыкающих стен с обеих сторон
+      let from = half;
+      const to = L - half;
+      const runs = [];
+      for (const [c0, c1] of cuts) {
+        if (c1 <= from) continue;
+        if (c0 >= to) break;
+        if (c0 > from) runs.push([from, c0]);
+        from = Math.max(from, c1);
+      }
+      if (to > from) runs.push([from, to]);
+      const off = half + BASEBOARD_T / 2 + 0.001;
+      for (const [r0, r1] of runs) {
+        if (r1 - r0 < 0.05) continue;
+        const len = r1 - r0;
+        const g = new THREE.BoxGeometry(len, BASEBOARD_H, BASEBOARD_T);
+        g.rotateY(-Math.atan2(dy, dx));
+        const mid = (r0 + r1) / 2;
+        g.translate(a.x + dx * mid + nx * off, base + FLOOR_LIFT + BASEBOARD_H / 2, a.y + dy * mid + ny * off);
+        geos.push(g);
+      }
+    }
+  }
+  const geo = mergeGeometries(geos);
+  if (!geo) return null;
+  return mesh(geo, mat('#f1eee8', { roughness: 0.45 }), null, { cast: false });
 }
 
 /**

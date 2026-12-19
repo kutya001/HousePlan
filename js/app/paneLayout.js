@@ -41,7 +41,9 @@ export class PaneLayout {
 
     this.sideHandle = separator('side-resizer', 'Ширина панели справа');
     this.sideHandle.setAttribute('aria-orientation', 'vertical');
-    side.append(this.sideHandle);
+    // граница живёт в сетке приложения (область панели), а не внутри панели:
+    // у островка-панели скруглённые края обрезают содержимое
+    side.parentElement.append(this.sideHandle);
     this.splitHandle = separator('split-divider', 'Граница между планом и 3D');
     stage.append(this.splitHandle);
 

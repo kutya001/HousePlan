@@ -215,6 +215,37 @@ export function box(w, h, d, x = 0, y = 0, z = 0) {
   return g;
 }
 
+/**
+ * Брусок со скруглёнными рёбрами (как у настоящей мебели: рёбра ловят свет).
+ * Тот же способ, что RoundedBoxGeometry из three: куб с сеткой, вершины у рёбер
+ * разносятся по сфере радиуса r вокруг внутреннего бруска. Низ — на y, как у box().
+ */
+export function roundedBox(w, h, d, x = 0, y = 0, z = 0, r = 0.01, seg = 2) {
+  const rr = Math.min(r, w / 2, h / 2, d / 2);
+  if (rr < 0.002) return box(w, h, d, x, y, z);
+  const n = seg * 2 + 1;
+  const g = new THREE.BoxGeometry(1, 1, 1, n, n, n);
+  const half = 0.5 / n;
+  const inner = new THREE.Vector3(w / 2 - rr, h / 2 - rr, d / 2 - rr);
+  const pos = g.attributes.position;
+  const nor = g.attributes.normal;
+  const p = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    v.copy(p);
+    v.x -= Math.sign(v.x) * half;
+    v.y -= Math.sign(v.y) * half;
+    v.z -= Math.sign(v.z) * half;
+    v.normalize();
+    nor.setXYZ(i, v.x, v.y, v.z);
+    pos.setXYZ(i, inner.x * Math.sign(p.x) + v.x * rr, inner.y * Math.sign(p.y) + v.y * rr, inner.z * Math.sign(p.z) + v.z * rr);
+  }
+  g.deleteAttribute('uv');
+  g.translate(x, y + h / 2, z);
+  return g;
+}
+
 export function cylinder(r, h, x = 0, y = 0, z = 0, seg = 16, rTop = null) {
   const g = new THREE.CylinderGeometry(rTop ?? r, r, h, seg);
   g.translate(x, y + h / 2, z);

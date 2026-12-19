@@ -1,0 +1,171 @@
+/*
+ * «Парящие островки»: панели не прилипают к краям окна, а висят над фоном
+ * отдельными карточками со скруглением и мягкой тенью; плавающие панели над
+ * планом и 3D — матовое стекло. Всё появляется и меняет размер плавно.
+ * Каркас островками — только на компьютере; на телефоне и планшете остаются
+ * шторка и выезжающая панель, но плавность и стекло работают везде.
+ */
+:root {
+  --island-gap: 10px;
+  --island-r: 16px;
+  --island-bg: #e4e9ee; /* фон под островками */
+  --island-line: rgba(20, 32, 44, 0.07);
+  --island-shadow: 0 1px 1px rgba(20, 32, 44, 0.04), 0 6px 18px rgba(20, 32, 44, 0.07);
+  --glass: rgba(251, 252, 252, 0.78);
+  --glass-line: rgba(255, 255, 255, 0.65);
+  --glass-shadow: 0 1px 2px rgba(20, 32, 44, 0.06), 0 10px 30px rgba(20, 32, 44, 0.14);
+  --spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+:root[data-theme='dark'] {
+  --island-bg: #0f1317;
+  --island-line: rgba(255, 255, 255, 0.06);
+  --island-shadow: 0 1px 1px rgba(0, 0, 0, 0.3), 0 8px 22px rgba(0, 0, 0, 0.35);
+  --glass: rgba(28, 34, 40, 0.72);
+  --glass-line: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+@keyframes island-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes island-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── Каркас островками (компьютер) ─────────────────────────────────── */
+@media (min-width: 1181px) {
+  body {
+    background: var(--island-bg);
+  }
+  .app {
+    position: relative;
+    gap: var(--island-gap);
+    padding: var(--island-gap);
+    background: var(--island-bg);
+    /* скрыть или показать панель справа — плавно */
+    transition: grid-template-columns 0.32s var(--ease-out);
+  }
+  body.resizing .app {
+    transition: none;
+  }
+  .topbar,
+  .rail,
+  .side,
+  .statusbar,
+  .stage {
+    border: 1px solid var(--island-line);
+    border-radius: var(--island-r);
+    box-shadow: var(--island-shadow);
+    overflow: hidden;
+  }
+  .topbar {
+    padding: 0 10px 0 14px;
+  }
+  .statusbar {
+    border-radius: 12px;
+  }
+  .rail {
+    padding: 8px 6px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .side {
+    border-left: 1px solid var(--island-line);
+  }
+  /* граница панели — посередине щели между островками */
+  .app > .side-resizer {
+    grid-area: side;
+    left: calc(var(--island-gap) / -2 - 7px);
+    width: 14px;
+  }
+  .stage[data-view='split'] .pane-3d {
+    border-left-color: var(--island-line);
+  }
+  .stage {
+    transition: margin 0.32s var(--ease-out);
+  }
+  /* скрытая панель: колонка 0, щель за ней сцена забирает себе */
+  body.side-hidden .stage {
+    margin-right: calc(var(--island-gap) * -1);
+  }
+  body.side-hidden .app > .side-resizer {
+    display: none;
+  }
+}
+
+/* ── Стекло над планом и 3D ─────────────────────────────────────────── */
+.tool-options,
+.zoom-ctrl,
+.v3-group,
+.selection-bar,
+.hint-pill,
+.sun-panel {
+  background: var(--glass);
+  border-color: var(--glass-line);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+}
+.tool-options,
+.v3-group,
+.zoom-ctrl {
+  border-radius: 14px;
+}
+
+/* появление — мягкий «всплыв» снизу */
+.tool-options:not([hidden]),
+.selection-bar:not([hidden]),
+.hint-pill:not([hidden]),
+.sun-panel,
+.empty-card {
+  animation: island-pop 0.26s var(--spring) both;
+}
+.side-body > :not([hidden]) {
+  animation: island-fade 0.22s var(--ease-out) both;
+}
+
+/* ── Плавные отклики кнопок ─────────────────────────────────────────── */
+.btn,
+.icon-btn,
+.rail-btn,
+.seg-btn,
+.v3-btn,
+.empty-action {
+  transition:
+    background 0.16s,
+    border-color 0.16s,
+    color 0.16s,
+    box-shadow 0.16s,
+    transform 0.14s var(--spring);
+}
+.btn:active,
+.icon-btn:active,
+.rail-btn:active,
+.seg-btn:active,
+.v3-btn:active,
+.empty-action:active {
+  transform: scale(0.95);
+}
+.rail-btn.active {
+  box-shadow: inset 0 0 0 1px var(--accent-soft-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app {
+    transition: none !important;
+  }
+}

@@ -8,7 +8,7 @@ import { levelElevation, levelIndex, SITE_LEVEL, groundLevel, levelWallHeight } 
 const levelWallHeightOf = (project, level) => levelWallHeight(level);
 import { buildSite } from './builders/buildSite.js';
 import { buildWalls } from './builders/buildWalls.js';
-import { buildFloors, buildStairs, buildStairGuards } from './builders/buildStructure.js';
+import { buildFloors, buildStairs, buildStairGuards, buildBaseboards } from './builders/buildStructure.js';
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
@@ -44,6 +44,8 @@ export function buildScene(project, opts) {
     g.name = level.id;
     g.add(buildFloors(project, level, base, i));
     g.add(buildWalls(project, level.id, base, { porch: level === ground }));
+    const skirting = buildBaseboards(project, level, base);
+    if (skirting) g.add(skirting);
     if (i === 0) g.add(buildFoundation(project));
     g.add(buildStairs(project, level.id, base));
     g.add(buildStairGuards(project, level.id, base));

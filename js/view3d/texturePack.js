@@ -243,6 +243,46 @@ registerPatterns({
       ]);
     },
   },
+  // ── мебель ──
+  // древесина без швов досок: волокна и годичные кольца
+  woodgrain: {
+    period: [0.9, 0.9],
+    px: [256, 256],
+    draw(g, w, h, r) {
+      g.fillStyle = gray(0.9);
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 46; i++) {
+        const y0 = r() * h;
+        const amp = 2 + r() * 6;
+        const ph = r() * 6.28;
+        g.strokeStyle = `rgba(0,0,0,${0.03 + r() * 0.07})`;
+        g.lineWidth = 0.6 + r() * 1.6;
+        g.beginPath();
+        for (let x = 0; x <= w; x += 8) {
+          const y = y0 + Math.sin((x / w) * 6.283 + ph) * amp;
+          if (x === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        }
+        g.stroke();
+      }
+      noise(g, w, h, 0.04, r, 1);
+    },
+  },
+  // ткань обивки: мелкое переплетение
+  fabric: {
+    period: [0.12, 0.12],
+    px: [64, 64],
+    draw(g, w, h, r) {
+      g.fillStyle = gray(0.92);
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < w; i += 2) {
+        g.fillStyle = `rgba(0,0,0,${0.035 + (i % 4 ? 0.02 : 0)})`;
+        g.fillRect(i, 0, 1, h);
+        g.fillRect(0, i, w, 1);
+      }
+      noise(g, w, h, 0.06, r, 1);
+    },
+  },
   soil: {
     period: [2, 2],
     px: [256, 256],
