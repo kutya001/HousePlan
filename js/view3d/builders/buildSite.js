@@ -4,7 +4,7 @@ import { extrudePolygon, mergeGeometries, mesh, box, planarUV } from '../meshUti
 import { mat, TEX } from '../materials.js';
 import { ZONE_TEXTURE } from '../textures.js';
 import { COLORS, ZONE_MATERIALS } from '../../model/defaults.js';
-import { bboxOf, dist, pointInPolygon, polygonsOverlap, subtractPolygons, segmentIntersect } from '../../core/geometry.js';
+import { bboxOf, dist, pointInPolygon, polygonsOverlap, subtractPolygons, segmentIntersect, insetPolygon } from '../../core/geometry.js';
 import { excavationPits } from '../../geometry/excavation.js';
 import { cellarEntries, RAIL_H, PIT_CURB } from '../../geometry/cellarEntry.js';
 import { buildFence } from './buildFence.js';
@@ -18,7 +18,9 @@ export function buildSite(project) {
 
   // над подвалом в земле вырезан котлован — его видно при разрезе по этажу
   const pitList = excavationPits(project);
-  const pits = pitList.map((p) => p.poly);
+  // котлован под домом вырезаем чуть шире наружных стен подвала: иначе срез газона и
+  // откосы лежат в одной плоскости со стенами и в разрезе «мерцают» (z-fighting)
+  const pits = pitList.map((p) => (p.kind === 'house' ? padPolygon(p.poly, PIT_PAD) : p.poly));
   const cx = (bb.minX + bb.maxX) / 2;
   const cy = (bb.minY + bb.maxY) / 2;
   const half = size / 2;
@@ -81,6 +83,14 @@ export function groundLayer(poly, y0, y1, pits) {
 
 const SOIL = '#8a7560';
 
+/** Зазор между стенами подвала и грунтом котлована (м) — против мерцания совпадающих граней. */
+export const PIT_PAD = 0.012;
+
+/** Многоугольник, расширенный наружу на d (рёбра сдвигаются параллельно). */
+export function padPolygon(poly, d) {
+  return insetPolygon(poly, poly.map(() => -d));
+}
+
 /**
  * Грунт котлована: дно и откосы. Нужны, пока подвал не достроен (стены не замкнуты,
  * пола нет) — иначе сквозь яму видно пустоту. Откос не ставим там, где к яме
@@ -109,9 +119,12 @@ function buildPitSoil(pitList, group) {
         const q = { x: a.x + ((c.x - a.x) * (s + 1)) / k, y: a.y + ((c.y - a.y) * (s + 1)) / k };
         const m = { x: (p.x + q.x) / 2 + nx * 0.03, y: (p.y + q.y) / 2 + ny * 0.03 };
         if (others.some((o) => pointInPolygon(m, o))) continue;
+        // откос начинается в PIT_PAD от стены, а не в её плоскости
+        const o0 = PIT_PAD;
+        const o1 = PIT_PAD + 0.06;
         parts.push(
           extrudePolygon(
-            [p, q, { x: q.x + nx * 0.06, y: q.y + ny * 0.06 }, { x: p.x + nx * 0.06, y: p.y + ny * 0.06 }],
+            [{ x: p.x + nx * o0, y: p.y + ny * o0 }, { x: q.x + nx * o0, y: q.y + ny * o0 }, { x: q.x + nx * o1, y: q.y + ny * o1 }, { x: p.x + nx * o1, y: p.y + ny * o1 }],
             bottom,
             -0.012,
           ),

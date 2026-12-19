@@ -5,7 +5,7 @@ import { mat, TEX } from '../materials.js';
 import { FLOOR_TEXTURE } from '../textures.js';
 import { COLORS, FLOOR_MATERIALS, TREAD, stairStyle } from '../../model/defaults.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
-import { pointInPolygon } from '../../core/geometry.js';
+import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
 import { levelBelow, getLevel, levelWallHeight, isBasement } from '../../model/project.js';
 import { basementShapes } from '../../geometry/excavation.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
@@ -16,6 +16,13 @@ import { foundationOf } from '../../model/foundation.js';
 
 /** Подъём чистого пола над отметкой этажа в 3D — против мерцания совпадающих граней. */
 export const FLOOR_LIFT = 0.006;
+
+/**
+ * Насколько проём в перекрытии над лестницей шире самой лестницы (м). Лестница,
+ * поставленная вплотную к стене, давала торец перекрытия в одной плоскости со стеной
+ * этажа ниже — полоса у потолка «мерцала» деревом и штукатуркой.
+ */
+export const STAIR_HOLE_PAD = 0.012;
 
 export function stairRise3D(project, stair) {
   const lvl = getLevel(project, stair.levelId);
@@ -35,7 +42,7 @@ export function buildFloors(project, level, base, index) {
   const open = index === 0 && foundationOf(project).info.open && !isBasement(level);
   const y0 = index === 0 ? (base > 0.01 ? (open ? Math.max(0, base - 0.25) : 0) : base - 0.1) : base - (below?.slab ?? 0.25);
   for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
-    const inner = holes.filter((h) => h.every((p) => pointInPolygon(p, room.points)));
+    const inner = holes.filter((h) => h.every((p) => pointInPolygon(p, room.points))).map((h) => insetPolygon(h, h.map(() => -STAIR_HOLE_PAD)));
     // чистый пол на несколько миллиметров выше верха стен этажа ниже и цоколя: иначе
     // их верхние грани лежат в одной плоскости с полом и «моргают» (z-fighting)
     let geo = extrudePolygon(room.points, y0, base + FLOOR_LIFT, inner);
