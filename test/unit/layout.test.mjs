@@ -13,10 +13,11 @@ test('панель справа: ширина в пределах и не шир
 });
 
 test('панель справа: тянем границу; почти до края — свернуть', () => {
-  assert.deepEqual(sideFromPointer(1600 - 400, 1600), { width: 400, collapse: false });
-  assert.deepEqual(sideFromPointer(1600 - 200, 1600), { width: SIDE_MIN, collapse: false });
-  assert.equal(sideFromPointer(1600 - 120, 1600).collapse, true);
-  assert.equal(sideFromPointer(1700, 1600).collapse, true); // за край окна
+  // взяли границу панели шириной 312 в точке x = 1280 и повели
+  assert.deepEqual(sideFromPointer(312, 1280, 1180, 1600), { width: 412, collapse: false });
+  assert.deepEqual(sideFromPointer(312, 1280, 1380, 1600), { width: SIDE_MIN, collapse: false });
+  assert.equal(sideFromPointer(312, 1280, 1420, 1600).collapse, true);
+  assert.equal(sideFromPointer(312, 1280, 1700, 1600).collapse, true); // за край окна
 });
 
 test('«План и 3D»: доля плана от 20 до 80%', () => {

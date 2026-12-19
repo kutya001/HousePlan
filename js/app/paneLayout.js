@@ -122,7 +122,7 @@ export class PaneLayout {
     handle.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      onStart?.();
+      onStart?.(e);
       handle.setPointerCapture?.(e.pointerId);
       document.body.classList.add('resizing', handle === this.splitHandle && this.stacked ? 'resizing-rows' : 'resizing-cols');
       handle.classList.add('dragging');
@@ -146,10 +146,11 @@ export class PaneLayout {
     const h = this.sideHandle;
     let collapse = false;
     let startW = SIDE_DEFAULT;
+    let startX = 0;
     this._drag(
       h,
       (ev) => {
-        const r = sideFromPointer(ev.clientX, window.innerWidth);
+        const r = sideFromPointer(startW, startX, ev.clientX, window.innerWidth);
         collapse = r.collapse;
         h.classList.toggle('will-collapse', collapse);
         if (!collapse) this.set({ sideW: r.width }, { save: false });
@@ -163,8 +164,9 @@ export class PaneLayout {
         }
         collapse = false;
       },
-      () => {
+      (e) => {
         startW = clampSide(this.s.sideW, window.innerWidth);
+        startX = e.clientX;
       },
     );
     h.addEventListener('dblclick', () => this.set({ sideW: SIDE_DEFAULT }));

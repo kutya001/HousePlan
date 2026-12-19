@@ -28,11 +28,12 @@ export function clampSplit(f) {
 }
 
 /**
- * Ширина панели при перетаскивании её левой границы.
- * @returns {{ width: number, collapse: boolean }} collapse — отпустили почти у края
+ * Ширина панели при перетаскивании её левой границы: от ширины и точки, где границу
+ * взяли (так не важны отступы островков и где именно в границу попал указатель).
+ * @returns {{ width: number, collapse: boolean }} collapse — утянули почти к краю
  */
-export function sideFromPointer(clientX, viewportW) {
-  const raw = viewportW - clientX;
+export function sideFromPointer(startW, startX, clientX, viewportW) {
+  const raw = startW + (startX - clientX);
   if (raw < SIDE_COLLAPSE_AT) return { width: SIDE_MIN, collapse: true };
   return { width: clampSide(raw, viewportW), collapse: false };
 }
