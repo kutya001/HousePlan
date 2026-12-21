@@ -429,6 +429,13 @@ vendor/three/           Three.js r186 (MIT) + OrbitControls, GLTFLoader и ег�
                         (postprocessing/), GLTFExporter и OBJExporter
 test/                   unit/ — node:test; e2e/ — Chromium через Playwright; serve.mjs — сервер;
                         sse.mjs — подделка потока ответов Claude
+CLAUDE.md               заметки для Claude Code: стек, команды, правила, порядок публикации
+.claude/                Claude Code: rules/ — правила по темам (стиль, тесты, модель, 3D),
+                        commands/ — /review, /fix-issue, /ship; skills/ — новый предмет каталога,
+                        публикация; agents/ — ревьюер и проверка 3D; hooks/ — запрет
+                        принудительного пуша и опасных удалений, проверка синтаксиса после правки;
+                        settings.json — разрешения и хуки (личное — в settings.local.json и
+                        CLAUDE.local.md, они не попадают в git)
 .github/workflows/      автопроверка тестами на GitHub
 ```
 

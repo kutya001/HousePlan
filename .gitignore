@@ -1,3 +1,7 @@
 node_modules/
 .DS_Store
 *.log
+
+# личные настройки Claude Code — не в репозиторий
+CLAUDE.local.md
+.claude/settings.local.json
