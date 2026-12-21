@@ -8,6 +8,8 @@ import { bboxOf, dist, pointInPolygon, polygonsOverlap, subtractPolygons, segmen
 import { excavationPits } from '../../geometry/excavation.js';
 import { cellarEntries, RAIL_H, PIT_CURB } from '../../geometry/cellarEntry.js';
 import { buildFence } from './buildFence.js';
+import { terrainOf } from '../../geometry/terrain.js';
+import { drapeGeometry } from '../terrainDrape.js';
 
 export function buildSite(project) {
   const group = new THREE.Group();
@@ -27,6 +29,14 @@ export function buildSite(project) {
   const cx = (bb.minX + bb.maxX) / 2;
   const cy = (bb.minY + bb.maxY) / 2;
   const half = size / 2;
+  // рельеф по отметкам высот: плоские слои мельчатся и ложатся на землю
+  const terrain = terrainOf(project);
+  // шаг сетки: 1 м на участке и рядом, дальше крупнее — там земля почти ровная и в дымке
+  const fine = (x, z) => {
+    const out = Math.hypot(Math.max(bb.minX - x, 0, x - bb.maxX), Math.max(bb.minY - z, 0, z - bb.maxY));
+    return out < 4 ? 1 : Math.min(12, 1 + (out - 4) * 0.4);
+  };
+  const drape = (geo, limit = fine) => (terrain && geo ? drapeGeometry(geo, terrain.at, limit) : geo);
   const square = [
     { x: cx - half, y: cy - half },
     { x: cx + half, y: cy - half },
@@ -34,13 +44,16 @@ export function buildSite(project) {
     { x: cx - half, y: cy + half },
   ];
   // земля за участком — луговая трава, чуть суше и темнее газона; дальше тает в дымке
-  let ground = groundLayer(square, -0.03, -0.01, pits);
+  // на рельефе луг под участком не нужен (его закрывает газон) — вырезаем, чтобы не мельчить зря
+  let ground = groundLayer(square, -0.03, -0.01, terrain ? [b, ...pits] : pits);
   if (ground && TEX.on) ground = planarUV(ground);
+  ground = drape(ground);
   if (ground) group.add(mesh(ground, mat('#a7b58c', { roughness: 1, map: 'grass' }), null, { cast: false }));
   buildPitSoil(pitList, group);
 
   let lawn = groundLayer(b, -0.01, 0.01, pits);
   if (lawn && TEX.on) lawn = planarUV(lawn);
+  lawn = drape(lawn);
   if (lawn) group.add(mesh(lawn, mat(COLORS.lawn, { roughness: 1, map: 'grass' }), { kind: 'site', id: 'site' }, { cast: false }));
 
   for (const z of project.zones) {
@@ -50,13 +63,20 @@ export function buildSite(project) {
     let geo = groundLayer(z.points, 0, top, zonePits);
     if (!geo) continue;
     if (TEX.on && ZONE_TEXTURE[z.material]) geo = planarUV(geo);
+    geo = drape(geo);
     const material = z.material === 'water' ? mat(m.color, { roughness: 0.1, metalness: 0.1 }) : mat(m.color, { roughness: 0.95, map: ZONE_TEXTURE[z.material] });
     group.add(mesh(geo, material, { kind: 'zone', id: z.id }, { cast: false }));
   }
 
   buildCellarEntries(project, group);
 
-  group.add(buildFence(project));
+  const fence = buildFence(project);
+  if (terrain) {
+    fence.traverse((m) => {
+      if (m.isMesh) m.geometry = drape(m.geometry, () => 1);
+    });
+  }
+  group.add(fence);
   return group;
 }
 

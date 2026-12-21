@@ -112,6 +112,8 @@ export class TopBar {
       { separator: true },
       { label: 'Картинка плана (PNG)', icon: 'image', onClick: () => app.file.exportPlanPNG() },
       { label: 'Картинка 3D-вида (PNG)', icon: 'image', onClick: () => app.file.export3DPNG() },
+      { label: '3D-модель для Blender, SketchUp (glTF)', icon: 'cube', onClick: () => app.file.export3DModel('glb') },
+      { label: '3D-модель, только геометрия (OBJ)', icon: 'cube', onClick: () => app.file.export3DModel('obj') },
     ];
   }
 

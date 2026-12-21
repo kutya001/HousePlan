@@ -3,6 +3,7 @@
  * w — ширина (вдоль стены), d — глубина, h — высота, метры.
  * wallSnap — при установке прижимать спинкой к стене.
  * outdoor  — объект участка (ставится на землю, виден на первом этаже).
+ * heightMark — отметка высоты земли: по ним строится рельеф участка (geometry/terrain.js), в 3D не видна.
  * Внешний вид в 2D задаётся в editor/render/symbols2d.js, в 3D — в view3d/builders/buildItems.js.
  */
 
@@ -123,6 +124,7 @@ export const CATALOG = [
   { type: 'pool', name: 'Бассейн', category: 'outdoor', w: 6, d: 3, h: 0.3, color: '#5fb0d8', outdoor: true },
   { type: 'car', name: 'Автомобиль', category: 'outdoor', w: 4.6, d: 1.85, h: 1.5, color: '#556b8a', outdoor: true },
   { type: 'playground', name: 'Детская площадка', category: 'outdoor', w: 3, d: 2.5, h: 2.4, color: '#e2a446', outdoor: true },
+  { type: 'height_mark', name: 'Отметка высоты земли', category: 'outdoor', w: 0.9, d: 0.9, h: 0.01, color: '#b4532a', outdoor: true, heightMark: true },
   { type: 'well', name: 'Колодец', category: 'outdoor', w: 1.2, d: 1.2, h: 1.6, color: '#9b938a', outdoor: true },
 ];
 

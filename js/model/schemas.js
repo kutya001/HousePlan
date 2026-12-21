@@ -24,7 +24,7 @@ import { FACADE_FINISHES, roofCover, roofCoverOptions, setRoofCover } from './fi
 import { roofPeak, isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
 import { setRoofType } from './factories.js';
 import { foundationOf, FOUNDATION_TYPES, FOUNDATION_NAMES, PLINTH_NAMES } from './foundation.js';
-import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, doorLeaf, isGate, openingLook } from './openings.js';
+import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, WINDOW_DRESSINGS, doorLeaf, isGate, openingLook } from './openings.js';
 import { FENCE_NAMES, fenceOf, setFenceSide } from './fence.js';
 import { RAIL_STYLE_NAMES, railLook } from './railings.js';
 import { roofSurfaceAt, slopeAngle } from '../geometry/roofSurface.js';
@@ -37,6 +37,9 @@ import { wallLength } from './operations.js';
 import { WALL_TYPES, wallTypeGroups, wallTypeId, wallType, finishOptions, wallSideFinish } from './wallTypes.js';
 import { computeWallGeometry } from '../geometry/wallGeometry.js';
 import { wallSides, sideLabel } from '../geometry/wallSides.js';
+
+const isMark = (i) => !!catalogItem(i.type)?.heightMark;
+const notMark = (i) => !isMark(i);
 
 const num = (key, label, opts = {}) => ({
   type: 'number',
@@ -231,6 +234,8 @@ export const SCHEMAS = {
     { type: 'select', label: 'Остекление сбоку', options: SIDELIGHTS, get: (o) => (SIDELIGHTS[o.sidelight] ? o.sidelight : 'none'), set: (o, v) => (o.sidelight = v), visible: (o) => o.kind === 'door' && !isGate(o), bulk: true },
     { ...check('grid', 'Раскладка (шпросы)'), visible: (o) => o.kind === 'window', bulk: true },
     { ...check('arched', 'Арочный верх'), visible: (o) => o.kind === 'window', bulk: true },
+    { type: 'select', label: 'Шторы', options: WINDOW_DRESSINGS, get: (o) => openingLook(o).dressing, set: (o, v) => (o.dressing = v), visible: (o) => o.kind === 'window', bulk: true },
+    color('dressingColor', 'Цвет штор', { get: (o) => openingLook(o).dressingColor, allowReset: true, visible: (o) => o.kind === 'window' && openingLook(o).dressing !== 'none', bulk: true }),
     color('color', (o) => (isGate(o) ? 'Цвет ворот' : 'Цвет полотна'), { get: (o) => openingLook(o).leafColor, allowReset: true, visible: (o) => o.kind === 'door' && openingLook(o).glass !== 'full', bulk: true }),
     color('frameColor', (o) => (o.kind === 'window' ? 'Цвет рамы' : o.kind === 'arch' ? 'Цвет наличника' : 'Цвет коробки'), { get: (o) => openingLook(o).frameColor, allowReset: true, bulk: true }),
     {
@@ -309,13 +314,21 @@ export const SCHEMAS = {
       rebuild: true,
       bulk: true,
     },
-    num('w', 'Ширина', { min: 0.05, max: 30 }),
-    num('d', 'Глубина', { min: 0.05, max: 30 }),
-    num('h', 'Высота', { min: 0.01, max: 20 }),
-    rotation,
+    num('ground', 'Высота земли', {
+      min: -10,
+      max: 10,
+      step: 0.05,
+      hint: 'На сколько земля в этой точке выше (+) или ниже (−) земли у дома. По отметкам строится рельеф участка, у дома земля остаётся ровной.',
+      get: (i) => +i.ground || 0,
+      visible: isMark,
+    }),
+    num('w', 'Ширина', { min: 0.05, max: 30, visible: notMark }),
+    num('d', 'Глубина', { min: 0.05, max: 30, visible: notMark }),
+    num('h', 'Высота', { min: 0.01, max: 20, visible: notMark }),
+    { ...rotation, visible: notMark },
     posX,
     posY,
-    num('elevation', 'Над полом', { min: 0, max: 5, visible: (i) => !catalogItem(i.type)?.ceiling && !catalogItem(i.type)?.roofMount }),
+    num('elevation', 'Над полом', { min: 0, max: 5, visible: (i) => notMark(i) && !catalogItem(i.type)?.ceiling && !catalogItem(i.type)?.roofMount }),
     { ...readonly('Высота', () => 'под потолком'), visible: (i) => !!catalogItem(i.type)?.ceiling },
     {
       ...readonly('Положение', (i, p) => {
@@ -325,7 +338,7 @@ export const SCHEMAS = {
       visible: (i) => !!catalogItem(i.type)?.roofMount,
     },
     { ...readonly('Слой', (i) => LAYERS.find(([k]) => k === itemLayer(i))?.[1]), visible: (i) => catalogItem(i.type)?.category === 'mep' },
-    color('color', 'Цвет'),
+    { ...color('color', 'Цвет'), visible: notMark },
   ],
   roof: [
     select('type', 'Тип', ROOF_TYPES, { set: (r, v) => setRoofType(r, v), rebuild: true, bulk: true }),

@@ -105,6 +105,57 @@ test('слои скрывают инженерию', async () => {
   await page.evaluate(() => houseplan.state.setSetting('layer_electric', true));
 });
 
+test('затенение в углах, рельеф участка и выгрузка 3D-модели', async () => {
+  // затенение включается на «высокой» графике и рисует кадры без ошибок
+  await page.evaluate(() => houseplan.state.setSetting('quality', 'high'));
+  const ao = await page
+    .waitForFunction(() => !!houseplan.view3d.ao || houseplan.view3d._aoFailed, null, { timeout: 30000 })
+    .then(() => page.evaluate(() => ({ on: !!houseplan.view3d.ao, failed: !!houseplan.view3d._aoFailed })));
+  assert.ok(ao.on, `затенение не включилось (сбой: ${ao.failed})`);
+  await page.waitForTimeout(800);
+  assert.ok(await page.evaluate(() => !!houseplan.view3d.ao && !houseplan.view3d._aoFailed), 'затенение выключилось при отрисовке');
+  await page.evaluate(() => houseplan.state.setSetting('quality', 'low'));
+  await page.waitForFunction(() => !houseplan.view3d.ao, null, { timeout: 10000 });
+
+  // отметка высоты на участке поднимает газон
+  await page.evaluate(async () => {
+    const f = await import('./js/model/factories.js');
+    const b = houseplan.project.site.boundary;
+    const x = Math.max(...b.map((q) => q.x)) - 2;
+    const y = Math.max(...b.map((q) => q.y)) - 2;
+    houseplan.store.commit((p) => p.items.push(f.createItem('site', 'height_mark', x, y, { ground: 1.5 })));
+  });
+  const lifted = await page
+    .waitForFunction(
+      () => {
+        let top = -1;
+        houseplan.view3d.root.getObjectByName('site')?.traverse((o) => {
+          if (o.isMesh && o.userData?.ref?.kind === 'site') {
+            o.geometry.computeBoundingBox();
+            top = Math.max(top, o.geometry.boundingBox.max.y);
+          }
+        });
+        return top > 1;
+      },
+      null,
+      { timeout: 30000 },
+    )
+    .then(() => true)
+    .catch(() => false);
+  assert.ok(lifted, 'газон не поднялся по отметке');
+
+  // выгрузка в glTF и OBJ
+  const sizes = await page.evaluate(async () => {
+    const m = await import('./js/io/export3d.js');
+    const glb = await m.exportGLB(houseplan.project, houseplan.state.settings);
+    const obj = await m.exportOBJ(houseplan.project, houseplan.state.settings);
+    return { glb: glb.byteLength, magic: new TextDecoder().decode(new Uint8Array(glb, 0, 4)), obj: obj.length };
+  });
+  assert.equal(sizes.magic, 'glTF');
+  assert.ok(sizes.glb > 100000 && sizes.obj > 100000, JSON.stringify(sizes));
+  await page.evaluate(() => houseplan.store.undo());
+});
+
 test('смета открывается, итог больше нуля', async () => {
   await page.evaluate(() => houseplan.ui.estimate.open());
   await page.waitForSelector('.est-total-sum');

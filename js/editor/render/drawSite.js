@@ -8,6 +8,7 @@ import { fmtSotki } from '../../core/format.js';
 import { drawItemSymbol } from './symbols2d.js';
 import { itemVisible } from '../../model/layers.js';
 import { SITE_LEVEL } from '../../model/project.js';
+import { contourLines, heightMarks, isHeightMark } from '../../geometry/terrain.js';
 
 export function drawSite(ctx, r) {
   const site = r.project.site;
@@ -21,6 +22,7 @@ export function drawSite(ctx, r) {
   ctx.fill();
 
   if (r.ground) for (const z of r.project.zones) drawZone(ctx, r, z);
+  if (r.ground) drawContours(ctx, r);
 
   // граница участка
   r.path(ctx, b);
@@ -125,7 +127,53 @@ function dots(ctx, bb, step, radius, color) {
 
 export function drawSiteItems(ctx, r) {
   const items = r.project.items.filter((i) => i.levelId === SITE_LEVEL && itemVisible(r.settings, i));
-  // низкие объекты (бассейн, грядки) — первыми
-  items.sort((a, b) => a.h - b.h);
+  // низкие объекты (бассейн, грядки) — первыми, отметки высот — поверх всего
+  items.sort((a, b) => Number(isHeightMark(a)) - Number(isHeightMark(b)) || a.h - b.h);
   for (const it of items) drawItemSymbol(ctx, it, r.px(1.1));
+  for (const it of items) {
+    if (!isHeightMark(it)) continue;
+    r.label(ctx, { x: it.x, y: it.y - Math.max(0.45, it.d * 0.6) }, fmtGround(it.ground), { size: 11, weight: 600, color: '#8a3d1c', baseline: 'bottom' });
+  }
+}
+
+/** «+0,80» / «−0,35» — как отметки на генплане. */
+export function fmtGround(v) {
+  const n = +v || 0;
+  const s = Math.abs(n).toFixed(2).replace('.', ',');
+  return n > 0.004 ? `+${s}` : n < -0.004 ? `−${s}` : `±${s}`;
+}
+
+// горизонтали пересчитываются, только когда меняются отметки, граница или стены
+let contourCache = { key: '', data: null };
+
+function contourKey(project) {
+  let k = heightMarks(project).map((m) => `${m.x.toFixed(2)},${m.y.toFixed(2)},${m.ground}`).join(';');
+  if (!k) return '';
+  k += '|' + project.site.boundary.map((p) => `${p.x},${p.y}`).join(';');
+  let sw = 0;
+  for (const w of project.walls) sw += w.x1 * 3 + w.y1 * 7 + w.x2 * 11 + w.y2 * 13 + (w.thickness || 0);
+  return `${k}|${project.walls.length}|${sw.toFixed(3)}|${project.blindArea}|${project.levels.map((l) => l.id + l.kind).join()}`;
+}
+
+/** Горизонтали рельефа: тонкие линии, каждая метровая — потолще. */
+function drawContours(ctx, r) {
+  const key = contourKey(r.project);
+  if (!key) return;
+  if (contourCache.key !== key) contourCache = { key, data: contourLines(r.project) };
+  const { lines } = contourCache.data;
+  if (!lines.length) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(138, 92, 52, 0.55)';
+  for (const major of [false, true]) {
+    ctx.beginPath();
+    for (const l of lines) {
+      const isMajor = Math.abs(l.h - Math.round(l.h)) < 1e-6;
+      if (isMajor !== major) continue;
+      ctx.moveTo(l.a.x, l.a.y);
+      ctx.lineTo(l.b.x, l.b.y);
+    }
+    ctx.lineWidth = r.px(major ? 1.6 : 0.9);
+    ctx.stroke();
+  }
+  ctx.restore();
 }

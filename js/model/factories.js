@@ -98,6 +98,8 @@ export function createItem(levelId, type, x, y, opts = {}) {
     h: opts.h ?? c.h,
     elevation: opts.elevation ?? c.elevation ?? 0,
     color: opts.color ?? c.color,
+    // отметка высоты земли: на сколько земля здесь выше (+) или ниже (−) земли у дома, м
+    ...(c.heightMark ? { ground: opts.ground ?? 0.5 } : {}),
   };
 }
 

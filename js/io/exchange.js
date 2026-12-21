@@ -19,7 +19,7 @@ import { RAILINGS } from '../geometry/stairRails.js';
 import { DEFAULTS, COLORS, FLOOR_MATERIALS, ZONE_MATERIALS, ROOF_TYPES, STAIR_SHAPES, STAIR_STYLES, stairStyle, OPENING_STYLES } from '../model/defaults.js';
 import { WALL_TYPES, WALL_FINISHES } from '../model/wallTypes.js';
 import { foundationOf, FOUNDATION_TYPES, PLINTH_FINISHES, BLIND_AREA } from '../model/foundation.js';
-import { DOOR_LEAVES, SIDELIGHTS, isGate } from '../model/openings.js';
+import { DOOR_LEAVES, SIDELIGHTS, WINDOW_DRESSINGS, isGate } from '../model/openings.js';
 import { FENCE_TYPES } from '../model/fence.js';
 import { RAIL_STYLES } from '../model/railings.js';
 import { findFaces } from '../geometry/roomDetect.js';
@@ -169,6 +169,8 @@ function lookOut(o) {
     ...(door && SIDELIGHTS[o.sidelight] && o.sidelight !== 'none' ? { sidelight: o.sidelight } : {}),
     ...(o.kind === 'window' && o.grid ? { grid: true } : {}),
     ...(o.kind === 'window' && o.arched ? { arched: true } : {}),
+    ...(o.kind === 'window' && WINDOW_DRESSINGS[o.dressing] && o.dressing !== 'none' ? { dressing: o.dressing } : {}),
+    ...(o.kind === 'window' && isColor(o.dressingColor) ? { dressingColor: o.dressingColor } : {}),
   };
 }
 
@@ -214,6 +216,7 @@ function itemOut(it) {
   if (!c || Math.abs(c.h - it.h) > 1e-3) o.h = r3(it.h);
   if (it.elevation && Math.abs((c?.elevation ?? 0) - it.elevation) > 1e-3) o.elevation = r3(it.elevation);
   if (isColor(it.color) && it.color.toLowerCase() !== String(c?.color || '').toLowerCase()) o.color = it.color;
+  if (c?.heightMark) o.ground = r3(+it.ground || 0);
   // своя 3D-модель: ссылка на файл в хранилище браузера и её название
   if (it.model) {
     o.model = it.model;
@@ -519,6 +522,8 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
         ...(kind === 'door' && SIDELIGHTS[o.sidelight] && o.sidelight !== 'none' ? { sidelight: o.sidelight } : {}),
         ...(kind === 'window' && o.grid === true ? { grid: true } : {}),
         ...(kind === 'window' && o.arched === true ? { arched: true } : {}),
+        ...(kind === 'window' && WINDOW_DRESSINGS[o.dressing] && o.dressing !== 'none' ? { dressing: o.dressing } : {}),
+        ...(kind === 'window' && isColor(o.dressingColor) ? { dressingColor: o.dressingColor } : {}),
       }), o),
     );
   }
@@ -590,6 +595,7 @@ function addItem(project, levelId, it, k, warnings) {
   if (it.h) item.h = clamp(num(it.h, item.h) * k, 0.01, 15);
   if (it.elevation) item.elevation = num(it.elevation, 0) * k;
   if (isColor(it.color)) item.color = it.color;
+  if (c?.heightMark) item.ground = clamp(num(it.ground, 0) * k, -20, 20);
   if (it.model && typeof it.model === 'string') {
     item.model = it.model;
     if (it.name) item.name = String(it.name);

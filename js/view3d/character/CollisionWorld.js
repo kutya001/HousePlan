@@ -16,6 +16,7 @@ import { pointInPolygon, projectOnSegment, rectCorners, circlePolygon, bboxOf, t
 import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, SITE_LEVEL } from '../../model/project.js';
 import { excavationOutlines, inExcavation, basementShapes } from '../../geometry/excavation.js';
 import { cellarEntries, RAIL_H } from '../../geometry/cellarEntry.js';
+import { terrainOf, isHeightMark } from '../../geometry/terrain.js';
 import { fenceRuns } from '../../geometry/fence.js';
 import { isFenceGate } from '../../model/fence.js';
 import { openingLook } from '../../model/openings.js';
@@ -48,6 +49,8 @@ export class CollisionWorld {
     this.levels = project.levels.map((l) => ({ id: l.id, base: levelElevation(project, l.id) }));
     // котлованы под подвалами: там нет грунта на отметке 0
     this.pits = excavationOutlines(project);
+    // рельеф участка: земля и объекты участка — на своей высоте
+    this.terrain = terrainOf(project);
     // скаты крыш — «потолок» мансарды: под низким скатом не пройти во весь рост
     this.roofs = project.roofs.map((r) => roofPlanes(r, levelTop(project, r.levelId)));
     const ground = groundLevel(project);
@@ -140,7 +143,7 @@ export class CollisionWorld {
       const top = z.material === 'water' ? 0.015 : z.material === 'deck' ? 0.12 : 0.03;
       this._add(z.points, 0, top, { kind: 'floor', noSide: true, ref: { kind: 'zone', id: z.id } });
     }
-    for (const it of project.items.filter((x) => x.levelId === SITE_LEVEL && !isFenceGate(x))) this._addItem(it, 0);
+    for (const it of project.items.filter((x) => x.levelId === SITE_LEVEL && !isFenceGate(x) && !isHeightMark(x))) this._addItem(it, this.groundAt(it.x, it.y));
     // приямки входов в подвал: площадка и ступени — опора, стенки с ограждением — препятствия
     for (const e of cellarEntries(project)) {
       this._add(e.landing.poly, e.base - 0.12, e.base, { kind: 'porch', noSide: true });
@@ -160,8 +163,9 @@ export class CollisionWorld {
           { x: c.x - nx, y: c.y - ny },
           { x: a.x - nx, y: a.y - ny },
         ],
-        0,
-        h,
+        // на рельефе забор и ворота идут по земле: высота — от земли у середины пролёта
+        this.groundAt((a.x + c.x) / 2, (a.y + c.y) / 2),
+        this.groundAt((a.x + c.x) / 2, (a.y + c.y) / 2) + h,
         info,
       );
     };
@@ -258,12 +262,18 @@ export class CollisionWorld {
    */
   supportAt(x, z, maxY) {
     // земля — везде, кроме котлована подвала; ниже — «бездна», чтобы не падать вечно
-    let best = maxY >= -1e-4 && !inExcavation(this.pits, { x, y: z }) ? { y: 0, solid: null } : { y: -50, solid: null };
+    const g = this.groundAt(x, z);
+    let best = maxY >= g - 1e-4 && !inExcavation(this.pits, { x, y: z }) ? { y: g, solid: null } : { y: -50, solid: null };
     for (const s of this.solids) {
       if (s.y1 > maxY + 1e-4 || s.y1 <= best.y || s.kind === 'rail' || !this._active(s)) continue;
       if (this._contains(s, x, z)) best = { y: s.y1, solid: s };
     }
     return best;
+  }
+
+  /** Высота земли участка в точке (0 — ровный участок). */
+  groundAt(x, z) {
+    return this.terrain ? this.terrain.at(x, z) : 0;
   }
 
   /** Самый низкий «потолок» над точкой выше fromY (для прыжка). */
@@ -337,7 +347,7 @@ export class CollisionWorld {
     const sup = this.supportAt(x, z, y + 0.06);
     if (Math.abs(sup.y - y) > 0.25) return false;
     const s = sup.solid;
-    return (!s && y > -0.6) || !!s?.site || s?.kind === 'porch';
+    return (!s && y > Math.min(-0.6, this.terrain?.min - 0.6 || 0)) || !!s?.site || s?.kind === 'porch';
   }
 
   levelAt(y, x = null, z = null) {
@@ -345,7 +355,7 @@ export class CollisionWorld {
       const sup = this.supportAt(x, z, y + 0.06);
       const s = sup.solid;
       if (s && s.kind !== 'stair' && Math.abs(sup.y - y) < 0.25 && s.levelId) return s.levelId;
-      if (!s && Math.abs(sup.y - y) < 0.25 && y > -0.6) return this.groundId;
+      if (!s && Math.abs(sup.y - y) < 0.25 && y > Math.min(-0.6, this.terrain?.min - 0.6 || 0)) return this.groundId;
     }
     let id = this.levels[0]?.id;
     for (const l of this.levels) {

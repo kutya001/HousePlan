@@ -71,6 +71,26 @@ export class FileActions {
     download(`${safeName(app.project.name)} — ${safeName(lvl?.name)}.png`, app.editor.exportPNG(2));
   }
 
+  /** Дом в 3D-файл: glb (с материалами) или obj (только геометрия). */
+  async export3DModel(format = 'glb') {
+    const app = this.app;
+    app.toast(format === 'glb' ? 'Собираю 3D-модель (glTF)…' : 'Собираю 3D-модель (OBJ)…');
+    try {
+      const m = await import('../io/export3d.js');
+      const name = safeName(app.project.name);
+      if (format === 'obj') {
+        const text = await m.exportOBJ(app.project, app.state.settings);
+        download(`${name}.obj`, new Blob([text], { type: 'text/plain' }));
+      } else {
+        const buf = await m.exportGLB(app.project, app.state.settings);
+        download(`${name}.glb`, new Blob([buf], { type: 'model/gltf-binary' }));
+      }
+    } catch (err) {
+      console.warn(err);
+      app.toast(`3D-модель не собралась: ${err.message}`, 'warn');
+    }
+  }
+
   /** Снимок 3D-вида в высоком качестве (в 3 раза крупнее экрана, до 4096 px). */
   async export3DPNG({ scale = 3 } = {}) {
     const app = this.app;

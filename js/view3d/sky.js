@@ -83,6 +83,7 @@ export class Sky {
     this.dome.renderOrder = -10;
     this.dome.frustumCulled = false;
     this.dome.raycast = () => {};
+    this.dome.userData.noAO = true; // небо не затеняется
     scene.add(this.dome);
     this.pmrem = null;
     this.envKey = '';

@@ -55,6 +55,24 @@ function scallop(ctx, r, bumps, jitter = 0.08) {
 }
 
 const SYMBOLS = {
+  // отметка высоты: перевёрнутый треугольник с точкой, как на генплане
+  height_mark(ctx, w, d) {
+    const r = Math.min(w, d) / 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(180, 83, 42, 0.16)';
+    ctx.strokeStyle = '#b4532a';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.8, -r * 0.55);
+    ctx.lineTo(r * 0.8, -r * 0.55);
+    ctx.lineTo(0, r * 0.75);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#b4532a';
+    circle(ctx, 0, r * 0.75, r * 0.12);
+    ctx.fill();
+    ctx.restore();
+  },
   sofa(ctx, w, d) {
     const back = Math.min(0.24, d * 0.28);
     const arm = Math.min(0.22, w * 0.12);

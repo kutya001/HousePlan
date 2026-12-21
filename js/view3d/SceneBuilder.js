@@ -4,11 +4,12 @@
  */
 import * as THREE from 'three';
 import { levelElevation, levelIndex, SITE_LEVEL, groundLevel, levelWallHeight } from '../model/project.js';
+import { terrainOf, isHeightMark } from '../geometry/terrain.js';
 
 const levelWallHeightOf = (project, level) => levelWallHeight(level);
 import { buildSite } from './builders/buildSite.js';
 import { buildWalls } from './builders/buildWalls.js';
-import { buildFloors, buildStairs, buildStairGuards, buildBaseboards } from './builders/buildStructure.js';
+import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildTopCeilings } from './builders/buildStructure.js';
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
@@ -34,7 +35,11 @@ export function buildScene(project, opts) {
   root.add(site);
   // слои (электрика, сантехника, отопление) — те же переключатели, что на плане
   const shown = (it) => (opts.furniture || catalogItem(it.type)?.category === 'structure') && itemVisible(opts.layers, it);
-  for (const it of project.items.filter((i) => i.levelId === SITE_LEVEL && shown(i))) root.add(buildItem(it, 0));
+  // объекты участка стоят на земле: на рельефе — на её высоте под центром; отметки высот в 3D не видны
+  const terrain = terrainOf(project);
+  for (const it of project.items.filter((i) => i.levelId === SITE_LEVEL && shown(i) && !isHeightMark(i))) {
+    root.add(buildItem(it, terrain ? terrain.at(it.x, it.y) : 0));
+  }
 
   const ground = groundLevel(project);
   const roofItems = [];
@@ -70,6 +75,12 @@ export function buildScene(project, opts) {
 
   for (const gr of roofItems) if (opts.roofs) root.add(gr);
   if (opts.roofs) {
+    // потолки под крышей прячутся вместе с ней: в разрезе и без крыш видно комнаты сверху
+    for (const { group, levelIndex: idx } of buildTopCeilings(project)) {
+      group.userData.levelIndex = idx;
+      group.userData.isRoof = true;
+      root.add(group);
+    }
     for (const roof of project.roofs) {
       const idx = levelIndex(project, roof.levelId);
       if (idx < 0) continue;

@@ -7,7 +7,8 @@
  *   leaf  — полотно двери (DOOR_LEAVES): глухое, филёнчатое, со стеклом, стеклянное, металлическое;
  *   color — цвет полотна (ворот), frameColor — цвет коробки двери или рамы окна;
  *   transom — фрамуга над дверью, м; sidelight — боковое остекление двери (SIDELIGHTS);
- *   grid — раскладка (шпросы) окна; arched — арочный верх окна.
+ *   grid — раскладка (шпросы) окна; arched — арочный верх окна;
+ *   dressing — шторы окна изнутри (WINDOW_DRESSINGS), dressingColor — их цвет.
  * Всего этого может не быть: openingLook() подставляет умолчания, так что старые
  * проекты выглядят как раньше.
  */
@@ -23,6 +24,10 @@ export const DOOR_LEAVES = {
 };
 
 export const SIDELIGHTS = { none: 'Нет', left: 'Слева', right: 'Справа', both: 'С двух сторон' };
+
+/** Шторы окна со стороны комнаты. */
+export const WINDOW_DRESSINGS = { none: 'Нет', curtains: 'Шторы', blinds: 'Жалюзи', roman: 'Римская штора' };
+export const DRESSING_COLOR = '#e9e1d3';
 
 /** Ворота: проём для машины, а не для человека. */
 const GATES = { garage: { color: '#d7dadd' }, garage_swing: { color: '#6b5a4a' }, garage_roll: { color: '#c9cdd1' } };
@@ -60,7 +65,7 @@ export function transomHeight(o, height = o.height) {
 
 /**
  * Внешний вид проёма с подставленными умолчаниями.
- * @returns {{ leaf, leafColor, frameColor, glass, transom, side, grid, arched, gate }}
+ * @returns {{ leaf, leafColor, frameColor, glass, transom, side, grid, arched, gate, dressing, dressingColor }}
  */
 export function openingLook(o) {
   const gate = isGate(o);
@@ -76,6 +81,8 @@ export function openingLook(o) {
     side: sidelightWidth(o),
     grid: o.kind === 'window' && !!o.grid,
     arched: (o.kind === 'window' && !!o.arched) || (o.kind === 'arch' && o.style === 'arched'),
+    dressing: o.kind === 'window' && WINDOW_DRESSINGS[o.dressing] ? o.dressing : 'none',
+    dressingColor: isColor(o.dressingColor) ? o.dressingColor : DRESSING_COLOR,
   };
 }
 

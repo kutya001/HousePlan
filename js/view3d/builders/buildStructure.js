@@ -6,7 +6,9 @@ import { FLOOR_TEXTURE } from '../textures.js';
 import { COLORS, FLOOR_MATERIALS, TREAD, stairStyle } from '../../model/defaults.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
 import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
-import { levelBelow, getLevel, levelWallHeight, isBasement } from '../../model/project.js';
+import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation } from '../../model/project.js';
+
+const levelElevationOf = (project, level) => levelElevation(project, level.id);
 import { basementShapes } from '../../geometry/excavation.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { projectOnSegment, polygonSignedArea } from '../../core/geometry.js';
@@ -25,6 +27,10 @@ export const FLOOR_LIFT = 0.006;
  * этажа ниже — полоса у потолка «мерцала» деревом и штукатуркой.
  */
 export const STAIR_HOLE_PAD = 0.012;
+
+/** Потолок — слой штукатурки снизу перекрытия (м). Без него снизу видна текстура пола этажа выше. */
+export const CEILING_T = 0.012;
+const CEILING_COLOR = '#f4f2ee';
 
 export function stairRise3D(project, stair) {
   const lvl = getLevel(project, stair.levelId);
@@ -47,11 +53,17 @@ export function buildFloors(project, level, base, index) {
     const inner = holes.filter((h) => h.every((p) => pointInPolygon(p, room.points))).map((h) => insetPolygon(h, h.map(() => -STAIR_HOLE_PAD)));
     // чистый пол на несколько миллиметров выше верха стен этажа ниже и цоколя: иначе
     // их верхние грани лежат в одной плоскости с полом и «моргают» (z-fighting)
-    let geo = extrudePolygon(room.points, y0, base + FLOOR_LIFT, inner);
+    // перекрытие над этажом ниже: снизу — белый потолок, а не пол этого этажа
+    const ceiling = index > 0;
+    let geo = extrudePolygon(room.points, ceiling ? y0 + CEILING_T : y0, base + FLOOR_LIFT, inner);
     if (!geo) continue;
     const color = (FLOOR_MATERIALS[room.floor] || FLOOR_MATERIALS.laminate).color;
     if (TEX.on) geo = planarUV(geo);
     group.add(mesh(geo, mat(color, { roughness: 0.7, map: FLOOR_TEXTURE[room.floor] || 'laminate' }), { kind: 'room', id: room.id }, { cast: index > 0 }));
+    if (ceiling) {
+      const ceil = extrudePolygon(room.points, y0, y0 + CEILING_T, inner);
+      if (ceil) group.add(mesh(ceil, mat(CEILING_COLOR, { roughness: 0.92 }), { kind: 'room', id: room.id }, { cast: true }));
+    }
   }
   // дно котлована под подвалом — бетонная плита по пятну стен
   if (isBasement(level)) {
@@ -61,6 +73,37 @@ export function buildFloors(project, level, base, index) {
     if (geo) group.add(mesh(geo, mat('#a29d95', { roughness: 0.95 }), null, { cast: false }));
   }
   return group;
+}
+
+/**
+ * Потолки верхних этажей под крышей: плита на высоте этажа над комнатами, над которыми
+ * нет этажа выше. Прячется вместе с крышей (разрез, кнопка «Крыши»). У мансарды
+ * потолок — сами скаты, у террасы на крыше крыши нет — им потолок не нужен.
+ * @returns {Array<{ group: THREE.Group, levelIndex: number }>}
+ */
+export function buildTopCeilings(project) {
+  const out = [];
+  project.levels.forEach((level, i) => {
+    if (isAttic(level) || !project.roofs.some((r) => r.levelId === level.id)) return;
+    const base = levelElevationOf(project, level);
+    const above = project.levels[i + 1];
+    const upperRooms = above ? project.rooms.filter((r) => r.levelId === above.id) : [];
+    const y0 = base + level.height;
+    const geos = [];
+    for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
+      // над комнатой есть пол этажа выше — его перекрытие и есть потолок
+      const c = room.points.reduce((a, p) => ({ x: a.x + p.x / room.points.length, y: a.y + p.y / room.points.length }), { x: 0, y: 0 });
+      if (upperRooms.some((u) => pointInPolygon(c, u.points))) continue;
+      const g = extrudePolygon(room.points, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01);
+      if (g) geos.push(g);
+    }
+    const geo = mergeGeometries(geos);
+    if (!geo) return;
+    const group = new THREE.Group();
+    group.add(mesh(geo, mat(CEILING_COLOR, { roughness: 0.92 }), null, { cast: true }));
+    out.push({ group, levelIndex: i });
+  });
+  return out;
 }
 
 export const BASEBOARD_H = 0.07;

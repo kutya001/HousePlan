@@ -98,6 +98,7 @@ export class View3D {
         this.applyQuality();
         this.invalidate();
       }
+      if (key === 'ao') this._syncAO();
     });
     bus.on('selection:changed', () => this._applyHighlight());
 
@@ -132,6 +133,53 @@ export class View3D {
     setQuality(q);
     this.renderer.shadowMap.needsUpdate = true;
     if (this.visible) this.resize();
+    this._syncAO();
+  }
+
+  /**
+   * Затенение в углах: на компьютере при обычной и высокой графике (Настройки → 3D).
+   * Модуль постобработки грузится, только когда нужен.
+   */
+  _syncAO() {
+    const st = this.app.state;
+    const want = st.settings.ao !== false && (st.settings.quality || 'medium') !== 'low' && !st.coarse && !this._aoFailed;
+    if (!want) {
+      this.ao?.dispose();
+      this.ao = null;
+      return;
+    }
+    if (this.ao || this._aoLoading) return;
+    this._aoLoading = import('./ambientOcclusion.js')
+      .then(({ AmbientOcclusion }) => {
+        this._aoLoading = null;
+        // пока грузилось, затенение могли выключить
+        const s = this.app.state.settings;
+        if (s.ao === false || s.quality === 'low' || this.ao) return;
+        this.ao = new AmbientOcclusion(this.renderer, this.scene, this.camera);
+        this.resize();
+      })
+      .catch((err) => {
+        this._aoLoading = null;
+        this._aoFailed = true;
+        console.warn('Затенение в углах недоступно', err);
+      });
+  }
+
+  /** Кадр: с затенением в углах, если оно включено, иначе — обычный рендер. */
+  _draw() {
+    if (this.ao) {
+      try {
+        this.ao.render();
+        return;
+      } catch (err) {
+        // видеокарта не справилась — дальше без затенения
+        console.warn('Затенение в углах выключено', err);
+        this._aoFailed = true;
+        this.ao.dispose();
+        this.ao = null;
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
   }
 
   setVisible(v) {
@@ -357,6 +405,7 @@ export class View3D {
     this.renderer.domElement.style.height = `${h}px`;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.ao?.setSize(w, h);
   }
 
   _loop() {
@@ -380,7 +429,7 @@ export class View3D {
     this.lamps.tick();
     this.edit.tick();
     this.sky.follow(this.camera);
-    this.renderer.render(this.scene, this.camera);
+    this._draw();
     requestAnimationFrame(this._loop);
   }
 
@@ -507,7 +556,7 @@ export class View3D {
   screenshot({ scale = 1 } = {}) {
     const r = this.renderer;
     if (scale <= 1) {
-      r.render(this.scene, this.camera);
+      this._draw();
       return r.domElement.toDataURL('image/png');
     }
     const prevRatio = r.getPixelRatio();
@@ -518,10 +567,11 @@ export class View3D {
     try {
       r.setPixelRatio(k);
       r.setSize(size.x, size.y, false);
+      this.ao?.setSize(size.x, size.y);
       shadow.mapSize.set(4096, 4096);
       shadow.map?.dispose();
       shadow.map = null;
-      r.render(this.scene, this.camera);
+      this._draw();
       return r.domElement.toDataURL('image/png');
     } finally {
       r.setPixelRatio(prevRatio);
@@ -529,7 +579,8 @@ export class View3D {
       shadow.mapSize.copy(prevMap);
       shadow.map?.dispose();
       shadow.map = null;
-      r.render(this.scene, this.camera);
+      this.ao?.setSize(size.x, size.y);
+      this._draw();
     }
   }
 }

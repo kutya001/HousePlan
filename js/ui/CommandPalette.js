@@ -71,6 +71,8 @@ export class CommandPalette {
     cmd('Ведомость окон и дверей', 'door', () => app.ui.estimate.open('ops'), 'Смета');
     cmd('Картинка плана (PNG)', 'image', () => app.file.exportPlanPNG(), 'Файл');
     cmd('Картинка 3D (PNG)', 'image', () => app.file.export3DPNG(), 'Файл');
+    cmd('3D-модель дома (glTF, .glb)', 'cube', () => app.file.export3DModel('glb'), 'Файл');
+    cmd('3D-модель дома (OBJ)', 'cube', () => app.file.export3DModel('obj'), 'Файл');
     cmd('Справка и горячие клавиши', 'help', () => app.ui.help.open(), 'F1');
     for (const l of app.project.levels) cmd(`Перейти: ${l.name}`, 'layers', () => app.state.setLevel(l.id), 'Этаж');
     for (const p of HOUSE_PRESETS) cmd(`Пресет: ${p.name}`, 'presets', () => c.applyHousePreset(p.id, {}), 'Пресет');

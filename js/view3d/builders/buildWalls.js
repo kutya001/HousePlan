@@ -85,7 +85,9 @@ export function buildWalls(project, levelId, base, { porch = false } = {}) {
       if (host) host.userData.edgesFrom = piece(g.poly, base, base + h);
     }
     const wallMats = { a: surface(fa), b: surface(fb) };
-    for (const o of ops) group.add(buildOpening(g, o, base, h, wallMats));
+    // шторы — со стороны комнаты: у наружной стены та, что не смотрит на улицу
+    const inside = side?.A.outside ? -1 : 1;
+    for (const o of ops) group.add(buildOpening(g, o, base, h, wallMats, { inside }));
   }
   // крыльцо у наружных дверей, если пол поднят на цоколь
   if (porch) {

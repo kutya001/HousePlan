@@ -18,8 +18,9 @@ const shade = (hex, k) => `#${new THREE.Color(hex).multiplyScalar(k).getHexStrin
 
 /**
  * @param wallMats { a, b } — материалы сторон стены (+Z и −Z): ими закрыты углы над аркой
+ * @param inside — сторона комнаты: +1 (сторона A, +Z) или −1; там висят шторы
  */
-export function buildOpening(g, o, base, wallH, wallMats = null) {
+export function buildOpening(g, o, base, wallH, wallMats = null, { inside = 1 } = {}) {
   const group = new THREE.Group();
   const c = pointOnWall(g, o.t);
   group.position.set(c.x, base, c.y);
@@ -53,6 +54,10 @@ export function buildOpening(g, o, base, wallH, wallMats = null) {
     add(host, p.glass || [], mats.glass, false);
   };
   fill(group, parts);
+  if (o.kind === 'window' && look.dressing !== 'none') {
+    const d = windowDressing(look, size, inside);
+    if (d) group.add(mesh(TEX.on ? planarUV(d.geo) : d.geo, d.material, ref, { cast: true }));
+  }
   // углы над аркой — продолжение стены: с каждой стороны своя отделка
   for (const [list, material] of [
     [parts.wallA, wallMats?.a || mats.frame],
@@ -121,6 +126,56 @@ function archTop(parts, { w, T }, top, rise, { casing = FW, depth = T + 0.02 } =
 }
 
 // ── Окно ─────────────────────────────────────────────────────────────────
+
+/**
+ * Шторы со стороны комнаты: шторы с волнистыми складками на карнизе (раздвинуты по
+ * сторонам окна, до пола), жалюзи из ламелей в проёме или римская штора — сложенная
+ * гармошкой ткань в верхней трети окна.
+ */
+function windowDressing(look, { w, H, T, y0 }, inside) {
+  const top = y0 + H;
+  const face = inside * (T / 2); // плоскость стены со стороны комнаты
+  const geos = [];
+  if (look.dressing === 'curtains') {
+    const pw = Math.max(0.35, w * 0.32);
+    const yTop = top + 0.12;
+    const ph = yTop - 0.03;
+    const rod = new THREE.CylinderGeometry(0.012, 0.012, w + 0.5, 10);
+    rod.rotateZ(Math.PI / 2);
+    rod.translate(0, yTop + 0.03, face + inside * 0.09);
+    geos.push(rod);
+    for (const sx of [-1, 1]) {
+      const g = new THREE.PlaneGeometry(pw, ph, 18, 1);
+      const pos = g.attributes.position;
+      // складки: волна поперёк ширины, у карниза — чаще
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin((pos.getX(i) / pw) * Math.PI * 7) * 0.03);
+      g.computeVertexNormals();
+      g.translate(sx * (w / 2 + 0.25 - pw / 2), ph / 2 + 0.03, face + inside * 0.09);
+      geos.push(g.toNonIndexed());
+    }
+    return { geo: mergeGeometries(geos), material: mat(look.dressingColor, { roughness: 0.95, map: 'fabric' }) };
+  }
+  if (look.dressing === 'blinds') {
+    const n = Math.max(4, Math.round((H - 0.06) / 0.05));
+    const z = face + inside * 0.035;
+    geos.push(box(w + 0.04, 0.035, 0.05, 0, top - 0.035, z));
+    for (let i = 0; i < n; i++) {
+      const slat = new THREE.BoxGeometry(w, 0.003, 0.045);
+      slat.rotateX(0.45 * inside);
+      slat.translate(0, y0 + 0.03 + ((H - 0.09) * i) / n, z);
+      geos.push(slat);
+    }
+    return { geo: mergeGeometries(geos), material: mat(look.dressingColor, { roughness: 0.5 }) };
+  }
+  if (look.dressing === 'roman') {
+    const z = face + inside * 0.04;
+    const folds = 4;
+    const fh = (H * 0.34) / folds;
+    for (let i = 0; i < folds; i++) geos.push(box(w + 0.04, fh, 0.03 + (i === 0 ? 0.01 : 0), 0, top - fh * (i + 1), z));
+    return { geo: mergeGeometries(geos), material: mat(look.dressingColor, { roughness: 0.95, map: 'fabric' }) };
+  }
+  return null;
+}
 
 function windowParts(parts, o, look, { w, H, T, y0 }) {
   const fd = Math.min(0.09, T * 0.6);
