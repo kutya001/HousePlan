@@ -17,6 +17,7 @@ export async function exportScene(project, settings = {}) {
     textures: settings.textures !== false,
     layers: settings,
     edges: false,
+    scenery: false,
   });
   // контуры и служебные невидимые объекты в файл не попадают
   const drop = [];

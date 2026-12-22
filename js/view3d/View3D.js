@@ -12,6 +12,7 @@ import { highlighted } from './materials.js';
 import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
 import { Sky } from './sky.js';
+import { buildMountains, setMountainLight } from './scenery.js';
 import { setQuality } from './materials.js';
 import { onModelLoaded } from './models.js';
 import { levelElevation, getEntity, SITE_LEVEL, groundLevel } from '../model/project.js';
@@ -31,7 +32,7 @@ export class View3D {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // кинематографичная передача яркости: светлые стены не «выгорают», тени глубже
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.05;
     renderer.domElement.className = 'view3d-canvas';
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
@@ -42,15 +43,18 @@ export class View3D {
     this.scene = scene;
 
     this.sky = new Sky(renderer, scene);
+    // горы на горизонте — часть неба, от проекта не зависят
+    this.mountains = buildMountains();
+    scene.add(this.mountains);
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
     this.camera.position.set(22, 18, 26);
 
-    const hemi = new THREE.HemisphereLight('#f4f8fc', '#8c927f', 1.3);
+    const hemi = new THREE.HemisphereLight('#f4f8fc', '#7f8a6c', 1.05);
     scene.add(hemi);
     this.hemi = hemi;
     this._sunDir = new THREE.Vector3(30, 50, 22).normalize();
     this.night = 0; // 0 — день, 1 — ночь (для светильников)
-    const sun = new THREE.DirectionalLight('#fff6e8', 2.2);
+    const sun = new THREE.DirectionalLight('#fff3e0', 2.6);
     sun.position.set(30, 45, 20);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -311,10 +315,11 @@ export class View3D {
   applySun() {
     const st = this.app.state.settings;
     const sky = new THREE.Color('#dde7ee');
-    let sunI = 2.2;
-    let hemiI = 1.3;
-    const sunC = new THREE.Color('#fff6e8');
-    const ground = new THREE.Color('#8c927f');
+    // контрастнее прежнего: солнце сильнее и теплее, рассеянный свет слабее — объём и тени читаются
+    let sunI = 2.6;
+    let hemiI = 1.05;
+    const sunC = new THREE.Color('#fff3e0');
+    const ground = new THREE.Color('#7f8a6c');
     this.night = 0;
     if (st.sunReal) {
       const geo = siteGeo(this.app.project.site);
@@ -326,12 +331,12 @@ export class View3D {
       // день (выше 12°) → сумерки → ночь (ниже −5°)
       const day = Math.max(0, Math.min(1, (p.elevation + 5) / 17));
       this.night = 1 - day;
-      sunI = 2.4 * Math.max(0, Math.min(1, p.elevation / 12));
-      hemiI = 0.22 + 1.08 * day;
-      sunC.lerpColors(new THREE.Color('#ff9a5c'), new THREE.Color('#fff6e8'), Math.max(0, Math.min(1, p.elevation / 20)));
+      sunI = 2.8 * Math.max(0, Math.min(1, p.elevation / 12));
+      hemiI = 0.2 + 0.85 * day;
+      sunC.lerpColors(new THREE.Color('#ff9a5c'), new THREE.Color('#fff3e0'), Math.max(0, Math.min(1, p.elevation / 20)));
       sky.lerpColors(new THREE.Color('#121a27'), new THREE.Color('#dde7ee'), day);
       if (p.elevation > -5 && p.elevation < 8) sky.lerp(new THREE.Color('#e9b08a'), 0.35 * (1 - Math.abs(p.elevation - 1.5) / 6.5));
-      ground.lerpColors(new THREE.Color('#2a2e36'), new THREE.Color('#8c927f'), day);
+      ground.lerpColors(new THREE.Color('#2a2e36'), new THREE.Color('#7f8a6c'), day);
     } else {
       this._sunDir.set(30, 50, 22).normalize();
       this.sunInfo = null;
@@ -348,6 +353,8 @@ export class View3D {
     const day = 1 - this.night;
     const zenith = new THREE.Color('#070b14').lerp(new THREE.Color('#5b95d6'), day);
     this.sky.set({ zenith, horizon: sky, ground: ground.clone().lerp(sky, 0.35), sunDir: this._sunDir, day });
+    const warm = this.sunInfo && this.sunInfo.elevation > -5 && this.sunInfo.elevation < 10 ? 1 - Math.abs(this.sunInfo.elevation - 2.5) / 7.5 : 0;
+    setMountainLight(this.mountains, day, Math.max(0, warm));
     if (this.root) this._fitShadow();
     this.lamps?.update(this.night);
     this.app.bus.emit('sun:changed', { info: this.sunInfo, night: this.night });

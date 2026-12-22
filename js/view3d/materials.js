@@ -22,6 +22,43 @@ export function getQuality() {
   return quality;
 }
 
+/**
+ * Трава без «клетки» повтора: рисунок смешивается со своей повёрнутой и растянутой копией,
+ * а поверх — крупные пятна (гуще, темнее, местами выгоревшая) по мировым координатам.
+ */
+function naturalGrass(m) {
+  m.customProgramCacheKey = () => 'natural-grass';
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGroundPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGroundPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vGroundPos;
+float gHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), u.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), u.x), u.y);
+}`,
+      )
+      .replace(
+        '#include <map_fragment>',
+        `#ifdef USE_MAP
+  vec4 gA = texture2D(map, vMapUv);
+  vec4 gB = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * vMapUv * 0.43 + vec2(0.31, 0.17));
+  diffuseColor *= mix(gA, gB, 0.5);
+  float gBig = gNoise(vGroundPos.xz * 0.035) * 0.6 + gNoise(vGroundPos.xz * 0.13) * 0.4;
+  diffuseColor.rgb *= mix(0.84, 1.1, gBig);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.16, 1.07, 0.74), smoothstep(0.6, 0.85, gBig) * 0.55);
+#endif`,
+      );
+  };
+}
+
 export function mat(color, opts = {}) {
   const map = TEX.on && opts.map ? opts.map : '';
   const key = `${quality === 'low' ? 'L' : ''}${color}|${opts.roughness ?? 0.85}|${opts.metalness ?? 0}|${opts.opacity ?? 1}|${opts.emissive ?? ''}|${opts.emissiveIntensity ?? ''}|${map}`;
@@ -42,6 +79,7 @@ export function mat(color, opts = {}) {
     });
     if (map) {
       m.map = patternTexture(map);
+      if (map === 'grass' && m.map) naturalGrass(m);
       // рельеф из того же рисунка: швы кладки и доски читаются под боковым светом
       if (RELIEF[map] && quality !== 'low' && m.map) {
         m.bumpMap = m.map;

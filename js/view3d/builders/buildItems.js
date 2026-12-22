@@ -42,6 +42,8 @@ function cushion(w, h, d, x = 0, y = 0, z = 0) {
  * Материалы мебели. Деталь получает вид по подсказке kind, по своему цвету
  * (дерево, металл) или по виду предмета (см. ITEM_KIND).
  */
+const BARK = '#4d3b2c';
+
 const KINDS = {
   wood: { roughness: 0.55, map: 'woodgrain' },
   fabric: { roughness: 0.95, map: 'fabric' },
@@ -128,16 +130,23 @@ function lumps(x, y, z, seed) {
  * Комок листвы: сфера с буграми (не идеальный шар — так крона выглядит живой).
  * Вершины смещаются функцией направления, поэтому стыки граней не расходятся.
  */
-function foliage(r, x, y, z, sy = 1, seed = 1, rough = 0.22) {
+function foliage(r, x, y, z, sy = 1, seed = 1, rough = 0.22, center = null) {
   const g = new THREE.IcosahedronGeometry(r, 2);
   const pos = g.attributes.position;
   const nor = g.attributes.normal;
   const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i).normalize();
     const k = 1 + rough * lumps(v.x, v.y, v.z, seed);
-    nor.setXYZ(i, v.x, v.y, v.z);
-    pos.setXYZ(i, v.x * r * k, v.y * r * k * sy, v.z * r * k);
+    const px = v.x * r * k;
+    const py = v.y * r * k * sy;
+    const pz = v.z * r * k;
+    // нормали «от центра всей кроны»: комки освещаются как одна пышная крона, а не как шары
+    if (center) n.set(px + x - center.x, (py + y - center.y) / (center.sy || 1), pz + z - center.z).normalize().lerp(v, 0.35).normalize();
+    else n.copy(v);
+    nor.setXYZ(i, n.x, n.y, n.z);
+    pos.setXYZ(i, px, py, pz);
   }
   g.translate(x, y, z);
   return g;
@@ -612,26 +621,34 @@ const B = {
 
   // ── Участок ──
   tree(add, w, d, h, c) {
-    // ствол сужается кверху, две ветки уходят в крону
+    // ствол сужается кверху, три ветки уходят в крону
     const R = Math.min(w, d) / 2;
     const seed = (w * 7.3 + h * 3.1) % 10;
     const trunkR = Math.max(0.09, Math.min(0.22, h * 0.025));
-    add(cylinder(trunkR, h * 0.55, 0, 0, 0, 9, trunkR * 0.55), '#5e4632');
-    add(branch(R * 0.75, trunkR * 0.55, h * 0.38, 0.6, 0.85), '#5e4632');
-    add(branch(R * 0.65, trunkR * 0.5, h * 0.45, 3.4, 0.75), '#5e4632');
-    // крона из нескольких комков: внизу и внутри — темнее, сверху на солнце — светлее
-    const shade = darken(c);
-    const light = lighten(c);
+    add(cylinder(trunkR, h * 0.55, 0, 0, 0, 9, trunkR * 0.55), BARK);
+    add(branch(R * 0.75, trunkR * 0.55, h * 0.38, 0.6, 0.85), BARK);
+    add(branch(R * 0.65, trunkR * 0.5, h * 0.45, 3.4, 0.75), BARK);
+    add(branch(R * 0.55, trunkR * 0.45, h * 0.5, 2.0, 0.6), BARK);
+    // крона из многих комков: внизу и внутри — темнее, сверху на солнце — теплее (не белее),
+    // у каждого дерева чуть свой оттенок
+    const base = vary(c, seed);
+    const shade = darken(base);
+    const deep = darken(shade);
+    const sun = sunlit(base);
     const cy = h * 0.64;
     const ry = (h * 0.5) / 2;
-    add(foliage(R * 0.62, 0, cy, 0, ry / (R * 0.62), seed), c);
-    for (let i = 0; i < 5; i++) {
-      const a = seed + i * 1.257;
-      const rr = R * (0.36 + 0.06 * Math.sin(a * 3));
-      const up = i % 2 ? 0.12 : -0.08;
-      add(foliage(rr, Math.cos(a) * R * 0.5, cy + h * up, Math.sin(a) * R * 0.5, 0.85, a), up < 0 ? shade : c);
+    const center = { x: 0, y: cy, z: 0, sy: ry / R };
+    add(foliage(R * 0.6, 0, cy, 0, ry / (R * 0.6), seed, 0.2, center), shade);
+    for (let i = 0; i < 8; i++) {
+      const a = seed + i * 0.785 + 0.3 * Math.sin(i * 2.1);
+      const rr = R * (0.34 + 0.07 * Math.sin(a * 3));
+      const up = [-0.1, 0.05, 0.13, -0.04][i % 4];
+      const out = R * (0.45 + 0.08 * Math.cos(a * 2));
+      const tone = up < 0 ? deep : up > 0.1 ? sun : base;
+      add(foliage(rr, Math.cos(a) * out, cy + h * up, Math.sin(a) * out, 0.85, a, 0.24, center), tone);
     }
-    add(foliage(R * 0.38, R * 0.08, h * 0.86, -R * 0.06, 0.8, seed + 4), light);
+    add(foliage(R * 0.4, R * 0.08, h * 0.84, -R * 0.06, 0.8, seed + 4, 0.22, center), sun);
+    add(foliage(R * 0.26, -R * 0.3, h * 0.8, R * 0.2, 0.8, seed + 7, 0.22, center), base);
   },
   fruit_tree(add, w, d, h, c) {
     B.tree(add, w, d, h, c);
@@ -642,24 +659,30 @@ const B = {
     }
   },
   conifer(add, w, d, h, c) {
-    add(cylinder(0.12, h * 0.3, 0, 0, 0, 8, 0.06), '#4f3a2a');
+    add(cylinder(0.12, h * 0.3, 0, 0, 0, 8, 0.06), BARK);
     const r = Math.min(w, d) / 2;
     const seed = (w * 5.1 + h) % 10;
-    const n = 6;
+    const base = vary(c, seed);
+    const n = 8;
+    // ярусы лап: нижние шире и темнее, верхние на свету; макушка — тонкий шпиль
     for (let i = 0; i < n; i++) {
       const t = i / n;
-      const tr = r * (1 - t * 0.82);
-      const th = h * 0.34 * (1 - t * 0.35);
-      add(conTier(tr, th, h * (0.12 + t * 0.7), seed + i), i % 2 ? darken(c) : c);
+      const tr = r * (1 - t * 0.85) * (1 + 0.05 * Math.sin(seed + i * 2.3));
+      const th = h * 0.3 * (1 - t * 0.4);
+      add(conTier(tr, th, h * (0.1 + t * 0.72), seed + i), i < 3 ? darken(base) : i % 2 ? base : sunlit(base));
     }
+    add(cone(r * 0.08, h * 0.12, 0, h * 0.88, 0, 6), base);
   },
   bush(add, w, d, h, c) {
     // несколько комков разного размера вместо одного шара
     const seed = (w * 3.7 + d) % 10;
     const r = Math.min(w, d) / 2;
-    add(foliage(r * 0.8, 0, h * 0.48, 0, (h * 0.5) / (r * 0.8), seed, 0.18), c);
-    add(foliage(r * 0.55, r * 0.42, h * 0.38, r * 0.2, (h * 0.42) / (r * 0.55), seed + 2, 0.2), darken(c));
-    add(foliage(r * 0.5, -r * 0.38, h * 0.42, -r * 0.18, (h * 0.45) / (r * 0.5), seed + 5, 0.2), lighten(c));
+    const base = vary(c, seed);
+    const center = { x: 0, y: h * 0.45, z: 0, sy: h / (2 * r) };
+    add(foliage(r * 0.8, 0, h * 0.48, 0, (h * 0.5) / (r * 0.8), seed, 0.18, center), base);
+    add(foliage(r * 0.55, r * 0.42, h * 0.38, r * 0.2, (h * 0.42) / (r * 0.55), seed + 2, 0.2, center), darken(base));
+    add(foliage(r * 0.5, -r * 0.38, h * 0.42, -r * 0.18, (h * 0.45) / (r * 0.5), seed + 5, 0.2, center), sunlit(base));
+    add(foliage(r * 0.4, r * 0.05, h * 0.7, -r * 0.3, (h * 0.3) / (r * 0.4), seed + 8, 0.2, center), sunlit(base));
   },
   flowerbed(add, w, d, h, c) {
     add(box(w, h * 0.7, d), '#7d6048');
@@ -794,6 +817,23 @@ function counter(add, w, d, h, c) {
 function lighten(hex, k = 0.25) {
   const c = new THREE.Color(hex);
   c.lerp(new THREE.Color('#ffffff'), k);
+  return `#${c.getHexString()}`;
+}
+
+/** Освещённая солнцем листва: теплее и чуть светлее, но не белая. */
+function sunlit(hex) {
+  const c = new THREE.Color(hex);
+  c.lerp(new THREE.Color('#b9cc5a'), 0.22);
+  return `#${c.getHexString()}`;
+}
+
+/** Свой оттенок у каждого дерева: ±8 % яркости и лёгкий сдвиг тона. */
+function vary(hex, seed) {
+  const c = new THREE.Color(hex);
+  const hsl = {};
+  c.getHSL(hsl);
+  const k = Math.sin(seed * 12.9898) * 0.5;
+  c.setHSL(hsl.h + k * 0.03, hsl.s * (1 + k * 0.1), hsl.l * (1 + k * 0.16));
   return `#${c.getHexString()}`;
 }
 

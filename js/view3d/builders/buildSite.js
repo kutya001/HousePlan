@@ -48,7 +48,7 @@ export function buildSite(project) {
   let ground = groundLayer(square, -0.03, -0.01, terrain ? [b, ...pits] : pits);
   if (ground && TEX.on) ground = planarUV(ground);
   ground = drape(ground);
-  if (ground) group.add(mesh(ground, mat('#a7b58c', { roughness: 1, map: 'grass' }), null, { cast: false }));
+  if (ground) group.add(mesh(ground, mat('#94a873', { roughness: 1, map: 'grass' }), null, { cast: false }));
   buildPitSoil(pitList, group);
 
   let lawn = groundLayer(b, -0.01, 0.01, pits);

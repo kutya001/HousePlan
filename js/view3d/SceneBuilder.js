@@ -13,7 +13,8 @@ import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildTopCe
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
-import { edgeMaterial, TEX } from './materials.js';
+import { edgeMaterial, TEX, getQuality } from './materials.js';
+import { buildLawnDetail, buildFarTrees } from './scenery.js';
 import { itemVisible, itemElevation } from '../model/layers.js';
 import { catalogItem } from '../model/catalog.js';
 import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
@@ -33,6 +34,12 @@ export function buildScene(project, opts) {
   const blind = buildBlindArea(project);
   if (blind) site.add(blind);
   root.add(site);
+  // трава, цветы и перелески за забором — только для просмотра (в выгрузку 3D-модели не идут)
+  if (opts.scenery !== false) {
+    const at = terrainOf(project)?.at || null;
+    site.add(buildLawnDetail(project, getQuality(), at));
+    site.add(buildFarTrees(project, getQuality(), at));
+  }
   // слои (электрика, сантехника, отопление) — те же переключатели, что на плане
   const shown = (it) => (opts.furniture || catalogItem(it.type)?.category === 'structure') && itemVisible(opts.layers, it);
   // объекты участка стоят на земле: на рельефе — на её высоте под центром; отметки высот в 3D не видны
@@ -129,5 +136,8 @@ export function isShown(obj) {
 export function disposeTree(obj) {
   obj.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
+    // у окружения материалы свои (не из кэша) — их тоже освобождаем
+    if (o.userData.scenery && o.material) o.material.dispose();
+    if (o.isInstancedMesh) o.dispose();
   });
 }

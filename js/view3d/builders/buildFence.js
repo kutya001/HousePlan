@@ -47,7 +47,11 @@ export function buildFence(project) {
       continue;
     }
     const ps = type === 'concrete' ? 0.14 : 0.08;
-    for (let k = 0; k <= n; k++) posts.push(place(box(ps, h + 0.1, ps, postAt(k), 0, 0)));
+    for (let k = 0; k <= n; k++) {
+      posts.push(place(box(ps, h + 0.1, ps, postAt(k), 0, 0)));
+      // заглушка-шляпка на столбе: верх не обрывается срезом трубы
+      posts.push(place(box(ps + 0.03, 0.025, ps + 0.03, postAt(k), h + 0.1, 0)));
+    }
     if (type === 'picket' || type === 'forged') {
       const rails = type === 'forged' ? bin(`rail|${color}`, () => mat(color, { roughness: 0.5, metalness: 0.5 })) : panel('');
       const bars = rails;
