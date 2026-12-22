@@ -1,0 +1,637 @@
+{
+ "format": "houseplan-ai",
+ "version": 1,
+ "name": "Одноэтажный дом 12×10, три спальни",
+ "units": "m",
+ "foundation": 0.45,
+ "site": {
+  "boundary": [
+   [
+    -12,
+    -15
+   ],
+   [
+    12,
+    -15
+   ],
+   [
+    12,
+    15
+   ],
+   [
+    -12,
+    15
+   ]
+  ],
+  "fence": true,
+  "fenceHeight": 1.8
+ },
+ "levels": [
+  {
+   "name": "1 этаж",
+   "kind": "floor",
+   "height": 2.8,
+   "slab": 0.25,
+   "walls": [
+    {
+     "id": "w1",
+     "from": [
+      -6,
+      -5
+     ],
+     "to": [
+      6,
+      -5
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w2",
+     "from": [
+      6,
+      -5
+     ],
+     "to": [
+      6,
+      5
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w3",
+     "from": [
+      6,
+      5
+     ],
+     "to": [
+      -6,
+      5
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w4",
+     "from": [
+      -6,
+      5
+     ],
+     "to": [
+      -6,
+      -5
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w5",
+     "from": [
+      -6,
+      -0.5
+     ],
+     "to": [
+      -2,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w6",
+     "from": [
+      -2,
+      -0.5
+     ],
+     "to": [
+      1,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w7",
+     "from": [
+      1,
+      -0.5
+     ],
+     "to": [
+      2,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w8",
+     "from": [
+      2,
+      -0.5
+     ],
+     "to": [
+      3.5,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w9",
+     "from": [
+      3.5,
+      -0.5
+     ],
+     "to": [
+      6,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w10",
+     "from": [
+      -2,
+      -5
+     ],
+     "to": [
+      -2,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w11",
+     "from": [
+      2,
+      -5
+     ],
+     "to": [
+      2,
+      -0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w12",
+     "from": [
+      1,
+      -0.5
+     ],
+     "to": [
+      1,
+      5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w13",
+     "from": [
+      3.5,
+      -0.5
+     ],
+     "to": [
+      3.5,
+      5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w14",
+     "from": [
+      3.5,
+      2.5
+     ],
+     "to": [
+      6,
+      2.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    }
+   ],
+   "openings": [
+    {
+     "wall": "w3",
+     "type": "door",
+     "style": "single",
+     "offset": 3.75,
+     "width": 1.0,
+     "height": 2.1,
+     "leaf": "metal"
+    },
+    {
+     "wall": "w5",
+     "type": "door",
+     "style": "single",
+     "offset": 3.3,
+     "width": 0.9,
+     "height": 2.1
+    },
+    {
+     "wall": "w6",
+     "type": "door",
+     "style": "single",
+     "offset": 2.2,
+     "width": 0.9,
+     "height": 2.1
+    },
+    {
+     "wall": "w8",
+     "type": "door",
+     "style": "single",
+     "offset": 0.75,
+     "width": 0.8,
+     "height": 2.1
+    },
+    {
+     "wall": "w13",
+     "type": "door",
+     "style": "single",
+     "offset": 1.5,
+     "width": 0.7,
+     "height": 2.0
+    },
+    {
+     "wall": "w13",
+     "type": "door",
+     "style": "single",
+     "offset": 4.25,
+     "width": 0.8,
+     "height": 2.1
+    },
+    {
+     "wall": "w12",
+     "type": "arch",
+     "offset": 3,
+     "width": 1.2,
+     "height": 2.1
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 2,
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85,
+     "dressing": "curtains"
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 6,
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85,
+     "dressing": "curtains"
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 10,
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85,
+     "dressing": "curtains"
+    },
+    {
+     "wall": "w2",
+     "type": "window",
+     "style": "double",
+     "offset": 2.25,
+     "width": 1.2,
+     "height": 1.4,
+     "sill": 0.85
+    },
+    {
+     "wall": "w2",
+     "type": "window",
+     "style": "single",
+     "offset": 6,
+     "width": 0.6,
+     "height": 0.6,
+     "sill": 1.5
+    },
+    {
+     "wall": "w3",
+     "type": "window",
+     "style": "triple",
+     "offset": 8.5,
+     "width": 1.6,
+     "height": 1.5,
+     "sill": 0.8,
+     "dressing": "roman"
+    },
+    {
+     "wall": "w3",
+     "type": "window",
+     "style": "double",
+     "offset": 6.3,
+     "width": 1.2,
+     "height": 1.2,
+     "sill": 1.0
+    },
+    {
+     "wall": "w3",
+     "type": "window",
+     "style": "single",
+     "offset": 1.25,
+     "width": 0.6,
+     "height": 0.6,
+     "sill": 1.5
+    },
+    {
+     "wall": "w4",
+     "type": "window",
+     "style": "triple",
+     "offset": 3,
+     "width": 1.6,
+     "height": 1.5,
+     "sill": 0.8
+    },
+    {
+     "wall": "w4",
+     "type": "window",
+     "style": "double",
+     "offset": 8,
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Спальня 1",
+     "floor": "parquet",
+     "points": [
+      [
+       -6,
+       -5
+      ],
+      [
+       -2,
+       -5
+      ],
+      [
+       -2,
+       -0.5
+      ],
+      [
+       -6,
+       -0.5
+      ]
+     ]
+    },
+    {
+     "name": "Спальня 2",
+     "floor": "parquet",
+     "points": [
+      [
+       -2,
+       -5
+      ],
+      [
+       2,
+       -5
+      ],
+      [
+       2,
+       -0.5
+      ],
+      [
+       -2,
+       -0.5
+      ]
+     ]
+    },
+    {
+     "name": "Спальня 3",
+     "floor": "parquet",
+     "points": [
+      [
+       2,
+       -5
+      ],
+      [
+       6,
+       -5
+      ],
+      [
+       6,
+       -0.5
+      ],
+      [
+       2,
+       -0.5
+      ]
+     ]
+    },
+    {
+     "name": "Кухня-гостиная",
+     "floor": "laminate",
+     "points": [
+      [
+       -6,
+       -0.5
+      ],
+      [
+       1,
+       -0.5
+      ],
+      [
+       1,
+       5
+      ],
+      [
+       -6,
+       5
+      ]
+     ]
+    },
+    {
+     "name": "Прихожая",
+     "floor": "tile",
+     "points": [
+      [
+       1,
+       -0.5
+      ],
+      [
+       3.5,
+       -0.5
+      ],
+      [
+       3.5,
+       5
+      ],
+      [
+       1,
+       5
+      ]
+     ],
+     "heatedFloor": true
+    },
+    {
+     "name": "Санузел",
+     "floor": "tile",
+     "points": [
+      [
+       3.5,
+       -0.5
+      ],
+      [
+       6,
+       -0.5
+      ],
+      [
+       6,
+       2.5
+      ],
+      [
+       3.5,
+       2.5
+      ]
+     ],
+     "heatedFloor": true
+    },
+    {
+     "name": "Котельная",
+     "floor": "tile",
+     "points": [
+      [
+       3.5,
+       2.5
+      ],
+      [
+       6,
+       2.5
+      ],
+      [
+       6,
+       5
+      ],
+      [
+       3.5,
+       5
+      ]
+     ]
+    }
+   ],
+   "stairs": [],
+   "furniture": [
+    {
+     "type": "bed_double",
+     "x": -4,
+     "y": -3.75,
+     "rotation": 0
+    },
+    {
+     "type": "bed_double",
+     "x": 0,
+     "y": -3.75,
+     "rotation": 0
+    },
+    {
+     "type": "bed_double",
+     "x": 4,
+     "y": -3.75,
+     "rotation": 0
+    },
+    {
+     "type": "kitchen_counter",
+     "x": -4.6,
+     "y": -0.14,
+     "rotation": 0
+    },
+    {
+     "type": "dining_table",
+     "x": -3,
+     "y": 2.5,
+     "rotation": 0
+    },
+    {
+     "type": "toilet",
+     "x": 5.45,
+     "y": 0.2,
+     "rotation": 90
+    },
+    {
+     "type": "shower",
+     "x": 4.06,
+     "y": 0.01,
+     "rotation": 0
+    },
+    {
+     "type": "washbasin",
+     "x": 5.2,
+     "y": 2.215,
+     "rotation": 180
+    },
+    {
+     "type": "boiler",
+     "x": 5.6,
+     "y": 3.75,
+     "rotation": 90
+    }
+   ],
+   "roofs": [
+    {
+     "type": "hip",
+     "x": 0,
+     "y": 0,
+     "w": 12.4,
+     "d": 10.4,
+     "rotation": 0,
+     "pitch": 30,
+     "overhang": 0.5,
+     "cover": "metal"
+    }
+   ]
+  }
+ ],
+ "outdoor": [
+  {
+   "type": "tree",
+   "x": -8,
+   "y": -10
+  },
+  {
+   "type": "height_mark",
+   "x": 9,
+   "y": 12,
+   "ground": 0.6
+  }
+ ],
+ "zones": [
+  {
+   "material": "paving",
+   "points": [
+    [
+     1.6,
+     5.2
+    ],
+    [
+     2.9,
+     5.2
+    ],
+    [
+     2.9,
+     15
+    ],
+    [
+     1.6,
+     15
+    ]
+   ]
+  }
+ ]
+}

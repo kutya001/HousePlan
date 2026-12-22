@@ -195,7 +195,7 @@ python -m http.server 8000
 ### Тесты
 
 ```bash
-npm test            # 123 модульных теста (node:test): геометрия, солнце, крыши, фундамент, двери и окна, забор и перила, проверка, смета, xlsx, обмен, ИИ-помощник (шаги, область задания), 3D без совпадающих граней, потолки, шторы, рельеф и выгрузка glTF/OBJ (three подключается через test/support/register.mjs)
+npm test            # 126 модульных тестов (node:test): геометрия, солнце, крыши, фундамент, двери и окна, забор и перила, проверка, смета, xlsx, обмен, ИИ-помощник (шаги, область задания), 3D без совпадающих граней, потолки, шторы, рельеф и выгрузка glTF/OBJ (three подключается через test/support/register.mjs)
 npm ci && npx playwright install chromium
 npm run test:e2e    # сквозной тест в Chromium: пресет, 3D, вечерний свет, слои, затенение в углах, рельеф, выгрузка 3D-модели, смета, чертежи, варианты, ИИ-помощник
 ```
@@ -429,10 +429,11 @@ vendor/three/           Three.js r186 (MIT) + OrbitControls, GLTFLoader и ег�
                         (postprocessing/), GLTFExporter и OBJExporter
 test/                   unit/ — node:test; e2e/ — Chromium через Playwright; serve.mjs — сервер;
                         sse.mjs — подделка потока ответов Claude
+examples/               готовые дома в формате houseplan-ai: перетащите файл в окно приложения
 CLAUDE.md               заметки для Claude Code: стек, команды, правила, порядок публикации
 .claude/                Claude Code: rules/ — правила по темам (стиль, тесты, модель, 3D),
-                        commands/ — /review, /fix-issue, /ship; skills/ — новый предмет каталога,
-                        публикация; agents/ — ревьюер и проверка 3D; hooks/ — запрет
+                        commands/ — /review, /fix-issue, /ship; skills/ — создать дом по описанию
+                        (new-house: правила формата и проверка файла), новый предмет каталога, публикация; agents/ — ревьюер и проверка 3D; hooks/ — запрет
                         принудительного пуша и опасных удалений, проверка синтаксиса после правки;
                         settings.json — разрешения и хуки (личное — в settings.local.json и
                         CLAUDE.local.md, они не попадают в git)

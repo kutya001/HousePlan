@@ -41,4 +41,5 @@ node --check FILE.js # быстрая проверка синтаксиса
 4. **Спросить владельца**, прежде чем вливать в `main`: `main` — это опубликованный сайт.
 5. Влить fast-forward (`git push origin HEAD:main`) и проверить, что прошёл «pages build and deployment».
 
-Подробные правила по темам — `.claude/rules/`. Свои команды — `.claude/commands/`, навыки — `.claude/skills/`, субагенты — `.claude/agents/`.
+Подробные правила по темам — `.claude/rules/`. Свои команды — `.claude/commands/`, навыки — `.claude/skills/` (создать дом по описанию — `new-house`, новый предмет каталога, публикация), субагенты — `.claude/agents/`.
+Готовые дома лежат в `examples/` и проверяются тестом `houseSkill.test.mjs`.
