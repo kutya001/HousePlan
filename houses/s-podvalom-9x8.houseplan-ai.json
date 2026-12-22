@@ -1,0 +1,804 @@
+{
+ "format": "houseplan-ai",
+ "version": 1,
+ "name": "Дом с подвалом 9×8",
+ "units": "m",
+ "foundation": 0.45,
+ "site": {
+  "boundary": [
+   [
+    -10.0,
+    -14.0
+   ],
+   [
+    10.0,
+    -14.0
+   ],
+   [
+    10.0,
+    14.0
+   ],
+   [
+    -10.0,
+    14.0
+   ]
+  ],
+  "fence": true,
+  "fenceHeight": 1.8
+ },
+ "levels": [
+  {
+   "name": "Подвал",
+   "kind": "basement",
+   "height": 2.4,
+   "slab": 0.25,
+   "walls": [
+    {
+     "id": "w1",
+     "from": [
+      -4.5,
+      -4
+     ],
+     "to": [
+      -1,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w2",
+     "from": [
+      -1,
+      -4
+     ],
+     "to": [
+      2,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w3",
+     "from": [
+      2,
+      -4
+     ],
+     "to": [
+      4.5,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w4",
+     "from": [
+      4.5,
+      -4
+     ],
+     "to": [
+      4.5,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w5",
+     "from": [
+      4.5,
+      4
+     ],
+     "to": [
+      2,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w6",
+     "from": [
+      2,
+      4
+     ],
+     "to": [
+      -4.5,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w7",
+     "from": [
+      -4.5,
+      4
+     ],
+     "to": [
+      -4.5,
+      0
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w8",
+     "from": [
+      -4.5,
+      0
+     ],
+     "to": [
+      -4.5,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w9",
+     "from": [
+      2,
+      -4
+     ],
+     "to": [
+      2,
+      0
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w10",
+     "from": [
+      2,
+      0
+     ],
+     "to": [
+      2,
+      4
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w11",
+     "from": [
+      -4.5,
+      0
+     ],
+     "to": [
+      -1,
+      0
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w12",
+     "from": [
+      -1,
+      0
+     ],
+     "to": [
+      2,
+      0
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w13",
+     "from": [
+      -1,
+      -4
+     ],
+     "to": [
+      -1,
+      0
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    }
+   ],
+   "openings": [
+    {
+     "wall": "w9",
+     "type": "door",
+     "style": "single",
+     "width": 0.8,
+     "height": 2.1,
+     "offset": 2.0
+    },
+    {
+     "wall": "w10",
+     "type": "door",
+     "style": "single",
+     "width": 0.9,
+     "height": 2.1,
+     "offset": 2.0
+    },
+    {
+     "wall": "w13",
+     "type": "door",
+     "style": "single",
+     "width": 0.8,
+     "height": 2.1,
+     "offset": 2.0
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Холл",
+     "floor": "concrete",
+     "points": [
+      [
+       2,
+       -4
+      ],
+      [
+       4.5,
+       -4
+      ],
+      [
+       4.5,
+       4
+      ],
+      [
+       2,
+       4
+      ]
+     ]
+    },
+    {
+     "name": "Котельная",
+     "floor": "tile",
+     "points": [
+      [
+       -1,
+       -4
+      ],
+      [
+       2,
+       -4
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       -1,
+       0
+      ]
+     ]
+    },
+    {
+     "name": "Кладовая",
+     "floor": "concrete",
+     "points": [
+      [
+       -4.5,
+       -4
+      ],
+      [
+       -1,
+       -4
+      ],
+      [
+       -1,
+       0
+      ],
+      [
+       -4.5,
+       0
+      ]
+     ]
+    },
+    {
+     "name": "Мастерская",
+     "floor": "concrete",
+     "points": [
+      [
+       -4.5,
+       0
+      ],
+      [
+       2,
+       0
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       -4.5,
+       4
+      ]
+     ]
+    }
+   ],
+   "stairs": [
+    {
+     "shape": "straight",
+     "x": 3.6,
+     "y": 0,
+     "width": 1.0,
+     "length": 4.2,
+     "rotation": 0,
+     "style": "solid"
+    }
+   ],
+   "furniture": [
+    {
+     "type": "boiler",
+     "x": 0.5,
+     "y": -3.6,
+     "rotation": 0
+    },
+    {
+     "type": "washing_machine",
+     "x": -0.5,
+     "y": -3.5,
+     "rotation": 0
+    }
+   ],
+   "roofs": []
+  },
+  {
+   "name": "1 этаж",
+   "kind": "floor",
+   "height": 2.8,
+   "slab": 0.25,
+   "walls": [
+    {
+     "id": "w1",
+     "from": [
+      -4.5,
+      -4
+     ],
+     "to": [
+      2,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w2",
+     "from": [
+      2,
+      -4
+     ],
+     "to": [
+      4.5,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w3",
+     "from": [
+      4.5,
+      -4
+     ],
+     "to": [
+      4.5,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w4",
+     "from": [
+      4.5,
+      4
+     ],
+     "to": [
+      2,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w5",
+     "from": [
+      2,
+      4
+     ],
+     "to": [
+      -0.5,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w6",
+     "from": [
+      -0.5,
+      4
+     ],
+     "to": [
+      -4.5,
+      4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w7",
+     "from": [
+      -4.5,
+      4
+     ],
+     "to": [
+      -4.5,
+      0.5
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w8",
+     "from": [
+      -4.5,
+      0.5
+     ],
+     "to": [
+      -4.5,
+      -4
+     ],
+     "type": "exterior",
+     "thickness": 0.4
+    },
+    {
+     "id": "w9",
+     "from": [
+      2,
+      -4
+     ],
+     "to": [
+      2,
+      0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w10",
+     "from": [
+      2,
+      0.5
+     ],
+     "to": [
+      2,
+      4
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w11",
+     "from": [
+      -4.5,
+      0.5
+     ],
+     "to": [
+      -0.5,
+      0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w12",
+     "from": [
+      -0.5,
+      0.5
+     ],
+     "to": [
+      2,
+      0.5
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    },
+    {
+     "id": "w13",
+     "from": [
+      -0.5,
+      0.5
+     ],
+     "to": [
+      -0.5,
+      4
+     ],
+     "type": "interior",
+     "thickness": 0.12
+    }
+   ],
+   "openings": [
+    {
+     "wall": "w3",
+     "type": "door",
+     "style": "single",
+     "width": 1.0,
+     "height": 2.1,
+     "leaf": "metal",
+     "offset": 0.8
+    },
+    {
+     "wall": "w9",
+     "type": "arch",
+     "width": 1.2,
+     "height": 2.1,
+     "offset": 3.6
+    },
+    {
+     "wall": "w11",
+     "type": "door",
+     "style": "single",
+     "width": 0.8,
+     "height": 2.1,
+     "offset": 2.0
+    },
+    {
+     "wall": "w10",
+     "type": "door",
+     "style": "single",
+     "width": 0.7,
+     "height": 2.0,
+     "offset": 1.8
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "triple",
+     "width": 1.6,
+     "height": 1.5,
+     "sill": 0.8,
+     "offset": 2.5
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "width": 1.2,
+     "height": 1.4,
+     "sill": 0.85,
+     "offset": 5.3
+    },
+    {
+     "wall": "w8",
+     "type": "window",
+     "style": "double",
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85,
+     "offset": 2.5
+    },
+    {
+     "wall": "w7",
+     "type": "window",
+     "style": "double",
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85,
+     "offset": 1.75
+    },
+    {
+     "wall": "w6",
+     "type": "window",
+     "style": "double",
+     "width": 1.4,
+     "height": 1.4,
+     "sill": 0.85,
+     "offset": 2.0
+    },
+    {
+     "wall": "w5",
+     "type": "window",
+     "style": "single",
+     "width": 0.6,
+     "height": 0.6,
+     "sill": 1.5,
+     "offset": 1.25
+    },
+    {
+     "wall": "w3",
+     "type": "window",
+     "style": "double",
+     "width": 1.0,
+     "height": 1.2,
+     "sill": 0.9,
+     "offset": 5.8
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Кухня-гостиная",
+     "floor": "laminate",
+     "points": [
+      [
+       -4.5,
+       -4
+      ],
+      [
+       2,
+       -4
+      ],
+      [
+       2,
+       0.5
+      ],
+      [
+       -4.5,
+       0.5
+      ]
+     ]
+    },
+    {
+     "name": "Спальня",
+     "floor": "parquet",
+     "points": [
+      [
+       -4.5,
+       0.5
+      ],
+      [
+       -0.5,
+       0.5
+      ],
+      [
+       -0.5,
+       4
+      ],
+      [
+       -4.5,
+       4
+      ]
+     ]
+    },
+    {
+     "name": "Санузел",
+     "floor": "tile",
+     "points": [
+      [
+       -0.5,
+       0.5
+      ],
+      [
+       2,
+       0.5
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       -0.5,
+       4
+      ]
+     ],
+     "heatedFloor": true
+    },
+    {
+     "name": "Холл",
+     "floor": "tile",
+     "points": [
+      [
+       2,
+       -4
+      ],
+      [
+       4.5,
+       -4
+      ],
+      [
+       4.5,
+       4
+      ],
+      [
+       2,
+       4
+      ]
+     ],
+     "heatedFloor": true
+    }
+   ],
+   "stairs": [],
+   "furniture": [
+    {
+     "type": "sofa",
+     "x": -3.825,
+     "y": -2,
+     "rotation": 270
+    },
+    {
+     "type": "kitchen_counter",
+     "x": 1.64,
+     "y": -2.6,
+     "rotation": 90
+    },
+    {
+     "type": "dining_table",
+     "x": -1,
+     "y": -1.2,
+     "rotation": 0
+    },
+    {
+     "type": "bed_double",
+     "x": -3.25,
+     "y": 2.4,
+     "rotation": 270
+    },
+    {
+     "type": "toilet",
+     "x": 0,
+     "y": 3.45,
+     "rotation": 180
+    },
+    {
+     "type": "shower",
+     "x": 1.45,
+     "y": 3.35,
+     "rotation": 180
+    },
+    {
+     "type": "washbasin",
+     "x": -0.215,
+     "y": 1.4,
+     "rotation": 270
+    }
+   ],
+   "roofs": [
+    {
+     "type": "hip",
+     "x": 0,
+     "y": 0,
+     "w": 9.4,
+     "d": 8.4,
+     "rotation": 0,
+     "pitch": 30,
+     "overhang": 0.5,
+     "cover": "shingle"
+    }
+   ]
+  }
+ ],
+ "outdoor": [
+  {
+   "type": "bush",
+   "x": -6,
+   "y": -6
+  }
+ ],
+ "zones": [
+  {
+   "material": "paving",
+   "points": [
+    [
+     4.7,
+     -3.8
+    ],
+    [
+     9.9,
+     -3.8
+    ],
+    [
+     9.9,
+     -2.6
+    ],
+    [
+     4.7,
+     -2.6
+    ]
+   ]
+  }
+ ]
+}

@@ -42,4 +42,4 @@ node --check FILE.js # быстрая проверка синтаксиса
 5. Влить fast-forward (`git push origin HEAD:main`) и проверить, что прошёл «pages build and deployment».
 
 Подробные правила по темам — `.claude/rules/`. Свои команды — `.claude/commands/`, навыки — `.claude/skills/` (создать дом по описанию — `new-house`, новый предмет каталога, публикация), субагенты — `.claude/agents/`.
-Готовые дома лежат в `examples/` и проверяются тестом `houseSkill.test.mjs`.
+Готовые дома — библиотека `houses/` (файлы + `index.json`), видна в «Пресеты» → «Готовые дома»; тест `houseSkill.test.mjs` проверяет каждый дом.

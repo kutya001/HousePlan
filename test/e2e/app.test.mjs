@@ -412,6 +412,20 @@ test('телефон: островков и границ нет, нижняя п
   await page.waitForTimeout(600);
 });
 
+test('готовые дома: библиотека в «Пресетах» загружается и дом открывается', async () => {
+  await page.evaluate(() => houseplan.ui.presets.open('library'));
+  await page.waitForFunction(() => document.querySelectorAll('[data-library] [data-house]').length >= 10, null, { timeout: 30000 });
+  await page.evaluate(() => {
+    houseplan.confirm = async () => true; // в тесте не спрашиваем «Заменить?»
+  });
+  await page.click('[data-house="dacha-6x8"] button');
+  await page.waitForFunction(() => houseplan.project.name === 'Дача 6×8 из бруса', null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const s = await page.evaluate(() => ({ rooms: houseplan.project.rooms.length, issues: houseplan.checks.issues.length }));
+  assert.equal(s.rooms, 3);
+  assert.equal(s.issues, 0);
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(errors, []);
 });

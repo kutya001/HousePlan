@@ -1,0 +1,67 @@
+{
+ "format": "houseplan-library",
+ "version": 1,
+ "about": "Готовые дома для «Пресеты» → «Готовые дома». Новый дом: файл <id>.houseplan-ai.json в этой папке и строка здесь (навык .claude/skills/new-house).",
+ "houses": [
+  {
+   "id": "odnoetazhnyj-12x10",
+   "file": "odnoetazhnyj-12x10.houseplan-ai.json",
+   "name": "Одноэтажный 12×10",
+   "description": "Три спальни по 18 м², кухня-гостиная, санузел, котельная, вальмовая крыша."
+  },
+  {
+   "id": "dacha-6x8",
+   "file": "dacha-6x8.houseplan-ai.json",
+   "name": "Дача 6×8 из бруса",
+   "description": "Кухня-гостиная, спальня, санузел, двускатная крыша, терраса и мангал."
+  },
+  {
+   "id": "dvuhetazhnyj-9x9",
+   "file": "dvuhetazhnyj-9x9.houseplan-ai.json",
+   "name": "Двухэтажный 9×9",
+   "description": "П-образная лестница; внизу гостиная, кухня, санузел; наверху три спальни, санузел, гардероб."
+  },
+  {
+   "id": "mansardnyj-8x10",
+   "file": "mansardnyj-8x10.houseplan-ai.json",
+   "name": "Дом с мансардой 8×10",
+   "description": "Внизу гостиная, кухня, кабинет; в мансарде две спальни, санузел, гардероб."
+  },
+  {
+   "id": "barnhaus-6x12",
+   "file": "barnhaus-6x12.houseplan-ai.json",
+   "name": "Барнхаус 6×12",
+   "description": "Каркасный, крутая двускатная фальцевая кровля, панорамные окна в торцах, терраса."
+  },
+  {
+   "id": "g-obraznyj-12x12",
+   "file": "g-obraznyj-12x12.houseplan-ai.json",
+   "name": "Г-образный одноэтажный",
+   "description": "Гостиная и кухня в одном крыле, две спальни в другом, две пересекающиеся крыши."
+  },
+  {
+   "id": "s-garazhom-14x10",
+   "file": "s-garazhom-14x10.houseplan-ai.json",
+   "name": "С гаражом 14×10",
+   "description": "Одноэтажный: гараж на машину, кабинет, две спальни, кухня-гостиная."
+  },
+  {
+   "id": "s-podvalom-9x8",
+   "file": "s-podvalom-9x8.houseplan-ai.json",
+   "name": "С подвалом 9×8",
+   "description": "Подвал с котельной, кладовой и мастерской; наверху кухня-гостиная, спальня, санузел."
+  },
+  {
+   "id": "sovremennyj-kub-10x10",
+   "file": "sovremennyj-kub-10x10.houseplan-ai.json",
+   "name": "Современный куб 10×10",
+   "description": "Два этажа, плоская кровля, панорамные окна, винтовая лестница, три спальни."
+  },
+  {
+   "id": "semejnyj-14x12",
+   "file": "semejnyj-14x12.houseplan-ai.json",
+   "name": "Семейный 14×12",
+   "description": "Одноэтажный: четыре спальни, два санузла, большая кухня-гостиная, детская площадка."
+  }
+ ]
+}

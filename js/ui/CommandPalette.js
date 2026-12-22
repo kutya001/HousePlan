@@ -34,6 +34,7 @@ export class CommandPalette {
     cmd('Выделить всё на этаже', 'select', () => c.selectAll(), 'Ctrl+A');
     cmd('Показать весь дом', 'fit', () => app.editor.fitToContent(), 'Home');
     cmd('Показать весь участок', 'fit', () => app.editor.fitToContent({ includeSite: true }));
+    cmd('Готовые дома: библиотека проектов', 'presets', () => app.ui.presets.open('library'), 'Файл');
     cmd('Вид: план', 'plan', () => app.setViewMode('plan'), 'Вид · 1');
     cmd('Вид: план и 3D', 'split', () => app.setViewMode('split'), 'Вид · 2');
     cmd('Вид: 3D', 'cube', () => app.setViewMode('3d'), 'Вид · 3');

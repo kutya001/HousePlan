@@ -293,12 +293,29 @@ export class Commands {
   }
 
   async applyHousePreset(id, params) {
+    const name = HOUSE_PRESETS.find((p) => p.id === id)?.name;
+    return this._applyNewProject(() => buildHousePreset(id, params), name);
+  }
+
+  /** Дом из библиотеки houses/ (entry — строка houses/index.json). */
+  async applyLibraryHouse(entry) {
+    const { loadLibraryHouse } = await import('../io/houseLibrary.js');
+    return this._applyNewProject(() => loadLibraryHouse(entry), entry.name);
+  }
+
+  /** Заменить проект готовым (после вопроса, если в текущем что-то есть). */
+  async _applyNewProject(make, name) {
     this._hadContentBeforeLoad = this._hasContent();
     if (this._hadContentBeforeLoad && !(await this.app.confirm('Заменить текущий проект пресетом? Действие можно отменить (Ctrl+Z).', 'Заменить'))) return false;
-    const project = buildHousePreset(id, params);
+    let project;
+    try {
+      project = await make();
+    } catch (err) {
+      this.app.toast(`Не получилось загрузить: ${err.message}`, 'warn');
+      return false;
+    }
     if (!project) return false;
     this._load(normalizeProject(project), true);
-    const name = HOUSE_PRESETS.find((p) => p.id === id)?.name;
     this.app.toast(`Загружен пресет «${name}»`, 'info', this._hadContentBeforeLoad ? this._undoAction() : {});
     return true;
   }

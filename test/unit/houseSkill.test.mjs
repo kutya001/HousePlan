@@ -11,13 +11,20 @@ test('навык «Создать дом»: правила печатаются,
   assert.match(r.report, /Гостиная: 24 м²/);
 });
 
-test('навык «Создать дом»: дома в examples/ открываются без ошибок и предупреждений', () => {
-  const dir = new URL('../../examples/', import.meta.url);
-  const files = readdirSync(dir).filter((f) => f.endsWith('.houseplan-ai.json'));
-  assert.ok(files.length > 0);
-  for (const f of files) {
-    const r = checkHouse(readFileSync(new URL(f, dir), 'utf8'));
-    assert.equal(r.errors + r.warnings, 0, `${f}\n${r.report}`);
+test('библиотека houses/: список совпадает с файлами, каждый дом без ошибок и предупреждений', () => {
+  const dir = new URL('../../houses/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.houseplan-ai.json')).sort();
+  const index = JSON.parse(readFileSync(new URL('index.json', dir), 'utf8'));
+  assert.equal(index.format, 'houseplan-library');
+  const listed = index.houses.map((h) => h.file).sort();
+  assert.deepEqual(listed, files, 'index.json и файлы в houses/ расходятся');
+  assert.equal(new Set(index.houses.map((h) => h.id)).size, index.houses.length, 'повторяется id');
+  assert.ok(files.length >= 10);
+  for (const h of index.houses) {
+    assert.equal(h.file, `${h.id}.houseplan-ai.json`);
+    assert.ok(h.name && h.description, `${h.id}: нет названия или описания`);
+    const r = checkHouse(readFileSync(new URL(h.file, dir), 'utf8'));
+    assert.equal(r.errors + r.warnings, 0, `${h.file}\n${r.report}`);
   }
 });
 

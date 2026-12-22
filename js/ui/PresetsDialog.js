@@ -83,19 +83,63 @@ export class PresetsDialog {
       ),
     );
 
+    // готовые дома из папки houses/ — грузятся при первом открытии вкладки
+    const libraryPane = h('div', { class: 'preset-grid', dataset: { library: '' } }, h('p', { class: 'muted' }, 'Загружаю готовые дома…'));
+    let libraryLoaded = false;
+    const loadLibrary = async () => {
+      if (libraryLoaded) return;
+      libraryLoaded = true;
+      try {
+        const { loadHouseIndex, loadLibraryHouse } = await import('../io/houseLibrary.js');
+        const list = await loadHouseIndex();
+        libraryPane.replaceChildren();
+        for (const entry of list) {
+          const canvas = h('canvas', { class: 'preset-thumb', 'aria-hidden': 'true' });
+          libraryPane.append(
+            h(
+              'article',
+              { class: 'preset-card', dataset: { house: entry.id } },
+              canvas,
+              h('div', { class: 'preset-info' }, h('h3', {}, entry.name), h('p', {}, entry.description || '')),
+              h(
+                'button',
+                {
+                  class: 'btn btn-primary btn-block',
+                  onclick: async () => {
+                    modal.close();
+                    await app.commands.applyLibraryHouse(entry);
+                  },
+                },
+                'Создать',
+              ),
+            ),
+          );
+          loadLibraryHouse(entry)
+            .then((p) => drawPlanPreview(canvas, p))
+            .catch(() => {});
+        }
+        if (!list.length) libraryPane.replaceChildren(h('p', { class: 'muted' }, 'В папке houses пока нет домов.'));
+      } catch (err) {
+        libraryLoaded = false;
+        libraryPane.replaceChildren(h('p', { class: 'muted' }, `Готовые дома не загрузились: ${err.message}. Нужен интернет или открытие через сервер.`));
+      }
+    };
+
     const tabs = h('div', { class: 'seg modal-tabs', role: 'tablist' });
-    const panes = { houses: housesPane, site: sitePane };
+    const panes = { houses: housesPane, library: libraryPane, site: sitePane };
     const show = (id) => {
+      if (id === 'library') loadLibrary();
       for (const [k, el] of Object.entries(panes)) el.hidden = k !== id;
       for (const b of tabs.children) b.classList.toggle('active', b.dataset.tab === id);
     };
     for (const [id, label, ic] of [
       ['houses', 'Дома и коробки', 'box'],
+      ['library', 'Готовые дома', 'presets'],
       ['site', 'Размер участка', 'site'],
     ]) {
       tabs.append(h('button', { class: 'seg-btn', dataset: { tab: id }, onclick: () => show(id) }, icon(ic, 18), label));
     }
-    const content = h('div', {}, tabs, housesPane, sitePane);
+    const content = h('div', {}, tabs, housesPane, libraryPane, sitePane);
     show(tab);
     modal = openModal(app, { title: 'Пресеты', content, wide: true });
   }
