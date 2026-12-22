@@ -87,16 +87,43 @@ export function entranceSpawn(project, world) {
   return null;
 }
 
-/** Точка в комнате активного этажа: под центром вида, иначе — в самой большой. */
-export function insideSpawn(project, levelId, target) {
+/**
+ * Точка в комнате активного этажа: под центром вида, иначе — в самой большой.
+ * Середина комнаты может оказаться над лестничным проёмом или внутри дивана —
+ * тогда берём ближайшее к ней место, где есть пол и можно стоять.
+ */
+export function insideSpawn(project, levelId, target, world = null) {
   const rooms = project.rooms.filter((r) => r.levelId === levelId);
   const here = target && rooms.find((r) => pointInPolygon(target, r.points));
-  if (here) return { ...polygonLabelPoint(here.points), levelId };
-  if (rooms.length) {
-    const big = rooms.reduce((a, b) => (polygonArea(a.points) >= polygonArea(b.points) ? a : b));
-    return { ...polygonLabelPoint(big.points), levelId };
+  const rest = rooms.filter((r) => r !== here).sort((a, b) => polygonArea(b.points) - polygonArea(a.points));
+  const order = here ? [here, ...rest] : rest;
+  if (!order.length) return target ? { ...target, levelId } : null;
+  if (world) {
+    const base = levelElevation(project, levelId);
+    for (const room of order) {
+      const p = freeInRoom(world, room, base);
+      if (p) return { ...p, levelId };
+    }
   }
-  return target ? { ...target, levelId } : null;
+  return { ...polygonLabelPoint(order[0].points), levelId };
+}
+
+/** Ближайшая к середине комнаты свободная точка на её полу; null — встать негде. */
+function freeInRoom(world, room, base) {
+  const c = polygonLabelPoint(room.points);
+  const bb = bboxOf(room.points);
+  const step = 0.25;
+  const pts = [c];
+  for (let x = bb.minX + step; x < bb.maxX; x += step) for (let y = bb.minY + step; y < bb.maxY; y += step) pts.push({ x, y });
+  pts.sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y));
+  return (
+    pts.find((p) => {
+      if (!pointInPolygon(p, room.points)) return false;
+      const sup = world.supportAt(p.x, p.y, base + 0.3);
+      if (Math.abs(sup.y - base) > 0.06 || world.headroom(p.x, p.y, base) < 1.75) return false;
+      return world.freeAt(p.x, p.y, 0.26, base + 0.1, base + 1.7);
+    }) || null
+  );
 }
 
 function freeOnGround(project, world, p) {

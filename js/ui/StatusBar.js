@@ -2,6 +2,8 @@
 import { h, icon } from './dom.js';
 import { fmtLenShort } from '../core/format.js';
 import { openLayersMenu } from './layersMenu.js';
+import { openAbout } from './AboutDialog.js';
+import { APP_VERSION } from '../version.js';
 import { LAYERS, layerVisible } from '../model/layers.js';
 
 const TOGGLES = [
@@ -37,7 +39,8 @@ export class StatusBar {
       icon('layers', 16),
       h('span', {}, 'Слои'),
     );
-    root.append(this.hint, h('div', { class: 'status-right' }, this.checks, this.coords, ...this.toggles, this.layersBtn, this.saved));
+    const version = h('button', { class: 'toggle status-version', 'data-tip': 'О программе: что нового в этой версии', onclick: () => openAbout(app) }, `v${APP_VERSION}`);
+    root.append(this.hint, h('div', { class: 'status-right' }, this.checks, this.coords, ...this.toggles, this.layersBtn, this.saved, version));
 
     this.zoomLabel = h('button', { class: 'zoom-label', 'data-tip': 'Показать весь дом · Home', onclick: () => app.editor.fitToContent() }, '100%');
     zoomRoot.append(

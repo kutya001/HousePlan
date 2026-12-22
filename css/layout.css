@@ -410,6 +410,22 @@ body.resizing-rows * {
   margin-right: 6px;
 }
 
+.status-version {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.about section + section {
+  margin-top: 16px;
+}
+.about h3,
+.about p {
+  margin: 0 0 4px;
+}
+.about ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
 .status-saved {
   color: var(--ink-3);
   margin-left: 6px;

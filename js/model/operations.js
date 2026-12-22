@@ -5,7 +5,7 @@
  */
 import { autoRoofRects } from '../geometry/roofAuto.js';
 import { uid } from '../core/ids.js';
-import { dist, projectOnSegment, polygonSignedArea, polygonArea, pointInPolygon, polygonLabelPoint } from '../core/geometry.js';
+import { dist, projectOnSegment, polygonArea, pointInPolygon, polygonLabelPoint } from '../core/geometry.js';
 import { findFaces } from '../geometry/roomDetect.js';
 import { createWall, createRoom, createOpening, createRoof } from './factories.js';
 import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels } from './project.js';
@@ -488,11 +488,6 @@ export function splitRoomInHalf(project, roomId, orientation = 'auto') {
   project.walls.push(wall);
   syncRoomsWithWalls(project, room.levelId);
   return { wall, widths, vertical };
-}
-
-/** Нормализует ориентацию многоугольника (против часовой — положительная площадь). */
-export function orientCCW(points) {
-  return polygonSignedArea(points) < 0 ? [...points].reverse() : points;
 }
 
 export { getLevel };

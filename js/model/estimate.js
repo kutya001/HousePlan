@@ -150,6 +150,8 @@ export const PRICE_DEFAULTS = {
   mep_socket_kitchen: 750,
   mep_switch: 500,
   mep_ceiling_light: 2500,
+  mep_chandelier: 9500,
+  mep_pendant_light: 4200,
   mep_spot_light: 900,
   mep_wall_lamp: 2200,
   mep_el_panel: 28000,

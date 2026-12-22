@@ -30,11 +30,6 @@ export const COLORS = {
   stair: '#c8a27a',
 };
 
-export const WALL_KINDS = {
-  exterior: 'Наружная',
-  interior: 'Перегородка',
-};
-
 export const FLOOR_MATERIALS = {
   parquet: { name: 'Паркет', color: '#d2ad85' },
   laminate: { name: 'Ламинат', color: '#ddc29f' },

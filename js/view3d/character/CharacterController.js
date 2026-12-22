@@ -15,6 +15,12 @@ const WALK = 1.45;
 const RUN = 4.3;
 const JUMP_V = 3.9; // ≈ 0,78 м над полом
 const MANTLE_MAX = 1.4;
+/** Быстрее этого тело из препятствия не выталкивает, м/с: иначе сход со стола или крыльца — рывок. */
+const PUSH_SPEED = 3;
+/** Пробел, нажатый чуть раньше приземления, срабатывает сразу после него, с. */
+const JUMP_BUFFER = 0.14;
+/** Ниже самого глубокого места на столько метров — провалился мимо пола, возвращаем. */
+const FALL_LIMIT = 3;
 
 function lerpAngle(a, b, k) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -37,27 +43,54 @@ export class CharacterController {
     this.airTime = 0;
     this.stairTime = 0;
     this.anchor = null; // где сидит / лежит: { x, y, z, yaw, pelvisY, kind, floor }
+    this.safe = null; // где последний раз твёрдо стоял — сюда возвращаем при провале
+    this.jumpWait = 0;
+    this.restHold = false; // сел с зажатой клавишей «вперёд»: встаём только после нового нажатия
     this.radius = RADIUS;
     this.height = HEIGHT;
   }
 
-  setWorld(world) {
+  /**
+   * План изменился — новый физический мир.
+   * @param restOk — предмет, на котором манекен сидит или лежит, остался на месте
+   */
+  setWorld(world, restOk = true) {
     this.world = world;
+    if (this.anchor && !restOk) return this._dropRest();
     // после правки плана: если оказались внутри предмета или стены — подвинуться
     if (this.mode === 'move') this._settle();
   }
 
+  /** Мебель из-под манекена убрали или сдвинули: встаёт на пол рядом, а не висит в воздухе. */
+  _dropRest() {
+    const back = this.standPos || this.pos;
+    this.tween = null;
+    this.place(this.pos.x, this.pos.z, back.y + STEP_UP);
+  }
+
   /** Поставить манекена в точку плана на самую высокую опору не выше maxY. */
   place(x, z, maxY = 100) {
-    const sup = this.world.supportAt(x, z, maxY);
+    let sup = this.world.supportAt(x, z, maxY);
+    // под точкой ничего нет (снаружи дома при активном подвале, земля на рельефе выше) — на саму поверхность
+    if (sup.y < this.world.minY - 1) sup = this.world.supportAt(x, z, Math.max(maxY, this.world.groundAt(x, z) + 0.05));
+    if (sup.y < this.world.minY - 1) sup = this.world.supportAt(x, z, Infinity);
     this.pos = { x, y: sup.y, z };
-    this.visualY = sup.y;
+    this.tween = null;
+    this.restHold = false;
+    this.jumpWait = 0;
     this.vel = { x: 0, z: 0 };
     this.vy = 0;
     this.grounded = true;
     this.mode = 'move';
     this.anchor = null;
+    this.airTime = 0;
     this._settle();
+    // пока отодвигались от мебели, пол под ногами мог смениться
+    const under = this.world.supportAt(this.pos.x, this.pos.z, this.pos.y + STEP_UP);
+    if (under.y >= this.pos.y - STEP_DOWN) this.pos.y = under.y;
+    this.support = under.solid;
+    this.visualY = this.pos.y;
+    this.safe = { ...this.pos };
   }
 
   _settle() {
@@ -76,7 +109,7 @@ export class CharacterController {
 
   /**
    * @param input { x, z — желаемое направление в мире (длина 0..1), run, jump (нажатие), faceYaw }
-   * @returns события шага: { doorBump, landed, mantled }
+   * @returns события шага: { doorBump, landed, mantled, fell }
    */
   update(dt, input) {
     const ev = {};
@@ -85,8 +118,10 @@ export class CharacterController {
       const steps = Math.max(1, Math.ceil(dt / 0.016));
       const h = dt / steps;
       for (let i = 0; i < steps; i++) this._step(h, input, ev, i === 0);
-    } else if ((this.mode === 'sit' || this.mode === 'lie') && (Math.hypot(input.x, input.z) > 0.3 || input.jump)) {
-      this.standUp();
+    } else if (this.mode === 'sit' || this.mode === 'lie') {
+      const pushing = Math.hypot(input.x, input.z) > 0.3;
+      if (!pushing) this.restHold = false;
+      if ((pushing && !this.restHold) || input.jump) this.standUp();
     }
     // плавная высота модели: ступени не дёргают картинку
     const dy = this.pos.y - this.visualY;
@@ -106,7 +141,10 @@ export class CharacterController {
     if (input.faceYaw != null) this.yaw = lerpAngle(this.yaw, input.faceYaw, Math.min(1, h * 14));
     else if (mag > 0.05) this.yaw = lerpAngle(this.yaw, Math.atan2(dir.x, dir.z), Math.min(1, h * 11));
 
-    if (first && input.jump && this.grounded) {
+    if (first && input.jump) this.jumpWait = JUMP_BUFFER;
+    else this.jumpWait = Math.max(0, this.jumpWait - h);
+    if (this.jumpWait > 0 && this.grounded) {
+      this.jumpWait = 0;
       if (!this.tryMantle()) {
         this.vy = JUMP_V;
         this.grounded = false;
@@ -116,32 +154,16 @@ export class CharacterController {
     }
 
     const p = this.pos;
-    let x = p.x + this.vel.x * h;
-    let z = p.z + this.vel.z * h;
     const lo = p.y + (this.grounded ? STEP_UP : 0.12);
-    const res = this.world.resolve(x, z, this.radius, lo, p.y + this.height - 0.05);
-    x = res.x;
-    z = res.z;
-    // под скатом мансарды, где не выпрямиться, не пройти (но выйти из низкого места можно)
-    if (this.grounded) {
-      const room = this.world.headroom(x, z, p.y);
-      if (room < this.height - 0.08 && room < this.world.headroom(p.x, p.z, p.y) - 1e-3) {
-        x = p.x;
-        z = p.z;
-        this.vel.x = 0;
-        this.vel.z = 0;
-      }
-    }
+    const hi = p.y + this.height - 0.05;
+    const res = this._slide(h, lo, hi);
+    let { x, z } = res;
+    if (this.grounded) ({ x, z } = this._underSlope(x, z));
     for (const c of res.contacts) {
       if (c.kind === 'door' && mag > 0.2) ev.doorBump = c.doorId;
     }
-    // упёрлись в препятствие — гасим скорость вдоль нормали
-    const mx = x - p.x;
-    const mz = z - p.z;
-    if (res.contacts.length && h > 0) {
-      this.vel.x = mx / h;
-      this.vel.z = mz / h;
-    }
+    // над землёй ли был: на подъёме участка в прыжке земля успевает подняться выше ступней
+    const overGround = p.y >= this.world.groundAt(p.x, p.z) - 0.05;
     p.x = x;
     p.z = z;
 
@@ -152,6 +174,7 @@ export class CharacterController {
         p.y = sup.y;
         this.support = sup.solid;
         this.vy = 0;
+        this.safe = { x, y: sup.y, z };
       } else {
         this.grounded = false;
         this.vy = 0;
@@ -169,7 +192,8 @@ export class CharacterController {
           this.vy = 0;
         }
       }
-      const sup = this.world.supportAt(x, z, Math.max(p.y, ny) + 0.02);
+      const top = Math.max(p.y, ny) + 0.02;
+      const sup = this.world.supportAt(x, z, overGround ? Math.max(top, this.world.landAt(x, z)) : top);
       if (ny <= sup.y) {
         ny = sup.y;
         this.vy = 0;
@@ -178,11 +202,86 @@ export class CharacterController {
         ev.landed = this.airTime > 0.35;
       }
       p.y = ny;
+      if (p.y < this.world.minY - FALL_LIMIT) {
+        const s = this.safe || { x: 0, y: 0, z: 0 };
+        this.place(s.x, s.z, s.y + 0.05);
+        ev.fell = true;
+        return;
+      }
       // в прыжке ударились о край невысокого уступа — залезть
       if (!this.grounded && mag > 0.4 && res.contacts.some((c) => c.y1 > p.y + STEP_UP * 0.5 && c.y1 <= p.y + 0.8)) {
         if (this.tryMantle()) ev.mantled = true;
       }
     }
+  }
+
+  /**
+   * Шаг в плане со скольжением вдоль препятствий. Гасится только та часть скорости,
+   * что направлена в препятствие: само выталкивание разгона не даёт.
+   */
+  _slide(h, lo, hi) {
+    const p = this.pos;
+    const v = this.vel;
+    const tx = p.x + v.x * h;
+    const tz = p.z + v.z * h;
+    const res = this.world.resolve(tx, tz, this.radius, lo, hi, 6);
+    if (!res.contacts.length) return res;
+    let { x, z } = res;
+    const limit = (Math.hypot(v.x, v.z) + PUSH_SPEED) * h;
+    const dist = Math.hypot(x - p.x, z - p.z);
+    if (dist > limit) {
+      x = p.x + ((x - p.x) * limit) / dist;
+      z = p.z + ((z - p.z) * limit) / dist;
+    }
+    // щель уже плеч: выталкивает то в одну, то в другую сторону — не протискиваемся
+    const depth = this.world.depthAt(x, z, this.radius, lo, hi);
+    if (depth > 0.01 && depth > this.world.depthAt(p.x, p.z, this.radius, lo, hi) + 1e-4) {
+      v.x = 0;
+      v.z = 0;
+      return { x: p.x, z: p.z, contacts: res.contacts };
+    }
+    const nx = res.x - tx;
+    const nz = res.z - tz;
+    const n = Math.hypot(nx, nz);
+    if (n > 1e-9) {
+      const into = (v.x * nx + v.z * nz) / n;
+      if (into < 0) {
+        v.x -= (into * nx) / n;
+        v.z -= (into * nz) / n;
+      }
+    }
+    return { x, z, contacts: res.contacts };
+  }
+
+  /** Под скатом мансарды, где не выпрямиться, не пройти — скользим вдоль ската (выйти наружу можно). */
+  _underSlope(x, z) {
+    const p = this.pos;
+    const w = this.world;
+    const need = this.height - 0.08;
+    const here = w.headroom(p.x, p.z, p.y);
+    const ok = (qx, qz) => {
+      const room = w.headroom(qx, qz, p.y);
+      return room >= need || room >= here - 1e-3;
+    };
+    if (ok(x, z)) return { x, z };
+    const e = 0.02;
+    let gx = w.headroom(p.x + e, p.z, p.y) - w.headroom(p.x - e, p.z, p.y);
+    let gz = w.headroom(p.x, p.z + e, p.y) - w.headroom(p.x, p.z - e, p.y);
+    const g = Math.hypot(gx, gz);
+    if (g > 1e-6 && Number.isFinite(g)) {
+      gx /= g;
+      gz /= g;
+      const into = Math.min(0, (x - p.x) * gx + (z - p.z) * gz);
+      const qx = x - into * gx;
+      const qz = z - into * gz;
+      const vin = Math.min(0, this.vel.x * gx + this.vel.z * gz);
+      this.vel.x -= vin * gx;
+      this.vel.z -= vin * gz;
+      if (ok(qx, qz)) return { x: qx, z: qz };
+    }
+    this.vel.x = 0;
+    this.vel.z = 0;
+    return { x: p.x, z: p.z };
   }
 
   /** Залезть на уступ впереди (стол, кровать, подоконник, высокая ступень). */
@@ -196,6 +295,9 @@ export class CharacterController {
       const h = sup.y - p.y;
       if (h <= STEP_UP || h > MANTLE_MAX || !sup.solid) continue;
       if (!this.world.freeAt(qx, qz, this.radius * 0.85, sup.y + 0.05, sup.y + this.height - 0.1)) continue;
+      // стена между манекеном и столом — сквозь неё не лезем; и чтобы наверху было где выпрямиться
+      if (this.world.wallBetween(p, { x: qx, z: qz }, sup.y + 0.05, sup.y + this.height - 0.1)) continue;
+      if (this.world.ceilingAt(qx, qz, sup.y + 0.3) < sup.y + this.height) continue;
       this._tween({ x: qx, y: sup.y, z: qz }, this.yaw, 0.35 + h * 0.35, 'mantle', 'move');
       return true;
     }
@@ -272,6 +374,7 @@ export class CharacterController {
       }
     }
     this.anchor = { kind, floor, pelvisY, spot };
+    this.restHold = true;
     this._tween(to, yaw, floor ? 0.25 : 0.55, 'transition', kind);
   }
 

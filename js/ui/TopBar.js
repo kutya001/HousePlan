@@ -4,6 +4,8 @@
  *  Планшет: плюс выбор этажа и кнопка панели свойств.
  *  Телефон: меню ☰, отмена/повтор, выбор этажа, План/3D — остальное внутри меню.
  */
+import { openAbout } from './AboutDialog.js';
+import { APP_VERSION } from '../version.js';
 import { h, icon } from './dom.js';
 import { openMenu } from './ContextMenu.js';
 import { openLayersMenu } from './layersMenu.js';
@@ -132,6 +134,7 @@ export class TopBar {
         { label: 'Слои: электрика, сантехника…', icon: 'layers', onClick: () => setTimeout(() => openLayersMenu(app), 0) },
         { label: 'Настройки', icon: 'settings', onClick: () => app.ui.settings.open() },
         { label: 'Как пользоваться', icon: 'help', onClick: () => app.ui.help.open() },
+        { label: `О программе · версия ${APP_VERSION}`, icon: 'help', onClick: () => openAbout(app) },
       ],
     });
   }

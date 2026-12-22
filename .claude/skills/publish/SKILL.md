@@ -13,4 +13,4 @@ description: Порядок публикации HousePlan на GitHub Pages —
 3. **Спросить владельца** «Влить в main?» — без его «да» в `main` не пушить.
 4. `git push origin HEAD:main` (только fast-forward, без `--force`).
 5. Дождаться «pages build and deployment» со статусом success.
-6. Если менялся набор файлов — номер `CACHE` в `sw.js` уже должен быть поднят, иначе у пользователей останется старая версия в офлайн-кэше.
+6. Номер версии (`js/version.js`, `package.json`, `package-lock.json`, `CACHE` в `sw.js`) уже должен быть поднят, иначе у пользователей останется старая версия в офлайн-кэше.

@@ -78,6 +78,27 @@ export const MEP_SYMBOLS = {
     line(ctx, r * 0.7, cy + r * 0.7, ex, ey);
     line(ctx, ex, ey, ex - r * 0.9, ey + r * 0.5);
   },
+  chandelier(ctx, w, d) {
+    const r = Math.min(w, d) / 2;
+    for (let i = 0; i < 5; i++) {
+      const a = (i * TAU) / 5 - TAU / 4;
+      line(ctx, 0, 0, Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72);
+      circle(ctx, Math.cos(a) * r * 0.76, Math.sin(a) * r * 0.76, r * 0.22);
+      ctx.fill();
+      ctx.stroke();
+    }
+    circle(ctx, 0, 0, r * 0.2);
+    ctx.fill();
+    ctx.stroke();
+  },
+  pendant_light(ctx, w, d) {
+    const r = Math.min(w, d) / 2;
+    circle(ctx, 0, 0, r);
+    ctx.fill();
+    ctx.stroke();
+    circle(ctx, 0, 0, r * 0.35);
+    ctx.stroke();
+  },
   ceiling_light(ctx, w, d) {
     const r = Math.min(w, d) / 2;
     circle(ctx, 0, 0, r);

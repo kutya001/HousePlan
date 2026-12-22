@@ -115,10 +115,52 @@ export const BASEBOARD_T = 0.014;
  */
 export function buildBaseboards(project, level, base) {
   const walls = project.walls.filter((w) => w.levelId === level.id && !wallType(w).glass);
-  if (!walls.length) return null;
+  const geos = alongRoomWalls(project, level, walls, (o) => (o.sill ?? 0) <= 0.05, BASEBOARD_T, (len) => new THREE.BoxGeometry(len, BASEBOARD_H, BASEBOARD_T), base + FLOOR_LIFT + BASEBOARD_H / 2);
+  const geo = mergeGeometries(geos);
+  if (!geo) return null;
+  return mesh(geo, mat('#f1eee8', { roughness: 0.45 }), null, { cast: false });
+}
+
+/** Потолочный плинтус: полоса со скосом 6 × 6 см. */
+const CORNICE = 0.06;
+/** Зазор до потолка: грани не должны совпадать (мерцание). */
+const CORNICE_GAP = 0.004;
+
+/**
+ * Потолочные плинтусы — там, где потолок ровный: над этажом есть перекрытие или крыша
+ * с потолком. У мансарды потолок — скаты, у террасы на крыше его нет.
+ */
+export function buildCornices(project, level, base) {
+  const next = project.levels[project.levels.indexOf(level) + 1];
+  const covered = project.roofs.some((r) => r.levelId === level.id) || (next && project.rooms.some((r) => r.levelId === next.id));
+  if (isAttic(level) || !covered) return null;
+  const top = level.height; // до низа перекрытия
+  const walls = project.walls.filter((w) => w.levelId === level.id && !wallType(w).glass && (w.height ?? top) >= top - 0.01);
+  const shape = (len, sign) => {
+    const g = new THREE.BoxGeometry(len, CORNICE, CORNICE);
+    const pos = g.attributes.position;
+    // нижнее ребро со стороны комнаты уводим к стене — получается скос
+    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < 0 && pos.getZ(i) * sign > 0) pos.setZ(i, -sign * (CORNICE / 2 - 0.012));
+    const flat = g.toNonIndexed();
+    flat.computeVertexNormals();
+    return flat;
+  };
+  const reaches = (o) => (o.sill ?? 0) + o.height > top - CORNICE - 0.02;
+  const geo = mergeGeometries(alongRoomWalls(project, level, walls, reaches, CORNICE, shape, base + top - CORNICE / 2 - CORNICE_GAP));
+  if (!geo) return null;
+  return mesh(geo, mat('#f6f4f0', { roughness: 0.7 }), null, { cast: false });
+}
+
+/**
+ * Полосы вдоль внутренних граней стен каждой комнаты, с разрывами у проёмов.
+ * @param cutsAt — (проём) => рвётся ли полоса на нём
+ * @param make — (длина, сторона) => геометрия полосы вдоль X; сторона +1 / −1 — куда по Z комната
+ */
+function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y) {
+  if (!walls.length) return [];
   const doorsOf = new Map();
   for (const o of project.openings) {
-    if ((o.sill ?? 0) > 0.05) continue;
+    if (!cutsAt(o)) continue;
     if (!doorsOf.has(o.wallId)) doorsOf.set(o.wallId, []);
     doorsOf.get(o.wallId).push(o);
   }
@@ -169,21 +211,19 @@ export function buildBaseboards(project, level, base) {
         from = Math.max(from, c1);
       }
       if (to > from) runs.push([from, to]);
-      const off = half + BASEBOARD_T / 2 + 0.001;
+      const off = half + thickness / 2 + 0.001;
       for (const [r0, r1] of runs) {
         if (r1 - r0 < 0.05) continue;
         const len = r1 - r0;
-        const g = new THREE.BoxGeometry(len, BASEBOARD_H, BASEBOARD_T);
+        const g = make(len, ccw ? 1 : -1);
         g.rotateY(-Math.atan2(dy, dx));
         const mid = (r0 + r1) / 2;
-        g.translate(a.x + dx * mid + nx * off, base + FLOOR_LIFT + BASEBOARD_H / 2, a.y + dy * mid + ny * off);
+        g.translate(a.x + dx * mid + nx * off, y, a.y + dy * mid + ny * off);
         geos.push(g);
       }
     }
   }
-  const geo = mergeGeometries(geos);
-  if (!geo) return null;
-  return mesh(geo, mat('#f1eee8', { roughness: 0.45 }), null, { cast: false });
+  return geos;
 }
 
 /**

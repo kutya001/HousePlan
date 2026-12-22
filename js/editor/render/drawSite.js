@@ -3,7 +3,7 @@ import { fenceRuns } from '../../geometry/fence.js';
 import { FENCE_TYPES } from '../../model/fence.js';
 import { THEME, withAlpha } from './theme.js';
 import { ZONE_MATERIALS } from '../../model/defaults.js';
-import { bboxOf, polygonArea, dist, lerp } from '../../core/geometry.js';
+import { bboxOf, polygonArea, lerp } from '../../core/geometry.js';
 import { fmtSotki } from '../../core/format.js';
 import { drawItemSymbol } from './symbols2d.js';
 import { itemVisible } from '../../model/layers.js';

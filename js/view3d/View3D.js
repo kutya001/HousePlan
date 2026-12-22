@@ -51,7 +51,7 @@ export class View3D {
     this.camera = new THREE.PerspectiveCamera(50, 1, 0.1, 2000);
     this.camera.position.set(22, 18, 26);
 
-    const hemi = new THREE.HemisphereLight('#f4f8fc', '#7f8a6c', 1.05);
+    const hemi = new THREE.HemisphereLight('#f4f8fc', '#8d8a7f', 1.05);
     scene.add(hemi);
     this.hemi = hemi;
     this._sunDir = new THREE.Vector3(30, 50, 22).normalize();
@@ -350,7 +350,8 @@ export class View3D {
     let sunI = 2.6;
     let hemiI = 1.05;
     const sunC = new THREE.Color('#fff3e0');
-    const ground = new THREE.Color('#7f8a6c');
+    // отсвет снизу — нейтральный: зелёный от газона красил потолки в комнатах
+    const ground = new THREE.Color('#8d8a7f');
     this.night = 0;
     if (st.sunReal) {
       const geo = siteGeo(this.app.project.site);
@@ -367,7 +368,7 @@ export class View3D {
       sunC.lerpColors(new THREE.Color('#ff9a5c'), new THREE.Color('#fff3e0'), Math.max(0, Math.min(1, p.elevation / 20)));
       sky.lerpColors(new THREE.Color('#121a27'), new THREE.Color('#dde7ee'), day);
       if (p.elevation > -5 && p.elevation < 8) sky.lerp(new THREE.Color('#e9b08a'), 0.35 * (1 - Math.abs(p.elevation - 1.5) / 6.5));
-      ground.lerpColors(new THREE.Color('#2a2e36'), new THREE.Color('#7f8a6c'), day);
+      ground.lerpColors(new THREE.Color('#2a2e36'), new THREE.Color('#8d8a7f'), day);
     } else {
       this._sunDir.set(30, 50, 22).normalize();
       this.sunInfo = null;

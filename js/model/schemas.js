@@ -2,7 +2,7 @@
  * Описание редактируемых свойств для панели «Свойства».
  * Панель строит форму автоматически: каждое поле знает, как прочитать и записать значение.
  */
-import { DEG, polygonArea } from '../core/geometry.js';
+import { polygonArea } from '../core/geometry.js';
 import { fmtArea, fmtSotki, fmtElev } from '../core/format.js';
 import { LEVEL_KINDS, levelElevation, kneeWall, isBasement } from './project.js';
 import {

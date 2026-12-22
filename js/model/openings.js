@@ -90,10 +90,3 @@ export function openingLook(o) {
 export function archRise(width, height) {
   return Math.max(0.05, Math.min(width / 2, height * 0.3));
 }
-
-/** Сквозь проём видно соседнюю комнату (стеклянная дверь, окно, открытый проём). */
-export function seeThrough(o) {
-  if (o.kind !== 'door') return true;
-  const look = openingLook(o);
-  return look.glass === 'full';
-}

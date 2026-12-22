@@ -176,6 +176,19 @@ function house9() {
   b.item(0, 'wardrobe', 1.86, -1.5, 270);
   // Прихожая
   b.item(0, 'wardrobe', 4.0, 1.5, 90, { w: 1.6 });
+  b.item(0, 'coat_rack', 1.7, 3.1, 270);
+  b.item(0, 'hall_bench', 1.74, 3.1, 270);
+  b.item(0, 'mirror', 4.0, 4.28, 180);
+  // свет и уют: подвес над столом, торшер, картины, люстра
+  b.item(0, 'pendant_light', -2.7, 2.0);
+  b.item(0, 'floor_lamp', -1.0, 1.85);
+  b.item(0, 'picture', -1.0, 0.08);
+  b.item(0, 'microwave', -4.11, 0.6, 270);
+  b.item(0, 'picture', -2.5, -4.28);
+  b.item(0, 'blanket_box', -2.5, -1.95);
+  b.item(0, 'chandelier', -2.5, -2.2);
+  b.item(0, 'laundry_basket', 1.2, -3.25);
+  b.item(0, 'pouf', 2.9, -1.6);
 
   b.roof(0, 'gable', 0, 0, 9.4, 9.4, 0);
   b.zone('deck', R(-4.7, 4.7, 1.0, 7.2));
@@ -211,7 +224,14 @@ function house2floors() {
   b.item(0, 'kitchen_counter', -3.5, 1.36);
   b.item(0, 'stove', -1.95, 1.36);
   b.item(0, 'fridge', -1.25, 1.41);
-  b.item(0, 'kitchen_island', -3.2, 2.9);
+  b.item(0, 'range_hood', -1.95, 1.3);
+  b.item(0, 'kitchen_island', -3.2, 2.9, 180);
+  b.item(0, 'bar_stool', -3.6, 3.45, 180);
+  b.item(0, 'bar_stool', -2.8, 3.45, 180);
+  b.item(0, 'pendant_light', -3.2, 2.9);
+  b.item(0, 'pendant_light', -0.6, 3.8);
+  b.item(0, 'floor_lamp', 1.5, 5.5);
+  b.item(0, 'picture', 4.78, 1.95, 90, { w: 0.8 });
   b.item(0, 'dining_table', -0.6, 3.8, 90);
   for (const [x, y, r] of [
     [-1.25, 3.4, 270],
@@ -233,6 +253,12 @@ function house2floors() {
   b.item(0, 'shower', -4.35, 0.49);
   b.item(0, 'washing_machine', -1.5, 0.64, 180);
   b.item(0, 'wardrobe', 4.5, 0.3, 90, { w: 1.2 });
+  b.item(0, 'picture', -2.0, -5.78);
+  b.item(0, 'chandelier', -2.0, -3.6);
+  b.item(0, 'laundry_basket', -2.4, 0.7);
+  b.item(0, 'coat_rack', 0.2, -1.25, 270);
+  b.item(0, 'hall_bench', 0.24, -1.25, 270);
+  b.item(0, 'mirror', 4.78, -1.95, 90);
   b.stair(0, 'U', 3.5, -4.05, 0);
 
   // 2 этаж
@@ -276,6 +302,14 @@ function house2floors() {
   b.item(1, 'bathtub', -3.9, -1.065);
   b.item(1, 'toilet', -1.0, -0.41, 180);
   b.item(1, 'washbasin', -0.285, -1.0, 90);
+  b.item(1, 'laundry_basket', -2.7, -1.2);
+  b.item(1, 'chandelier', -2.5, 3.8);
+  b.item(1, 'chandelier', -2.5, -3.6);
+  b.item(1, 'picture', -0.08, 3.8, 90);
+  b.item(1, 'picture', -2.0, -5.78);
+  b.item(1, 'picture', 0.08, -1.6, 270);
+  b.item(1, 'pouf', 2.4, 3.4);
+  b.item(1, 'wall_shelf', 4.1, 1.67);
 
   b.roof(1, 'hip', 0, 0, 12.4, 10.4, 90);
   b.zone('deck', R(-5.2, 6.2, 5.2, 8.6));

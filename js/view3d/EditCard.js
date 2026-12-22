@@ -16,6 +16,7 @@ import { catalogItem } from '../model/catalog.js';
 import { createItem } from '../model/factories.js';
 import { pointInPolygon } from '../core/geometry.js';
 import { snapToFence } from '../geometry/fence.js';
+import { terrainOf } from '../geometry/terrain.js';
 
 const MOVABLE = new Set(['item', 'stair', 'roof']);
 const GRID = 0.05;
@@ -117,7 +118,7 @@ export class EditCard {
   _floorY(ref, e) {
     const p = this.app.project;
     if (ref.kind === 'roof') return levelTop(p, e.levelId);
-    if (e.levelId === SITE_LEVEL) return 0;
+    if (e.levelId === SITE_LEVEL) return terrainOf(p)?.at(e.x, e.y) ?? 0; // на рельефе — высота земли под объектом
     return levelElevation(p, e.levelId);
   }
 
@@ -216,10 +217,10 @@ export class EditCard {
     let at;
     let rotation = 0;
     if (view.walking) {
-      const ch = view.character;
-      const f = ch.ctrl.forward;
-      levelId = ch.levelId || levelId;
-      at = { x: ch.ctrl.pos.x + f.x * 1.8, y: ch.ctrl.pos.z + f.z * 1.8 };
+      const { ctrl, levelId: under } = view.character;
+      const f = ctrl.forward;
+      levelId = under || levelId;
+      at = { x: ctrl.pos.x + f.x * 1.8, y: ctrl.pos.z + f.z * 1.8 };
       // лицом к манекену
       rotation = Math.round((Math.atan2(f.x, -f.z) * 180) / Math.PI / 15) * 15;
     } else {
@@ -229,6 +230,9 @@ export class EditCard {
     const inRoom = project.rooms.some((r) => r.levelId === levelId && pointInPolygon(at, r.points));
     // объект участка вне комнат — на земле (как на плане)
     if (c.outdoor && !inRoom && !isRoofTerrace(project, levelId)) levelId = groundLevel(project).id;
+    // манекен на улице: стул или стол встаёт на землю, а не висит на высоте пола дома
+    const ch = view.walking ? view.character : null;
+    if (ch && !inRoom && ch.world.outsideAt(ch.ctrl.pos.x, ch.ctrl.pos.z, ch.ctrl.pos.y)) levelId = SITE_LEVEL;
     const item = createItem(levelId, type, at.x, at.y, { rotation, onLevel: inRoom || isRoofTerrace(project, levelId) });
     app.store.commit((p) => p.items.push(item));
     app.state.select({ kind: 'item', id: item.id });

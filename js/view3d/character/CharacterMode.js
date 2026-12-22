@@ -16,6 +16,7 @@ import { findSpot } from './seats.js';
 import { entranceSpawn, insideSpawn, customSpawn } from './spawn.js';
 import { computeWallGeometry, pointOnWall } from '../../geometry/wallGeometry.js';
 import { levelElevation, SITE_LEVEL, getLevel, groundLevel } from '../../model/project.js';
+import { TOOL_KEYS } from '../../app/shortcuts.js';
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
@@ -60,6 +61,10 @@ export class CharacterMode {
     // новая камера всегда «со спины»: сбрасываем запомненный режим прошлой прогулки
     this._fp = false;
     this._drag = null;
+    this._ghost = false;
+    this._bump = null;
+    this.runToggle = false;
+    this.jumpQueued = false;
     // смотрим туда же, куда смотрела камера (точка у входа повернёт лицом к дому)
     const dir = new THREE.Vector3();
     this.view.camera.getWorldDirection(dir);
@@ -91,6 +96,7 @@ export class CharacterMode {
     el.addEventListener('pointercancel', this._onUp);
     el.addEventListener('wheel', this._onWheel, { passive: false });
     el.addEventListener('dblclick', this._onDbl);
+    el.addEventListener('contextmenu', this._onMenu);
     el.classList.add('walking');
     // клавиши — у той панели, где последний раз кликнули: план рядом остаётся рабочим
     this.keyFocus = true;
@@ -110,6 +116,7 @@ export class CharacterMode {
     el.removeEventListener('pointercancel', this._onUp);
     el.removeEventListener('wheel', this._onWheel);
     el.removeEventListener('dblclick', this._onDbl);
+    el.removeEventListener('contextmenu', this._onMenu);
     el.classList.remove('walking');
     window.removeEventListener('pointerdown', this._onFocus, true);
     this.cam.resetFade();
@@ -133,7 +140,6 @@ export class CharacterMode {
   /** Вернуться в точку появления (кнопка «В начало»). */
   respawn() {
     if (!this.active) return;
-    if (this.ctrl.mode !== 'move') this.ctrl.mode = 'move';
     this._placeAt(this.spawnPoint());
   }
 
@@ -150,12 +156,13 @@ export class CharacterMode {
       if (e) return { ...e, onSite: true };
     }
     const t = this.view.controls.target;
-    return insideSpawn(project, state.activeLevelId, { x: t.x, y: t.z });
+    return insideSpawn(project, state.activeLevelId, { x: t.x, y: t.z }, this.world);
   }
 
   _placeAt(sp) {
     const { project, state } = this.app;
-    const maxY = sp.onSite ? 0.4 : levelElevation(project, sp.levelId || state.activeLevelId) + 0.3;
+    // на участке — от поверхности земли в этой точке: на рельефе она выше или ниже нуля
+    const maxY = sp.onSite ? this.world.groundAt(sp.x, sp.y) + 0.4 : levelElevation(project, sp.levelId || state.activeLevelId) + 0.3;
     this.ctrl.place(sp.x, sp.y, maxY);
     if (sp.yaw != null) {
       this.cam.yaw = sp.yaw;
@@ -181,7 +188,15 @@ export class CharacterMode {
     this.cam.resetFade(false); // сцена новая — старые сетки уже не в ней
     this._doorGeomsFor = null; // стены и двери могли сдвинуться — геометрию дверей заново
     this.world = this._buildWorld();
-    this.ctrl.setWorld(this.world);
+    this.ctrl.setWorld(this.world, this._restStays());
+  }
+
+  /** Мебель, на которой сидит или лежит манекен, осталась на своём месте? */
+  _restStays() {
+    const was = this.ctrl.anchor?.spot;
+    if (!was) return true;
+    const now = this.app.project.items.find((i) => i.id === was.item.id);
+    return !!now && was.place === placeKey(now);
   }
 
   // ── Ввод ───────────────────────────────────────────────────────────────
@@ -227,6 +242,8 @@ export class CharacterMode {
       this.cam.zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15);
       this._afterCamera();
     };
+    // правая кнопка тоже крутит камеру — меню браузера поверх 3D не нужно
+    this._onMenu = (e) => e.preventDefault();
     this._onDbl = (e) => {
       const ref = this.view.pickRef(e);
       if (ref?.kind === 'opening' && this.view.doors.nodes.has(ref.id)) this.view.doors.toggle(ref.id);
@@ -240,6 +257,8 @@ export class CharacterMode {
       this.keys.add(c);
       return true;
     }
+    // выделен объект — R поворачивает его (как обещает справка), а не уносит в начало
+    if (c === 'KeyR' && this.app.state.selection.length) return false;
     if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR'].includes(c)) return true;
     switch (c) {
       case 'Space':
@@ -264,12 +283,22 @@ export class CharacterMode {
         this.stop();
         return true;
       default:
-        return false;
+        // буквы инструментов плана (F, B, G…) в прогулке ничего не включают
+        return c in TOOL_KEYS;
     }
   }
 
   keyUp(ev) {
+    // на Mac, пока зажат Cmd, отпускание букв не приходит — отпускаем всё вместе с ним
+    if (ev.code === 'MetaLeft' || ev.code === 'MetaRight') this.keys.clear();
     this.keys.delete(ev.code);
+  }
+
+  /** Окно потеряло фокус: отпустить клавиши и камеру — «отпускание» уже не придёт. */
+  releaseInput() {
+    this.keys.clear();
+    this.jumpQueued = false;
+    this._drag = null;
   }
 
   _input() {
@@ -329,17 +358,25 @@ export class CharacterMode {
     if (c.mode === 'sit' || c.mode === 'lie') return { type: 'stand', key: 'E', text: 'Встать', short: 'Встать' };
     if (c.mode !== 'move') return null;
     const door = this._nearestDoor();
-    if (door) {
+    const items = this._itemsHere();
+    const seat = this._spot(items, 'sit', 0.7);
+    const bed = this._spot(items, 'lie', 0.7);
+    // дверь за спиной не перебивает стул, к которому подошли
+    if (door && !((seat || bed) && door.facing < 0.2 && door.d > 0.7)) {
       const open = this.view.doors.isOpen(door.id);
       return { type: 'door', id: door.id, key: 'E', text: open ? 'Закрыть дверь' : 'Открыть дверь', short: open ? 'Закрыть' : 'Открыть' };
     }
-    const items = this._itemsHere();
-    const p = { x: c.pos.x, y: c.pos.z };
-    const seat = findSpot(items, p, 'sit', 0.7);
-    const bed = findSpot(items, p, 'lie', 0.7);
     if (bed && (!seat || bed.item.type.startsWith('bed'))) return { type: 'lie', spot: bed, key: 'E', text: `Лечь: ${bed.name}`, short: 'Лечь' };
     if (seat) return { type: 'sit', spot: seat, key: 'E', text: `Сесть: ${seat.name}`, short: 'Сесть' };
     return null;
+  }
+
+  /** Ближайшее место сесть или лечь, до которого не мешает дотянуться стена. */
+  _spot(items, kind, dist) {
+    const c = this.ctrl;
+    const ok = (s) => !this.world.wallBetween(c.pos, { x: s.point.x, z: s.point.y }, c.pos.y + 0.9, c.pos.y + 1.6);
+    const spot = findSpot(items, { x: c.pos.x, y: c.pos.z }, kind, dist, ok);
+    return spot && { ...spot, place: placeKey(spot.item), floorY: c.pos.y };
   }
 
   _nearestDoor() {
@@ -355,8 +392,9 @@ export class CharacterMode {
       const dz = it.y - c.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > Math.max(1.8, it.w / 2 + 1)) continue;
-      const score = d - 0.4 * ((dx * f.x + dz * f.z) / (d || 1));
-      if (!best || score < best.score) best = { id: it.id, score };
+      const facing = (dx * f.x + dz * f.z) / (d || 1);
+      const score = d - 0.4 * facing;
+      if (!best || score < best.score) best = { id: it.id, score, d, facing };
     }
     const walls = project.walls.filter((w) => w.levelId === lvl);
     if (!walls.length) return best;
@@ -376,8 +414,9 @@ export class CharacterMode {
       const d = Math.hypot(dx, dz);
       if (d > 1.5) continue;
       // впереди важнее, чем сзади
-      const score = d - 0.4 * ((dx * f.x + dz * f.z) / (d || 1));
-      if (!best || score < best.score) best = { id: o.id, score };
+      const facing = (dx * f.x + dz * f.z) / (d || 1);
+      const score = d - 0.4 * facing;
+      if (!best || score < best.score) best = { id: o.id, score, d, facing };
     }
     return best;
   }
@@ -398,22 +437,27 @@ export class CharacterMode {
     }
     if (n.type === 'stand') this.ctrl.standUp();
     else if (n.type === 'door') this.view.doors.toggle(n.id);
-    else if (n.type === 'sit') this.ctrl.sitDown({ ...n.spot, floorY: this.ctrl.pos.y });
-    else if (n.type === 'lie') this.ctrl.lieDown({ ...n.spot, floorY: this.ctrl.pos.y });
+    else if (n.type === 'sit') this._rest('sit', n.spot);
+    else if (n.type === 'lie') this._rest('lie', n.spot);
   }
 
   sit() {
     const c = this.ctrl;
     if (c.mode === 'sit' || c.mode === 'lie') return c.standUp();
-    const spot = findSpot(this._itemsHere(), { x: c.pos.x, y: c.pos.z }, 'sit', 0.8);
-    c.sitDown(spot ? { ...spot, floorY: c.pos.y } : null);
+    this._rest('sit', this._spot(this._itemsHere(), 'sit', 0.8));
   }
 
   lie() {
     const c = this.ctrl;
     if (c.mode === 'sit' || c.mode === 'lie') return c.standUp();
-    const spot = findSpot(this._itemsHere(), { x: c.pos.x, y: c.pos.z }, 'lie', 0.8);
-    c.lieDown(spot ? { ...spot, floorY: c.pos.y } : null);
+    this._rest('lie', this._spot(this._itemsHere(), 'lie', 0.8));
+  }
+
+  _rest(kind, spot) {
+    if (kind === 'sit') this.ctrl.sitDown(spot);
+    else this.ctrl.lieDown(spot);
+    // из глаз — взгляд туда же, куда лицом сел, а не в спинку дивана
+    if (spot && this.firstPerson && kind === 'sit') this.cam.yaw = spot.yaw;
   }
 
   // ── Кадр ───────────────────────────────────────────────────────────────
@@ -479,4 +523,9 @@ export class CharacterMode {
     const c = this.ctrl;
     this.app.bus.emit('character:moved', { active: true, x: c.pos.x, y: c.pos.z, yaw: c.yaw, levelId: this.levelId, viewYaw: this.cam.yaw, firstPerson: this.firstPerson });
   }
+}
+
+/** Место и размер предмета одной строкой: сдвинули или повернули — строка другая. */
+function placeKey(it) {
+  return [it.type, it.levelId, it.x, it.y, it.w, it.d, it.h, it.rotation || 0, it.elevation || 0].join('|');
 }

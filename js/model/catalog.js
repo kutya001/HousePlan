@@ -3,6 +3,8 @@
  * w — ширина (вдоль стены), d — глубина, h — высота, метры.
  * wallSnap — при установке прижимать спинкой к стене.
  * outdoor  — объект участка (ставится на землю, виден на первом этаже).
+ * decor    — висит на стене и не мешает пройти (картина, зеркало, вешалка).
+ * lamp     — вечером светит; lampAt — на какой доле высоты предмета источник света.
  * heightMark — отметка высоты земли: по ним строится рельеф участка (geometry/terrain.js), в 3D не видна.
  * Внешний вид в 2D задаётся в editor/render/symbols2d.js, в 3D — в view3d/builders/buildItems.js.
  */
@@ -12,6 +14,7 @@ export const CATEGORIES = [
   { id: 'bedroom', name: 'Спальня' },
   { id: 'kitchen', name: 'Кухня' },
   { id: 'bath', name: 'Санузел' },
+  { id: 'hall', name: 'Прихожая' },
   { id: 'other', name: 'Разное' },
   { id: 'structure', name: 'Конструкции' },
   { id: 'mep', name: 'Инженерия' },
@@ -29,6 +32,14 @@ export const CATALOG = [
   { type: 'rug', name: 'Ковёр', category: 'living', w: 2.0, d: 1.4, h: 0.01, color: '#c9a99a' },
   { type: 'fireplace', name: 'Камин', category: 'living', w: 1.4, d: 0.5, h: 1.1, color: '#a9a39b', wallSnap: true },
   { type: 'plant', name: 'Комнатное растение', category: 'living', w: 0.5, d: 0.5, h: 1.2, color: '#5e8f4e' },
+  { type: 'tv_wall', name: 'Телевизор на стене', category: 'living', w: 1.45, d: 0.08, h: 0.83, color: '#16181b', wallSnap: true, elevation: 0.95, decor: true },
+  { type: 'console_table', name: 'Консоль', category: 'living', w: 1.1, d: 0.35, h: 0.8, color: '#a07a56', wallSnap: true },
+  { type: 'pouf', name: 'Пуф', category: 'living', w: 0.5, d: 0.5, h: 0.42, color: '#b7886a' },
+  { type: 'floor_lamp', name: 'Торшер', category: 'living', w: 0.42, d: 0.42, h: 1.6, color: '#3d3f43', lamp: true, lampAt: 0.9 },
+  { type: 'picture', name: 'Картина', category: 'living', w: 0.9, d: 0.04, h: 0.6, color: '#6f5138', wallSnap: true, elevation: 1.4, decor: true },
+  { type: 'wall_shelf', name: 'Полка настенная', category: 'living', w: 1.0, d: 0.22, h: 0.3, color: '#b89572', wallSnap: true, elevation: 1.5, decor: true },
+  { type: 'wall_clock', name: 'Часы настенные', category: 'living', w: 0.36, d: 0.06, h: 0.36, color: '#2f3236', wallSnap: true, elevation: 1.8, decor: true },
+  { type: 'aquarium', name: 'Аквариум на тумбе', category: 'living', w: 1.0, d: 0.42, h: 1.25, color: '#5a4636', wallSnap: true },
 
   // Спальня
   { type: 'bed_double', name: 'Кровать двуспальная', category: 'bedroom', w: 1.8, d: 2.1, h: 0.5, color: '#e6e2da', wallSnap: true },
@@ -39,6 +50,9 @@ export const CATALOG = [
   { type: 'desk', name: 'Письменный стол', category: 'bedroom', w: 1.3, d: 0.65, h: 0.75, color: '#c8b296', wallSnap: true },
   { type: 'office_chair', name: 'Рабочее кресло', category: 'bedroom', w: 0.6, d: 0.6, h: 1.1, color: '#45484d' },
   { type: 'crib', name: 'Детская кроватка', category: 'bedroom', w: 0.7, d: 1.3, h: 0.9, color: '#f0ebe3', wallSnap: true },
+  { type: 'bunk_bed', name: 'Кровать двухъярусная', category: 'bedroom', w: 1.0, d: 2.05, h: 1.75, color: '#c8a578', wallSnap: true },
+  { type: 'dressing_table', name: 'Туалетный столик с зеркалом', category: 'bedroom', w: 1.0, d: 0.45, h: 0.75, color: '#e3d5c2', wallSnap: true },
+  { type: 'blanket_box', name: 'Банкетка у кровати', category: 'bedroom', w: 1.3, d: 0.45, h: 0.48, color: '#9a7a5c' },
 
   // Кухня
   { type: 'kitchen_counter', name: 'Кухонный модуль', category: 'kitchen', w: 2.4, d: 0.6, h: 0.9, color: '#e9e6e1', wallSnap: true },
@@ -49,6 +63,11 @@ export const CATALOG = [
   { type: 'dining_table', name: 'Обеденный стол', category: 'kitchen', w: 1.6, d: 0.9, h: 0.75, color: '#a07a56' },
   { type: 'round_table', name: 'Круглый стол', category: 'kitchen', w: 1.1, d: 1.1, h: 0.75, color: '#a07a56' },
   { type: 'chair', name: 'Стул', category: 'kitchen', w: 0.45, d: 0.5, h: 0.9, color: '#8b6a4e' },
+  { type: 'dishwasher', name: 'Посудомоечная машина', category: 'kitchen', w: 0.6, d: 0.6, h: 0.9, color: '#e9e6e1', wallSnap: true },
+  { type: 'oven_column', name: 'Пенал с духовкой', category: 'kitchen', w: 0.6, d: 0.6, h: 2.15, color: '#e9e6e1', wallSnap: true },
+  { type: 'range_hood', name: 'Вытяжка', category: 'kitchen', w: 0.6, d: 0.48, h: 0.9, color: '#c3c8cd', wallSnap: true, elevation: 1.65 },
+  { type: 'microwave', name: 'Микроволновка', category: 'kitchen', w: 0.5, d: 0.38, h: 0.29, color: '#c3c8cd', wallSnap: true, elevation: 0.9 },
+  { type: 'bar_stool', name: 'Барный стул', category: 'kitchen', w: 0.42, d: 0.44, h: 0.98, color: '#6f7f78' },
 
   // Санузел
   { type: 'toilet', name: 'Унитаз', category: 'bath', w: 0.4, d: 0.7, h: 0.8, color: '#f4f5f6', wallSnap: true },
@@ -57,6 +76,15 @@ export const CATALOG = [
   { type: 'washbasin', name: 'Раковина', category: 'bath', w: 0.6, d: 0.45, h: 0.85, color: '#f4f5f6', wallSnap: true },
   { type: 'washing_machine', name: 'Стиральная машина', category: 'bath', w: 0.6, d: 0.6, h: 0.85, color: '#eef0f2', wallSnap: true },
   { type: 'boiler', name: 'Котёл', category: 'bath', w: 0.45, d: 0.4, h: 0.75, color: '#eef0f2', wallSnap: true, elevation: 1.2 },
+  { type: 'bidet', name: 'Биде', category: 'bath', w: 0.37, d: 0.56, h: 0.4, color: '#f4f5f6', wallSnap: true },
+  { type: 'bath_cabinet', name: 'Пенал для ванной', category: 'bath', w: 0.4, d: 0.34, h: 1.8, color: '#e9e6e1', wallSnap: true },
+  { type: 'laundry_basket', name: 'Корзина для белья', category: 'bath', w: 0.42, d: 0.42, h: 0.6, color: '#cdb692' },
+
+  // Прихожая
+  { type: 'coat_rack', name: 'Вешалка настенная', category: 'hall', w: 1.0, d: 0.28, h: 1.3, color: '#a98563', wallSnap: true, elevation: 0.7, decor: true },
+  { type: 'shoe_cabinet', name: 'Обувница', category: 'hall', w: 0.8, d: 0.26, h: 0.95, color: '#d9cbb8', wallSnap: true },
+  { type: 'hall_bench', name: 'Скамья для обуви', category: 'hall', w: 0.9, d: 0.36, h: 0.47, color: '#a98563', wallSnap: true },
+  { type: 'mirror', name: 'Зеркало в рост', category: 'hall', w: 0.6, d: 0.04, h: 1.6, color: '#6f5138', wallSnap: true, elevation: 0.25, decor: true },
 
   // Разное
   { type: 'box', name: 'Блок / тумба', category: 'other', w: 1.0, d: 0.6, h: 0.8, color: '#c9c3b8' },
@@ -97,6 +125,8 @@ export const CATALOG = [
   { type: 'socket_kitchen', name: 'Розетка над столешницей', category: 'mep', layer: 'electric', w: 0.16, d: 0.04, h: 0.08, color: '#f3f3f1', wallSnap: true, marker: true, elevation: 1.1 },
   { type: 'switch', name: 'Выключатель', category: 'mep', layer: 'electric', w: 0.08, d: 0.04, h: 0.08, color: '#f3f3f1', wallSnap: true, marker: true, markerPx: [14, 14], elevation: 0.9 },
   { type: 'ceiling_light', name: 'Светильник потолочный', category: 'mep', layer: 'electric', w: 0.45, d: 0.45, h: 0.12, color: '#f6f1e2', marker: true, ceiling: true, lamp: true },
+  { type: 'chandelier', name: 'Люстра', category: 'mep', layer: 'electric', w: 0.75, d: 0.75, h: 0.6, color: '#b08d57', marker: true, ceiling: true, lamp: true, lampAt: 0.3 },
+  { type: 'pendant_light', name: 'Подвес над столом', category: 'mep', layer: 'electric', w: 0.4, d: 0.4, h: 1.0, color: '#3d4146', marker: true, ceiling: true, lamp: true, lampAt: 0.1 },
   { type: 'spot_light', name: 'Точечный светильник', category: 'mep', layer: 'electric', w: 0.1, d: 0.1, h: 0.04, color: '#f6f1e2', marker: true, ceiling: true, lamp: true },
   { type: 'wall_lamp', name: 'Бра', category: 'mep', layer: 'electric', w: 0.25, d: 0.15, h: 0.22, color: '#f6f1e2', wallSnap: true, marker: true, markerPx: [16, 11], elevation: 1.8, lamp: true },
   { type: 'el_panel', name: 'Электрощит', category: 'mep', layer: 'electric', w: 0.4, d: 0.14, h: 0.5, color: '#c9ccd0', wallSnap: true, elevation: 1.4 },

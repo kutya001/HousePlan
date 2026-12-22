@@ -1,6 +1,8 @@
 /**
  * Палитра команд (Ctrl+K): быстрый поиск инструментов, действий, мебели и пресетов.
  */
+import { openAbout } from './AboutDialog.js';
+import { APP_VERSION } from '../version.js';
 import { LAYERS } from '../model/layers.js';
 import { h, icon, clear } from './dom.js';
 import { openModal } from './feedback.js';
@@ -74,6 +76,7 @@ export class CommandPalette {
     cmd('Картинка 3D (PNG)', 'image', () => app.file.export3DPNG(), 'Файл');
     cmd('3D-модель дома (glTF, .glb)', 'cube', () => app.file.export3DModel('glb'), 'Файл');
     cmd('3D-модель дома (OBJ)', 'cube', () => app.file.export3DModel('obj'), 'Файл');
+    cmd(`О программе: версия ${APP_VERSION}, что нового`, 'help', () => openAbout(app)),
     cmd('Справка и горячие клавиши', 'help', () => app.ui.help.open(), 'F1');
     for (const l of app.project.levels) cmd(`Перейти: ${l.name}`, 'layers', () => app.state.setLevel(l.id), 'Этаж');
     for (const p of HOUSE_PRESETS) cmd(`Пресет: ${p.name}`, 'presets', () => c.applyHousePreset(p.id, {}), 'Пресет');

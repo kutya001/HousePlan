@@ -115,12 +115,3 @@ export function drapeGeometry(geo, at, limit) {
   if (ni < 0) res.computeVertexNormals();
   return res;
 }
-
-/** Сдвиг всех вершин по высоте земли без деления (опоры, столбы, мелкие детали). */
-export function liftGeometry(geo, at) {
-  if (!geo) return geo;
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + at(pos.getX(i), pos.getZ(i)));
-  pos.needsUpdate = true;
-  return geo;
-}

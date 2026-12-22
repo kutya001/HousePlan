@@ -10,7 +10,6 @@ import * as THREE from 'three';
 
 export const HEIGHT = 1.7;
 export const PELVIS_Y = 0.93;
-export const EYE_Y = 1.6;
 const THIGH = 0.42;
 const SHIN = 0.41;
 const UPPER_ARM = 0.3;

@@ -14,6 +14,11 @@ const SIT = {
   sofa: { h: 0.45, z: 0.1, inset: 0.45 },
   sofa_corner: { h: 0.45, z: null, inset: 0.6 },
   bench: { h: 0.45, z: 0.02, inset: 0.3 },
+  bar_stool: { h: 0.75, z: 0 },
+  pouf: { h: null, z: 0 },
+  hall_bench: { h: null, z: 0, inset: 0.25 },
+  blanket_box: { h: null, z: 0, inset: 0.3 },
+  bunk_bed: { h: 0.46, z: 0, inset: 0.35 },
   toilet: { h: 0.42, z: 0.1 },
   bed_double: { h: null, z: 'foot', inset: 0.35 },
   bed_single: { h: null, z: 'foot', inset: 0.35 },
@@ -24,6 +29,7 @@ const SIT = {
 const LIE = {
   bed_double: { along: 'y', top: null, inset: 0.38 },
   bed_single: { along: 'y', top: null, inset: 0.4 },
+  bunk_bed: { along: 'y', top: 0.48, inset: 0.4 },
   sofa: { along: 'x', top: 0.47 },
   sofa_corner: { along: 'x', top: 0.47 },
   bench: { along: 'x', top: 0.45 },
@@ -46,10 +52,11 @@ function distToItem(item, p) {
  * Ближайшее место, чтобы сесть или лечь.
  * @param items — предметы этажа (и участка), на котором стоит манекен
  * @param p — точка в плане {x, y}
+ * @param reachable — (spot) => можно ли дотянуться: за стеной сидеть нельзя
  * @returns {{ item, point, yaw, height, name } | null}
  *   point — где окажется таз (в плане), height — высота поверхности над полом предмета
  */
-export function findSpot(items, p, kind = 'sit', maxDist = 0.9) {
+export function findSpot(items, p, kind = 'sit', maxDist = 0.9, reachable = null) {
   const table = kind === 'lie' ? LIE : SIT;
   let best = null;
   for (const it of items) {
@@ -58,7 +65,7 @@ export function findSpot(items, p, kind = 'sit', maxDist = 0.9) {
     const d = distToItem(it, p);
     if (d > maxDist || (best && d >= best.d)) continue;
     const spot = kind === 'lie' ? lieSpot(it, def, p) : sitSpot(it, def, p);
-    if (spot) best = { ...spot, d, item: it, name: catalogItem(it.type)?.name?.toLowerCase() || 'предмет' };
+    if (spot && (!reachable || reachable(spot))) best = { ...spot, d, item: it, name: catalogItem(it.type)?.name?.toLowerCase() || 'предмет' };
   }
   return best;
 }

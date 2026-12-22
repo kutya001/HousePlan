@@ -32,13 +32,13 @@ export class Lamps {
       if (!state.settings.furniture3d && c.category !== 'structure') continue;
       const base = it.levelId === SITE_LEVEL ? 0 : levelElevation(project, it.levelId);
       // потолочный — чуть ниже плафона, бра — перед ним
-      const y = base + itemElevation(project, it) + (c.ceiling ? -0.08 : it.h * 0.5);
-      const off = c.ceiling ? 0 : 0.25;
+      const y = base + itemElevation(project, it) + (c.lampAt != null ? it.h * c.lampAt : c.ceiling ? -0.08 : it.h * 0.5);
+      const off = c.ceiling || !c.wallSnap ? 0 : 0.25;
       const r = ((it.rotation || 0) * Math.PI) / 180;
       this.spots.push({
         pos: new THREE.Vector3(it.x - Math.sin(r) * off, y, it.y + Math.cos(r) * off),
         level: it.levelId === SITE_LEVEL ? 0 : levelIndex(this.view.app.project, it.levelId),
-        power: c.ceiling ? (it.type === 'spot_light' ? 10 : 22) : 9,
+        power: c.ceiling ? (it.type === 'spot_light' ? 10 : 22) : c.wallSnap ? 9 : 12,
       });
     }
     this._assign();

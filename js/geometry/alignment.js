@@ -141,19 +141,4 @@ export function rayToWallAxes(geoms, origin, dir, maxT = 60) {
   return best;
 }
 
-/** Центр прямоугольной рамки комнаты (для симметрии и деления пополам). */
-export function roomCenter(room) {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const p of room.points) {
-    minX = Math.min(minX, p.x);
-    maxX = Math.max(maxX, p.x);
-    minY = Math.min(minY, p.y);
-    maxY = Math.max(maxY, p.y);
-  }
-  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-}
-
 export { dist };

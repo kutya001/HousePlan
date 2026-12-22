@@ -2,15 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildItem } from '../../js/view3d/builders/buildItems.js';
-import { buildBaseboards } from '../../js/view3d/builders/buildStructure.js';
+import { buildBaseboards, buildCornices } from '../../js/view3d/builders/buildStructure.js';
 import { CATALOG } from '../../js/model/catalog.js';
+import { hasSymbol } from '../../js/editor/render/symbols2d.js';
 import { buildHousePreset } from '../../js/model/presets.js';
 import { levelElevation } from '../../js/model/project.js';
 import { pointInPolygon } from '../../js/core/geometry.js';
 
 // мебель с подробными моделями (подушки, фасады, ручки) — должна оставаться в своём прямоугольнике.
 // Навесы, деревья, камин и т. п. выходят за него нарочно (свесы, кроны, полка).
-const DETAILED = new Set(['sofa', 'armchair', 'sofa_corner', 'bed_double', 'bed_single', 'chair', 'dining_table', 'coffee_table', 'tv_stand', 'wardrobe', 'dresser', 'nightstand', 'kitchen_counter', 'kitchen_sink', 'plant', 'bookshelf', 'radiator']);
+const DETAILED = new Set(['sofa', 'armchair', 'sofa_corner', 'bed_double', 'bed_single', 'chair', 'dining_table', 'coffee_table', 'tv_stand', 'wardrobe', 'dresser', 'nightstand', 'kitchen_counter', 'kitchen_sink', 'plant', 'bookshelf', 'radiator',
+  'desk', 'office_chair', 'crib', 'kitchen_sink', 'kitchen_island', 'fridge', 'stove', 'toilet', 'bathtub', 'shower', 'washbasin', 'washing_machine', 'piano', 'treadmill', 'boiler',
+  'tv_wall', 'console_table', 'pouf', 'floor_lamp', 'picture', 'wall_shelf', 'wall_clock', 'aquarium', 'bunk_bed', 'dressing_table', 'blanket_box', 'dishwasher', 'oven_column', 'range_hood',
+  'microwave', 'bar_stool', 'bidet', 'bath_cabinet', 'laundry_basket', 'coat_rack', 'shoe_cabinet', 'hall_bench', 'mirror', 'chandelier', 'pendant_light']);
 
 test('3D: каждый предмет каталога строится без NaN, в своих размерах и без лишних треугольников', () => {
   for (const c of CATALOG) {
@@ -68,3 +72,36 @@ test('3D: плинтусы — внутри комнат и с разрывам�
     assert.equal(inDoor.length, 0, `плинтус в проёме двери ${o.id}`);
   }
 });
+
+test('3D: потолочные плинтусы — под потолком, внутри комнат; у мансарды и под открытым небом их нет', () => {
+  const p = buildHousePreset('house2');
+  for (const l of p.levels) {
+    const base = levelElevation(p, l.id);
+    const m = buildCornices(p, l, base);
+    assert.ok(m, `${l.name}: нет плинтуса`);
+    const a = m.geometry.attributes.position;
+    const rooms = p.rooms.filter((r) => r.levelId === l.id);
+    for (let i = 0; i < a.count; i++) {
+      assert.ok(a.getY(i) < base + l.height && a.getY(i) > base + l.height - 0.08, `${l.name}: высота ${a.getY(i)}`);
+      assert.ok(rooms.some((r) => pointInPolygon({ x: a.getX(i), y: a.getZ(i) }, r.points)), 'снаружи комнаты');
+    }
+  }
+  const m = buildHousePreset('mansard');
+  assert.equal(buildCornices(m, m.levels.at(-1), 0), null);
+  assert.equal(buildCornices({ ...p, roofs: [] }, p.levels.at(-1), 0), null);
+});
+
+test('3D: предметы интерьера — модель, значок на плане и описание для ИИ есть у каждого', () => {
+  const plain = JSON.stringify(shape(buildItem(sample('box'), 0)));
+  for (const c of CATALOG.filter((x) => ['living', 'bedroom', 'kitchen', 'bath', 'hall'].includes(x.category))) {
+    assert.ok(hasSymbol(c.type), `${c.type}: нет значка`);
+    assert.notEqual(JSON.stringify(shape(buildItem(sample(c.type), 0))), plain, `${c.type}: вместо модели — коробка`);
+  }
+});
+
+const sample = (type) => {
+  const c = CATALOG.find((x) => x.type === type);
+  return { id: 'x', type, x: 0, y: 0, w: c.w, d: c.d, h: c.h, color: c.color, levelId: 'l' };
+};
+/** Число вершин в каждой детали: у запасной коробки — одна деталь. */
+const shape = (g) => g.children.map((m) => m.geometry.attributes.position.count);

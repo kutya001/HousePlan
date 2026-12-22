@@ -28,6 +28,8 @@ import { stairRise3D, wallPolys } from '../builders/buildStructure.js';
 /** Предметы, сквозь которые можно пройти, — только опора (ковёр) или вовсе ничего. */
 const FLAT = new Set(['rug']);
 const POSTS = new Set(['gazebo', 'greenhouse', 'playground']);
+/** Сквозь это нельзя ни сесть, ни залезть на предмет с другой стороны. */
+const BARRIER = new Set(['wall', 'glass', 'door', 'fence']);
 const TRUNK = new Set(['tree', 'conifer', 'fruit_tree']);
 
 export class CollisionWorld {
@@ -40,7 +42,7 @@ export class CollisionWorld {
   _add(poly, y0, y1, info = {}) {
     if (!poly || poly.length < 3 || y1 - y0 < 1e-4) return;
     const bb = bboxOf(poly);
-    this.solids.push({ poly, holes: info.holes || null, y0, y1, bb, kind: info.kind || 'solid', ref: info.ref || null, doorId: info.doorId || null, noSide: !!info.noSide, levelId: info.levelId ?? this._lvl, site: !!this._site });
+    this.solids.push({ poly, holes: info.holes || null, y0, y1, bb, kind: info.kind || 'solid', ref: info.ref || null, doorId: info.doorId || null, noSide: !!info.noSide, drape: info.drape ?? null, levelId: info.levelId ?? this._lvl, site: !!this._site });
   }
 
   build(project) {
@@ -51,6 +53,8 @@ export class CollisionWorld {
     this.pits = excavationOutlines(project);
     // рельеф участка: земля и объекты участка — на своей высоте
     this.terrain = terrainOf(project);
+    // самое низкое место, где можно стоять: ниже него манекен считается провалившимся
+    this.minY = Math.min(0, this.terrain?.min ?? 0, ...this.levels.map((l) => l.base));
     // скаты крыш — «потолок» мансарды: под низким скатом не пройти во весь рост
     this.roofs = project.roofs.map((r) => roofPlanes(r, levelTop(project, r.levelId)));
     const ground = groundLevel(project);
@@ -141,7 +145,8 @@ export class CollisionWorld {
     this._site = true;
     for (const z of project.zones) {
       const top = z.material === 'water' ? 0.015 : z.material === 'deck' ? 0.12 : 0.03;
-      this._add(z.points, 0, top, { kind: 'floor', noSide: true, ref: { kind: 'zone', id: z.id } });
+      // на рельефе дорожка лежит на склоне: высота — от земли в каждой точке, а не от нуля
+      this._add(z.points, 0, top, { kind: 'floor', noSide: true, drape: top, ref: { kind: 'zone', id: z.id } });
     }
     for (const it of project.items.filter((x) => x.levelId === SITE_LEVEL && !isFenceGate(x) && !isHeightMark(x))) this._addItem(it, this.groundAt(it.x, it.y));
     // приямки входов в подвал: площадка и ступени — опора, стенки с ограждением — препятствия
@@ -209,6 +214,7 @@ export class CollisionWorld {
   _addItem(it, base) {
     // розетки, светильники, выводы труб — сквозь них манекен проходит
     if (catalogItem(it.type)?.category === 'mep' && it.type !== 'water_heater' && it.type !== 'el_panel') return;
+    if (catalogItem(it.type)?.decor) return; // картина, зеркало, вешалка — на стене, пройти не мешают
     if (catalogItem(it.type)?.roofMount) return; // мансардное окно — в кровле
     const y0 = base + (it.elevation || 0);
     const ref = { kind: 'item', id: it.id };
@@ -265,8 +271,9 @@ export class CollisionWorld {
     const g = this.groundAt(x, z);
     let best = maxY >= g - 1e-4 && !inExcavation(this.pits, { x, y: z }) ? { y: g, solid: null } : { y: -50, solid: null };
     for (const s of this.solids) {
-      if (s.y1 > maxY + 1e-4 || s.y1 <= best.y || s.kind === 'rail' || !this._active(s)) continue;
-      if (this._contains(s, x, z)) best = { y: s.y1, solid: s };
+      const top = s.drape == null ? s.y1 : g + s.drape;
+      if (top > maxY + 1e-4 || top <= best.y || s.kind === 'rail' || !this._active(s)) continue;
+      if (this._contains(s, x, z)) best = { y: top, solid: s };
     }
     return best;
   }
@@ -274,6 +281,11 @@ export class CollisionWorld {
   /** Высота земли участка в точке (0 — ровный участок). */
   groundAt(x, z) {
     return this.terrain ? this.terrain.at(x, z) : 0;
+  }
+
+  /** Земля, на которую можно приземлиться: −∞ над котлованом подвала. */
+  landAt(x, z) {
+    return this.terrain && !inExcavation(this.pits, { x, y: z }) ? this.terrain.at(x, z) : -Infinity;
   }
 
   /** Самый низкий «потолок» над точкой выше fromY (для прыжка). */
@@ -327,6 +339,28 @@ export class CollisionWorld {
     return { x, z, contacts };
   }
 
+  /** Насколько глубоко круг сидит в препятствиях (0 — свободен). */
+  depthAt(x, z, r, yLo, yHi) {
+    let depth = 0;
+    for (const s of this.solids) {
+      if (s.noSide || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
+      if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
+      const out = pushOut(x, z, r, s.poly);
+      if (out) depth = Math.max(depth, Math.hypot(out.x - x, out.z - z));
+    }
+    return depth;
+  }
+
+  /** Есть ли между точками стена, стекло или закрытая дверь в диапазоне высот [yLo, yHi]. */
+  wallBetween(a, b, yLo, yHi) {
+    const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.04));
+    for (const s of this.solids) {
+      if (!BARRIER.has(s.kind) || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
+      for (let i = 0; i <= n; i++) if (this._contains(s, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return true;
+    }
+    return false;
+  }
+
   /** Есть ли свободное место для тела в точке (для залезания наверх). */
   freeAt(x, z, r, yLo, yHi) {
     for (const s of this.solids) {
@@ -337,11 +371,6 @@ export class CollisionWorld {
     return true;
   }
 
-  /**
-   * Этаж, на котором стоит манекен. Сначала — по опоре под ногами (пол комнаты,
-   * мебель, порог), на земле участка и крыльце — первый этаж; на лестнице и в прыжке —
-   * по высоте ступней.
-   */
   /** Стоит ли манекен снаружи: на земле, дорожке, крыльце или объекте участка. */
   outsideAt(x, z, y) {
     const sup = this.supportAt(x, z, y + 0.06);
@@ -350,6 +379,11 @@ export class CollisionWorld {
     return (!s && y > Math.min(-0.6, this.terrain?.min - 0.6 || 0)) || !!s?.site || s?.kind === 'porch';
   }
 
+  /**
+   * Этаж, на котором стоит манекен. Сначала — по опоре под ногами (пол комнаты,
+   * мебель, порог), на земле участка и крыльце — первый этаж; на лестнице и в прыжке —
+   * по высоте ступней.
+   */
   levelAt(y, x = null, z = null) {
     if (x != null && z != null) {
       const sup = this.supportAt(x, z, y + 0.06);

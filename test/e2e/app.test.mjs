@@ -6,53 +6,20 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { startServer } from '../serve.mjs';
+import { openApp } from '../support/browser.mjs';
 import { sseStream } from '../sse.mjs';
 
-// require понимает и локальный node_modules, и глобально установленный playwright
-const { chromium } = createRequire(import.meta.url)('playwright');
-
-let server;
-let base;
-let browser;
+let app;
 let page;
-const errors = [];
+let errors;
+let loadPreset;
 
 before(async () => {
-  ({ server, url: base } = await startServer(0));
-  browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
-  page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
-  page.setDefaultTimeout(180000);
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => {
-    if (m.type() === 'error' && !/ERR_FAILED|fonts\.g/.test(m.text())) errors.push(m.text());
-  });
-  await page.route('**/fonts.googleapis.com/**', (r) => r.abort());
-  await page.route('**/fonts.gstatic.com/**', (r) => r.abort());
-  await page.goto(`${base}/index.html`);
-  await page.evaluate(() => {
-    localStorage.clear();
-    localStorage.setItem('houseplan.view.v1', 'split');
-    // тест идёт на программной отрисовке: «быстрая» графика (без отражений и мягких теней) —
-    // сценарий проверяет поведение, а не картинку
-    localStorage.setItem('houseplan.settings.v1', JSON.stringify({ quality: 'low' }));
-  });
-  await page.reload();
-  await page.waitForFunction(() => window.houseplan?.project);
+  app = await openApp();
+  ({ page, errors, loadPreset } = app);
 });
 
-after(async () => {
-  await browser?.close();
-  server?.close();
-});
-
-const loadPreset = (id) =>
-  page.evaluate(async (pid) => {
-    const m = await import('./js/model/presets.js');
-    const r = m.buildHousePreset(pid, {});
-    window.houseplan.commands.loadProject(r.project || r);
-  }, id);
+after(() => app?.close());
 
 test('пресет строится, проверка без замечаний', async () => {
   await loadPreset('house2');
@@ -434,6 +401,15 @@ test('готовые дома: библиотека в «Пресетах» за
   const s = await page.evaluate(() => ({ rooms: houseplan.project.rooms.length, issues: houseplan.checks.issues.length }));
   assert.equal(s.rooms, 3);
   assert.equal(s.issues, 0);
+});
+
+test('версия видна в строке состояния, клик открывает список изменений', async () => {
+  const v = await page.evaluate(async () => (await import('./js/version.js')).APP_VERSION);
+  assert.equal(await page.textContent('.status-version'), `v${v}`);
+  await page.click('.status-version');
+  await page.waitForSelector('.about');
+  assert.ok((await page.textContent('.about')).includes(v));
+  await page.keyboard.press('Escape');
 });
 
 test('в консоли нет ошибок', () => {

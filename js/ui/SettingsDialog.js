@@ -1,4 +1,6 @@
 /** Настройки: тема, шаг привязки, что показывать на плане и в 3D. */
+import { openAbout } from './AboutDialog.js';
+import { APP_VERSION } from '../version.js';
 import { SPAWN_MODES } from '../model/defaults.js';
 import { LAYERS } from '../model/layers.js';
 import { h, icon } from './dom.js';
@@ -158,6 +160,12 @@ export class SettingsDialog {
           },
           'Показать подсказки заново',
         ),
+      ),
+      h(
+        'section',
+        {},
+        h('h3', {}, 'О программе'),
+        h('div', { class: 'settings-row' }, h('span', {}, `HousePlan, версия ${APP_VERSION}`), h('button', { class: 'btn btn-small', onclick: () => openAbout(app) }, 'Что нового')),
       ),
     );
     openModal(app, { title: 'Настройки', content, actions: [{ label: 'Готово', primary: true }] });

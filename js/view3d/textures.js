@@ -36,11 +36,12 @@ export function noise(g, w, h, amount, rand, size = 2) {
 const PATTERNS = {
   plaster: {
     period: [2, 2],
-    px: [256, 256],
+    px: [512, 512],
     draw(g, w, h, r) {
       g.fillStyle = gray(0.97);
       g.fillRect(0, 0, w, h);
-      noise(g, w, h, 0.035, r, 3);
+      // мелкое зерно: крупное на стенах комнат читалось как каменная крошка
+      noise(g, w, h, 0.02, r, 2);
     },
   },
   brick: {

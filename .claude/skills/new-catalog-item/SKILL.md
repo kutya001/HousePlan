@@ -5,9 +5,9 @@ description: Добавить в HousePlan новый предмет катал�
 # Новый предмет каталога
 
 1. **Каталог** — строка в `CATALOG` (`js/model/catalog.js`): `type`, `name` (по-русски), `category`, размеры `w`/`d`/`h` в метрах, `color`.
-   Флаги: `wallSnap` (спинкой к стене), `outdoor` (на участок), `family` (вид в одном семействе), `ceiling`, `elevation`, `layer` (инженерия).
+   Флаги: `wallSnap` (спинкой к стене), `outdoor` (на участок), `family` (вид в одном семействе), `ceiling`, `elevation`, `layer` (инженерия), `decor` (на стене, проходу не мешает), `lamp` / `lampAt`.
 2. **Значок плана** — функция с именем `type` в `SYMBOLS` (`js/editor/render/symbols2d.js`), рисует в метрах вокруг центра, ширина `w` вдоль X. Инженерия — `symbolsMep.js`.
-3. **3D-модель** — ветка по `type` в `js/view3d/builders/buildItems.js` (объекты участка и навесы — `itemsOutdoor.js`). Скруглённые бруски, материалы через `mat()`, модель не выходит за `w × d × h`.
+3. **3D-модель** — функция по `type` в `js/view3d/builders/itemsInterior.js` (общие детали — `itemParts.js`; старые модели — `buildItems.js`; объекты участка и навесы — `itemsOutdoor.js`). Скруглённые бруски, материалы через `mat()`, модель не выходит за `w × d × h`.
 4. **Где сидеть / через что не пройти** — `view3d/character/seats.js`, `CollisionWorld.js`, если нужно.
 5. **Смета** — если предмет покупается отдельно: строка в `computeEstimate` и цена в `PRICE_DEFAULTS` (`js/model/estimate.js`).
 6. **Тесты** — `test/unit/detail3d.test.mjs` сам проверяет каждый предмет каталога (NaN, габариты, треугольники); для подробной модели добавь `type` в `DETAILED`.

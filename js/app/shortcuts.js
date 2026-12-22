@@ -170,7 +170,7 @@ export function setupShortcuts(app) {
   // иначе манекен идёт сам, а левая кнопка так и двигает план «пробелом»
   const releaseKeys = () => {
     if (app.editor.spaceDown) app.editor.keyUp({ code: 'Space' });
-    app.view3d?.character?.keys?.clear();
+    app.view3d?.character?.releaseInput();
   };
   window.addEventListener('blur', releaseKeys);
   document.addEventListener('visibilitychange', () => {

@@ -6,7 +6,6 @@
 export const EPS = 1e-9;
 export const DEG = Math.PI / 180;
 
-export const vec = (x = 0, y = 0) => ({ x, y });
 export const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y });
 export const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
 export const mul = (a, s) => ({ x: a.x * s, y: a.y * s });
@@ -33,8 +32,6 @@ export function rotate(p, angleRad, origin = { x: 0, y: 0 }) {
   const dy = p.y - origin.y;
   return { x: origin.x + dx * c - dy * s, y: origin.y + dx * s + dy * c };
 }
-
-export const angleOf = (v) => Math.atan2(v.y, v.x);
 
 export function normalizeDeg(deg) {
   let d = deg % 360;

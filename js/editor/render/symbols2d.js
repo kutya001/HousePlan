@@ -748,6 +748,155 @@ const SYMBOLS = {
   },
 };
 
+/** Прямоугольник предмета со скруглением. */
+function plain(ctx, w, d, r = 0.02) {
+  rr(ctx, -w / 2, -d / 2, w, d, r);
+  fs(ctx);
+}
+
+/** Значки предметов интерьера: прихожая, свет, стены, техника. */
+Object.assign(SYMBOLS, {
+  tv_wall(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    line(ctx, -w * 0.15, -d / 2, w * 0.15, -d / 2);
+  },
+  console_table(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, 0, -d / 2 + 0.04, 0, d / 2);
+  },
+  pouf(ctx, w, d) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w / 2, d / 2, 0, 0, TAU);
+    fs(ctx);
+    circle(ctx, 0, 0, Math.min(w, d) * 0.07);
+    ctx.stroke();
+  },
+  floor_lamp(ctx, w, d) {
+    const r = Math.min(w, d) / 2;
+    circle(ctx, 0, 0, r);
+    fs(ctx);
+    line(ctx, -r * 0.7, -r * 0.7, r * 0.7, r * 0.7);
+    line(ctx, -r * 0.7, r * 0.7, r * 0.7, -r * 0.7);
+  },
+  picture(ctx, w, d) {
+    plain(ctx, w, d, 0.005);
+  },
+  mirror(ctx, w, d) {
+    plain(ctx, w, d, 0.005);
+    line(ctx, -w * 0.2, d / 2, -w * 0.08, d / 2 + 0.07);
+    line(ctx, w * 0.02, d / 2, w * 0.14, d / 2 + 0.07);
+  },
+  wall_shelf(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    for (let x = -w / 2 + 0.08; x < -w * 0.08; x += 0.07) line(ctx, x, -d / 2, x, d * 0.3);
+  },
+  wall_clock(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    line(ctx, 0, -d / 2, 0, d / 2);
+  },
+  aquarium(ctx, w, d) {
+    plain(ctx, w, d);
+    ctx.save();
+    ctx.fillStyle = 'rgba(95, 176, 216, 0.45)';
+    rr(ctx, -w / 2 + 0.04, -d / 2 + 0.04, w - 0.08, d - 0.08, 0.02);
+    fs(ctx);
+    ctx.restore();
+    for (const x of [-0.2, 0.15]) {
+      ctx.beginPath();
+      ctx.ellipse(x * w, 0, 0.06, 0.03, 0, 0, TAU);
+      ctx.stroke();
+    }
+  },
+  bunk_bed(ctx, w, d) {
+    bed(ctx, w, d, 1);
+    // лестница у ног
+    const y0 = d * 0.21;
+    for (let i = 0; i <= 3; i++) line(ctx, w / 2 - 0.12, y0 + ((d * 0.27) * i) / 3, w / 2, y0 + ((d * 0.27) * i) / 3);
+    line(ctx, w / 2 - 0.12, y0, w / 2 - 0.12, y0 + d * 0.27);
+  },
+  dressing_table(ctx, w, d) {
+    plain(ctx, w, d, 0.03);
+    ctx.beginPath();
+    ctx.ellipse(0, -d / 2 + 0.05, Math.min(0.34, w * 0.34), 0.04, 0, 0, TAU);
+    fs(ctx);
+  },
+  blanket_box(ctx, w, d) {
+    plain(ctx, w, d, 0.05);
+    rr(ctx, -w / 2 + 0.05, -d / 2 + 0.05, w - 0.1, d - 0.1, 0.03);
+    ctx.stroke();
+  },
+  coat_rack(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    const n = Math.max(2, Math.round(w / 0.2));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + (w / n) * (i + 0.5);
+      line(ctx, x, -d / 2, x, 0);
+      circle(ctx, x, 0.02, 0.02);
+      ctx.stroke();
+    }
+  },
+  shoe_cabinet(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, -w / 2, d / 2 - 0.05, w / 2, d / 2 - 0.05);
+  },
+  hall_bench(ctx, w, d) {
+    plain(ctx, w, d, 0.04);
+    for (const k of [-1, 1]) line(ctx, -w / 2 + 0.05, (k * d) / 6, w / 2 - 0.05, (k * d) / 6);
+  },
+  dishwasher(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, -w / 2, d / 2 - 0.05, w / 2, d / 2 - 0.05);
+    circle(ctx, 0, -0.02, Math.min(w, d) * 0.28);
+    ctx.stroke();
+    circle(ctx, 0, -0.02, Math.min(w, d) * 0.16);
+    ctx.stroke();
+  },
+  oven_column(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, -w / 2, -d / 2, w / 2, d / 2);
+    line(ctx, -w / 2, d / 2 - 0.05, w / 2, d / 2 - 0.05);
+  },
+  range_hood(ctx, w, d) {
+    ctx.save();
+    ctx.setLineDash?.([0.05, 0.04]);
+    plain(ctx, w, d, 0.01);
+    ctx.restore();
+    rr(ctx, -w * 0.17, -d * 0.21, w * 0.34, d * 0.34, 0.01);
+    ctx.stroke();
+  },
+  microwave(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, w * 0.24, -d / 2, w * 0.24, d / 2);
+  },
+  bar_stool(ctx, w, d) {
+    plain(ctx, w, d, 0.12);
+    rr(ctx, -w * 0.43, -d / 2, w * 0.86, d * 0.16, 0.03);
+    fs(ctx);
+  },
+  bidet(ctx, w, d) {
+    rr(ctx, -w * 0.35, -d / 2, w * 0.7, d * 0.24, 0.03);
+    fs(ctx);
+    ctx.beginPath();
+    ctx.ellipse(0, d * 0.06, w * 0.47, d * 0.43, 0, 0, TAU);
+    fs(ctx);
+    ctx.beginPath();
+    ctx.ellipse(0, d * 0.08, w * 0.3, d * 0.28, 0, 0, TAU);
+    ctx.stroke();
+  },
+  bath_cabinet(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, -w / 2, -d / 2, w / 2, d / 2);
+  },
+  laundry_basket(ctx, w, d) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w / 2, d / 2, 0, 0, TAU);
+    fs(ctx);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w * 0.36, d * 0.36, 0, 0, TAU);
+    ctx.stroke();
+  },
+});
+
 function bed(ctx, w, d, pillows) {
   ctx.beginPath();
   ctx.rect(-w / 2, -d / 2, w, d);
