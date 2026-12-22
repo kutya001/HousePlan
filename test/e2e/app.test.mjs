@@ -109,13 +109,21 @@ test('затенение в углах, рельеф участка и выгр�
   // затенение включается на «высокой» графике и рисует кадры без ошибок
   await page.evaluate(() => houseplan.state.setSetting('quality', 'high'));
   const ao = await page
-    .waitForFunction(() => !!houseplan.view3d.ao || houseplan.view3d._aoFailed, null, { timeout: 30000 })
-    .then(() => page.evaluate(() => ({ on: !!houseplan.view3d.ao, failed: !!houseplan.view3d._aoFailed })));
+    .waitForFunction(() => !!houseplan.view3d.post || houseplan.view3d._postFailed, null, { timeout: 30000 })
+    .then(() => page.evaluate(() => ({ on: !!houseplan.view3d.post, failed: !!houseplan.view3d._postFailed })));
   assert.ok(ao.on, `затенение не включилось (сбой: ${ao.failed})`);
   await page.waitForTimeout(800);
-  assert.ok(await page.evaluate(() => !!houseplan.view3d.ao && !houseplan.view3d._aoFailed), 'затенение выключилось при отрисовке');
+  assert.ok(await page.evaluate(() => !!houseplan.view3d.post && !houseplan.view3d._postFailed), 'затенение выключилось при отрисовке');
+  const fx = await page.evaluate(() => ({ gtao: !!houseplan.view3d.post.gtao, bloom: !!houseplan.view3d.post.bloom, grade: !!houseplan.view3d.post.grade, samples: houseplan.view3d.post.composer.renderTarget1.samples }));
+  assert.deepEqual(fx, { gtao: true, bloom: true, grade: true, samples: 4 }, 'обработка кадра неполная');
+  // без «киношной» обработки остаётся только затенение
+  await page.evaluate(() => houseplan.state.setSetting('fx', false));
+  await page.waitForFunction(() => houseplan.view3d.post && !houseplan.view3d.post.bloom, null, { timeout: 10000 });
+  await page.evaluate(() => houseplan.state.setSetting('fx', true));
+  await page.waitForFunction(() => houseplan.view3d.post?.bloom, null, { timeout: 10000 });
+  await page.waitForTimeout(500);
   await page.evaluate(() => houseplan.state.setSetting('quality', 'low'));
-  await page.waitForFunction(() => !houseplan.view3d.ao, null, { timeout: 10000 });
+  await page.waitForFunction(() => !houseplan.view3d.post, null, { timeout: 10000 });
 
   // отметка высоты на участке поднимает газон
   await page.evaluate(async () => {

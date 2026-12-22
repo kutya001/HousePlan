@@ -14,6 +14,7 @@ import { EditCard } from './EditCard.js';
 import { Sky } from './sky.js';
 import { buildMountains, setMountainLight } from './scenery.js';
 import { setQuality } from './materials.js';
+import { setTextureAnisotropy } from './textures.js';
 import { onModelLoaded } from './models.js';
 import { levelElevation, getEntity, SITE_LEVEL, groundLevel } from '../model/project.js';
 
@@ -39,7 +40,8 @@ export class View3D {
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#dde7ee');
-    scene.fog = new THREE.Fog('#dde7ee', 120, 420);
+    // дымка нарастает плавно (экспоненциально): ближний участок чистый, перелески вдали тают
+    scene.fog = new THREE.FogExp2('#dde7ee', 0.0042);
     this.scene = scene;
 
     this.sky = new Sky(renderer, scene);
@@ -102,7 +104,7 @@ export class View3D {
         this.applyQuality();
         this.invalidate();
       }
-      if (key === 'ao') this._syncAO();
+      if (key === 'ao' || key === 'fx') this._syncPost();
     });
     bus.on('selection:changed', () => this._applyHighlight());
 
@@ -135,52 +137,69 @@ export class View3D {
     shadow.radius = q === 'high' ? 2.5 : 1.5;
     this.sky.setEnv(q !== 'low');
     setQuality(q);
+    // рисунки под углом — до 16× анизотропии, сколько даёт видеокарта; на «Быстро» — 2×
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy?.() || 4;
+    setTextureAnisotropy(q === 'low' ? Math.min(2, maxAniso) : Math.min(q === 'high' ? 16 : 8, maxAniso));
     this.renderer.shadowMap.needsUpdate = true;
     if (this.visible) this.resize();
-    this._syncAO();
+    this._syncPost();
   }
 
   /**
-   * Затенение в углах: на компьютере при обычной и высокой графике (Настройки → 3D).
-   * Модуль постобработки грузится, только когда нужен.
+   * Обработка кадра: затенение в углах и «киношная» обработка (свечение, цвет, виньетка) —
+   * на компьютере при обычной и высокой графике (Настройки → 3D). Модуль грузится, только когда нужен.
    */
-  _syncAO() {
+  _syncPost() {
     const st = this.app.state;
-    const want = st.settings.ao !== false && (st.settings.quality || 'medium') !== 'low' && !st.coarse && !this._aoFailed;
-    if (!want) {
-      this.ao?.dispose();
-      this.ao = null;
+    const s = st.settings;
+    const want = { ao: s.ao !== false, fx: s.fx !== false };
+    const allowed = (s.quality || 'medium') !== 'low' && !st.coarse && !this._postFailed;
+    if (!allowed || (!want.ao && !want.fx)) {
+      this.post?.dispose();
+      this.post = null;
       return;
     }
-    if (this.ao || this._aoLoading) return;
-    this._aoLoading = import('./ambientOcclusion.js')
-      .then(({ AmbientOcclusion }) => {
-        this._aoLoading = null;
-        // пока грузилось, затенение могли выключить
-        const s = this.app.state.settings;
-        if (s.ao === false || s.quality === 'low' || this.ao) return;
-        this.ao = new AmbientOcclusion(this.renderer, this.scene, this.camera);
-        this.resize();
+    if (this.post && this.post.opts.ao === want.ao && this.post.opts.fx === want.fx) return;
+    if (this._postLoading) {
+      this._postAgain = true;
+      return;
+    }
+    this._postLoading = import('./postfx.js')
+      .then(({ PostFX }) => {
+        this._postLoading = null;
+        this.post?.dispose();
+        this.post = null;
+        // пока грузилось, настройки могли поменять
+        const cur = this.app.state.settings;
+        if ((cur.quality || 'medium') !== 'low' && (cur.ao !== false || cur.fx !== false)) {
+          this.post = new PostFX(this.renderer, this.scene, this.camera, { ao: cur.ao !== false, fx: cur.fx !== false });
+          this.post.setNight(this.night || 0);
+          this.resize();
+        }
+        if (this._postAgain) {
+          this._postAgain = false;
+          this._syncPost();
+        }
       })
       .catch((err) => {
-        this._aoLoading = null;
-        this._aoFailed = true;
-        console.warn('Затенение в углах недоступно', err);
+        this._postLoading = null;
+        this._postFailed = true;
+        console.warn('Обработка кадра недоступна', err);
       });
   }
 
-  /** Кадр: с затенением в углах, если оно включено, иначе — обычный рендер. */
+  /** Кадр: через обработку, если она есть, иначе — обычный рендер. */
   _draw() {
-    if (this.ao) {
+    if (this.post) {
       try {
-        this.ao.render();
+        this.post.render();
         return;
       } catch (err) {
-        // видеокарта не справилась — дальше без затенения
-        console.warn('Затенение в углах выключено', err);
-        this._aoFailed = true;
-        this.ao.dispose();
-        this.ao = null;
+        // видеокарта не справилась — дальше без обработки
+        console.warn('Обработка кадра выключена', err);
+        this._postFailed = true;
+        this.post.dispose();
+        this.post = null;
       }
     }
     this.renderer.render(this.scene, this.camera);
@@ -357,6 +376,7 @@ export class View3D {
     setMountainLight(this.mountains, day, Math.max(0, warm));
     if (this.root) this._fitShadow();
     this.lamps?.update(this.night);
+    this.post?.setNight(this.night);
     this.app.bus.emit('sun:changed', { info: this.sunInfo, night: this.night });
   }
 
@@ -412,7 +432,7 @@ export class View3D {
     this.renderer.domElement.style.height = `${h}px`;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.ao?.setSize(w, h);
+    this.post?.setSize(w, h);
   }
 
   _loop() {
@@ -574,7 +594,7 @@ export class View3D {
     try {
       r.setPixelRatio(k);
       r.setSize(size.x, size.y, false);
-      this.ao?.setSize(size.x, size.y);
+      this.post?.setSize(size.x, size.y);
       shadow.mapSize.set(4096, 4096);
       shadow.map?.dispose();
       shadow.map = null;
@@ -586,7 +606,7 @@ export class View3D {
       shadow.mapSize.copy(prevMap);
       shadow.map?.dispose();
       shadow.map = null;
-      this.ao?.setSize(size.x, size.y);
+      this.post?.setSize(size.x, size.y);
       this._draw();
     }
   }

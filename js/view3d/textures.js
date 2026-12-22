@@ -390,7 +390,21 @@ export function patternTexture(kind) {
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(1 / def.period[0], 1 / def.period[1]);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = anisotropy;
   cache.set(kind, tex);
   return tex;
+}
+
+// чёткость рисунков под углом (газон, плитка, кровля вдали): чем больше, тем меньше «мыла»
+let anisotropy = 4;
+
+/** Анизотропная фильтрация всех рисунков: View3D задаёт её по видеокарте и качеству графики. */
+export function setTextureAnisotropy(n) {
+  if (n === anisotropy) return;
+  anisotropy = n;
+  for (const tex of cache.values()) {
+    if (!tex) continue;
+    tex.anisotropy = n;
+    tex.needsUpdate = true;
+  }
 }

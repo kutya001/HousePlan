@@ -52,6 +52,8 @@ void main() {
   // ореол вокруг солнца
   float s = max(dot(d, normalize(sunDir)), 0.0);
   c += vec3(1.0, 0.9, 0.7) * (pow(s, 64.0) * 0.6 + pow(s, 8.0) * 0.12) * sunGlow;
+  // сам диск солнца: ярче белого — его подхватывает свечение обработки кадра
+  c += vec3(1.0, 0.96, 0.88) * smoothstep(0.99955, 0.99985, s) * 2.5 * sunGlow * step(0.0, h);
   // редкие кучевые облака: проекция на «потолок» неба, у горизонта тают в дымке
   if (h > 0.0 && clouds > 0.0) {
     vec2 uv = d.xz / (h + 0.12) * 1.6;
@@ -141,7 +143,8 @@ export class Sky {
       scene.environment?.dispose?.();
       scene.environment = rt.texture;
       // ночью отражать нечего
-      scene.environmentIntensity = 0.15 + 0.4 * (this.day ?? 1);
+      // отражения неба в стекле, металле, плитке и глянце — заметнее днём
+      scene.environmentIntensity = 0.2 + 0.55 * (this.day ?? 1);
     } catch (err) {
       console.warn('Карта окружения не собралась', err);
       this.envOn = false;
