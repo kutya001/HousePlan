@@ -88,6 +88,15 @@ export class View3D {
 
     this._bindEvents();
     const bus = app.bus;
+    // кадр перерисовывается, когда что-то меняется: камера, проект, настройки, выделение, ввод.
+    // В покое — раз в полсекунды: видеокарта не греется впустую (обработка кадра тяжёлая)
+    this._forceDraw = true;
+    this._wake = 0;
+    this._lastDraw = 0;
+    this._lastSig = '';
+    for (const ev of ['project:changed', 'settings:changed', 'selection:changed', 'level:changed']) bus.on(ev, () => (this._forceDraw = true));
+    const wake = () => (this._wake = performance.now() + 1200);
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) window.addEventListener(ev, wake, { passive: true });
     // во время перетаскивания пересобираем реже — план остаётся отзывчивым
     bus.on('project:changed', ({ reason }) => this.invalidate(reason === 'gesture' ? 160 : 30));
     // разрез по этажу — видимость готовых групп, без пересборки
@@ -238,6 +247,7 @@ export class View3D {
 
   /** Показать / скрыть этажи выше активного (кнопка «Разрез» и прогулка). */
   applyCutaway() {
+    this._forceDraw = true;
     if (!this.root) return;
     const s = this.app.state;
     applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
@@ -246,6 +256,7 @@ export class View3D {
   }
 
   rebuild() {
+    this._forceDraw = true;
     this.dirty = false;
     const { state, project } = this.app;
     if (this.root) {
@@ -332,6 +343,7 @@ export class View3D {
    * сумерки и ночь. Без этого — постоянный удобный свет «днём».
    */
   applySun() {
+    this._forceDraw = true;
     const st = this.app.state.settings;
     const sky = new THREE.Color('#dde7ee');
     // контрастнее прежнего: солнце сильнее и теплее, рассеянный свет слабее — объём и тени читаются
@@ -381,6 +393,7 @@ export class View3D {
   }
 
   _applyHighlight() {
+    this._forceDraw = true;
     this.character.cam?.resetFade();
     for (const m of this.highlightedMeshes) m.material = m.userData.baseMaterial;
     this.highlightedMeshes = [];
@@ -424,6 +437,7 @@ export class View3D {
   }
 
   resize() {
+    this._forceDraw = true;
     const rect = this.container.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
@@ -440,7 +454,7 @@ export class View3D {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this._last) / 1000);
     this._last = now;
-    this.doors.update(dt);
+    const doorsMoving = this.doors.update(dt);
     if (this.walking) {
       // в прогулке камера у самых стен — ближняя плоскость маленькая
       if (this.camera.near !== 0.08) {
@@ -456,7 +470,15 @@ export class View3D {
     this.lamps.tick();
     this.edit.tick();
     this.sky.follow(this.camera);
-    this._draw();
+    const e = this.camera.matrixWorld.elements;
+    const p = this.camera.projectionMatrix.elements;
+    const sig = `${e[0].toFixed(5)},${e[1].toFixed(5)},${e[2].toFixed(5)},${e[8].toFixed(5)},${e[9].toFixed(5)},${e[12].toFixed(4)},${e[13].toFixed(4)},${e[14].toFixed(4)},${p[0].toFixed(5)},${p[5].toFixed(5)}`;
+    if (this._forceDraw || doorsMoving || this.walking || now < this._wake || sig !== this._lastSig || now - this._lastDraw > 500) {
+      this._draw();
+      this._forceDraw = false;
+      this._lastDraw = now;
+      this._lastSig = sig;
+    }
     requestAnimationFrame(this._loop);
   }
 
