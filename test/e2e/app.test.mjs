@@ -416,7 +416,7 @@ test('каталог: у каждого предмета раздела — об
   await page.evaluate(() => {
     const it = houseplan.project.items[0];
     houseplan.state.select({ kind: 'item', id: it.id });
-    houseplan.ui.side.open('props');
+    houseplan.ui.side.open('properties');
   });
   await page.waitForSelector('.item-look img');
   await page.evaluate(() => houseplan.state.clearSelection());
