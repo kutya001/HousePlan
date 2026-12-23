@@ -1132,3 +1132,16 @@ body.walking .view3d-bar {
     padding-bottom: calc(10px + var(--safe-bottom));
   }
 }
+
+/* Узкий телефон: в переключателе вида — только подписи, название этажа сжимается */
+@media (max-width: 430px) {
+  .view-switch .seg-btn .icon {
+    display: none;
+  }
+  .topbar .level-chip {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

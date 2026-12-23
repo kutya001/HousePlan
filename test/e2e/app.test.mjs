@@ -504,6 +504,12 @@ test('телефон: панель действий с выделенным не
     return { w: b.width, left: b.left, right: b.right, page: document.documentElement.scrollWidth };
   });
   assert.ok(r.w > 0 && r.left >= 0 && r.right <= 390 && r.page === 390, JSON.stringify(r));
+  // узкий телефон и широкий шрифт: шапка тоже не распирает страницу
+  await page.setViewportSize({ width: 360, height: 740 });
+  const style = await page.addStyleTag({ content: '.topbar * { letter-spacing: 0.4px !important }' });
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  await style.evaluate((el) => el.remove());
   await page.setViewportSize({ width: 1280, height: 820 });
 });
 
