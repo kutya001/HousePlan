@@ -1,6 +1,9 @@
 /**
  * Палитра команд (Ctrl+K): быстрый поиск инструментов, действий, мебели и пресетов.
  */
+import { openShare } from './ShareDialog.js';
+import { openMaterials } from './MaterialsDialog.js';
+import { ARRANGE } from '../model/arrange.js';
 import { openAbout } from './AboutDialog.js';
 import { APP_VERSION } from '../version.js';
 import { LAYERS } from '../model/layers.js';
@@ -64,6 +67,10 @@ export class CommandPalette {
     cmd('Промпт для другой нейросети (скопировать в чат)', 'chat', () => app.ui.exchange.open('ai'), 'Файл');
     cmd('Импорт проекта: ответ ИИ или JSON', 'swap', () => app.ui.exchange.open('import'), 'Файл');
     cmd('Экспорт проекта в JSON', 'download', () => app.ui.exchange.open('export'), 'Файл');
+    cmd('Ссылка на дом: отправить проект', 'send', () => openShare(app), 'Файл');
+    cmd('Свои материалы: фото плитки, ламината, обоев', 'image', () => openMaterials(app), 'Файл');
+    cmd('Рулетка в 3D', 'ruler', async () => { if (app.state.viewMode === 'plan') await app.setViewMode('3d'); (await app.ensure3D())?.ruler.toggle(true); }, '3D');
+    if (app.state.selection.filter((s) => s.kind === 'item').length > 1) for (const [m, l] of Object.entries(ARRANGE)) cmd(`Выровнять: ${l.toLowerCase()}`, `al-${m}`, () => c.arrange(m), 'Предметы');
     cmd('Открыть файл проекта', 'open', () => app.file.open(), 'Ctrl+O');
     cmd('Новый проект', 'plus', () => c.newProject(), 'Файл');
     cmd('Смета и спецификации: объёмы, цены, Excel', 'calc', () => app.ui.estimate.open(), 'Файл');

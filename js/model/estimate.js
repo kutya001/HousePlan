@@ -3,6 +3,8 @@
  * помещений, ведомость проёмов с марками. Счёт ориентировочный — для
  * сравнения вариантов и разговора со строителями, не для договора.
  */
+import { ITEM_PRICES, pricedItem } from './itemPrices.js';
+import { roomSunHours, SUN_DAYS } from '../geometry/roomSun.js';
 import { computeWallGeometry, pointOnWall } from '../geometry/wallGeometry.js';
 import { levelFootprints, roomNetArea } from '../geometry/roomDetect.js';
 import { roofPlanes, roofOutline } from '../geometry/roofGeometry.js';
@@ -563,6 +565,18 @@ export function computeEstimate(project) {
   for (const z of project.zones || []) zones[z.material] = (zones[z.material] || 0) + polygonArea(z.points);
   for (const [k, a] of Object.entries(zones)) row(site, `zone_${k}`, `Покрытие: ${ZONE_MATERIALS[k]?.name.toLowerCase() || k}`, a, 'м²');
 
+  // ── Мебель и техника: отдельно от стройки ──
+  const goods = sec('Мебель и техника');
+  goods.extra = true;
+  for (const c of CATALOG) if (pricedItem(c.type)) row(goods, `item_${c.type}`, c.name, project.items.filter((it) => it.type === c.type).length, 'шт');
+
+  // ── Солнце в комнатах ──
+  const sunBy = Object.fromEntries(['winter', 'summer'].map((k) => [k, roomSunHours(project, SUN_DAYS[k])]));
+  for (const r of rooms) {
+    r.sunWinter = sunBy.winter.get(r.id)?.hours ?? 0;
+    r.sunSummer = sunBy.summer.get(r.id)?.hours ?? 0;
+  }
+
   // ── Показатели ──
   const groundFp = footprintArea(ground.id);
   const total = rooms.filter((r) => !r.terrace).reduce((s, r) => s + r.area, 0);
@@ -593,15 +607,18 @@ export function computeEstimate(project) {
   return { summary, sections: sections.filter((s) => s.rows.length), rooms, openings: sched.rows, marks: sched.marks };
 }
 
+/** Цена по умолчанию: работы и материалы или мебель (ключ item_тип). */
+export const defaultPrice = (key) => PRICE_DEFAULTS[key] ?? ITEM_PRICES[key.replace(/^item_/, '')] ?? 0;
+
 /** Цены: свои (из браузера) поверх умолчаний. */
 export function priceOf(prices, key) {
   const v = prices?.[key];
-  return Number.isFinite(v) ? v : PRICE_DEFAULTS[key] ?? 0;
+  return Number.isFinite(v) ? v : defaultPrice(key);
 }
 
-/** Сумма по смете. */
-export function estimateTotal(est, prices) {
+/** Сумма по смете: extra = false — стройка, true — мебель и техника. */
+export function estimateTotal(est, prices, extra = false) {
   let s = 0;
-  for (const sec of est.sections) for (const r of sec.rows) s += r.qty * priceOf(prices, r.key);
+  for (const sec of est.sections) if (!!sec.extra === extra) for (const r of sec.rows) s += r.qty * priceOf(prices, r.key);
   return Math.round(s);
 }

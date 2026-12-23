@@ -19,7 +19,7 @@ import { RAILINGS } from '../geometry/stairRails.js';
 import { DEFAULTS, COLORS, FLOOR_MATERIALS, ZONE_MATERIALS, ROOF_TYPES, STAIR_SHAPES, STAIR_STYLES, stairStyle, OPENING_STYLES } from '../model/defaults.js';
 import { WALL_TYPES, WALL_FINISHES } from '../model/wallTypes.js';
 import { foundationOf, FOUNDATION_TYPES, PLINTH_FINISHES, BLIND_AREA } from '../model/foundation.js';
-import { DOOR_LEAVES, SIDELIGHTS, WINDOW_DRESSINGS, isGate } from '../model/openings.js';
+import { DOOR_LEAVES, SIDELIGHTS, WINDOW_DRESSINGS, isGate, canArchDoor } from '../model/openings.js';
 import { FENCE_TYPES } from '../model/fence.js';
 import { RAIL_STYLES } from '../model/railings.js';
 import { findFaces } from '../geometry/roomDetect.js';
@@ -126,7 +126,7 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
       openings: [],
       rooms: project.rooms
         .filter((r) => r.levelId === level.id)
-        .map((r) => tag('r', { name: r.name, floor: r.floor, ...(r.heatedFloor ? { heatedFloor: true } : {}), points: r.points.map(pt) }, r, li)),
+        .map((r) => tag('r', { name: r.name, floor: r.floor, ...(r.heatedFloor ? { heatedFloor: true } : {}), ...(r.floorPhoto ? { floorPhoto: r.floorPhoto } : {}), ...(r.wallPhoto ? { wallPhoto: r.wallPhoto } : {}), points: r.points.map(pt) }, r, li)),
       stairs: project.stairs
         .filter((s) => s.levelId === level.id)
         .map((s) => tag('s', { shape: s.shape, x: r3(s.x), y: r3(s.y), rotation: r3(s.rotation || 0), width: r3(s.width), length: r3(s.length), ...(s.shape === 'L' || s.shape === 'U' || Math.abs((s.flight ?? DEFAULTS.stair.flight) - DEFAULTS.stair.flight) > 1e-3 ? { flight: r3(s.flight ?? DEFAULTS.stair.flight) } : {}), ...(s.flip ? { flip: true } : {}), ...(isColor(s.color) && s.color.toLowerCase() !== COLORS.stair.toLowerCase() ? { color: s.color } : {}), ...(s.shape !== 'spiral' ? { style: stairStyle(s) } : {}), ...(s.railing && s.railing !== 'auto' ? { railing: s.railing } : {}), ...(RAIL_STYLES[s.railStyle] && s.railStyle !== 'bars' ? { railStyle: s.railStyle } : {}), ...(s.railHeight ? { railHeight: r3(s.railHeight) } : {}), ...(isColor(s.railColor) ? { railColor: s.railColor } : {}) }, s, li)),
@@ -168,7 +168,7 @@ function lookOut(o) {
     ...(door && o.transom > 0 ? { transom: r3(o.transom) } : {}),
     ...(door && SIDELIGHTS[o.sidelight] && o.sidelight !== 'none' ? { sidelight: o.sidelight } : {}),
     ...(o.kind === 'window' && o.grid ? { grid: true } : {}),
-    ...(o.kind === 'window' && o.arched ? { arched: true } : {}),
+    ...((o.kind === 'window' || canArchDoor(o)) && o.arched ? { arched: true } : {}),
     ...(o.kind === 'window' && WINDOW_DRESSINGS[o.dressing] && o.dressing !== 'none' ? { dressing: o.dressing } : {}),
     ...(o.kind === 'window' && isColor(o.dressingColor) ? { dressingColor: o.dressingColor } : {}),
   };
@@ -521,7 +521,7 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
         ...(kind === 'door' && num(o.transom, 0) > 0 ? { transom: clamp(num(o.transom, 0) * k, 0, 1.5) } : {}),
         ...(kind === 'door' && SIDELIGHTS[o.sidelight] && o.sidelight !== 'none' ? { sidelight: o.sidelight } : {}),
         ...(kind === 'window' && o.grid === true ? { grid: true } : {}),
-        ...(kind === 'window' && o.arched === true ? { arched: true } : {}),
+        ...((kind === 'window' || canArchDoor({ kind, style })) && o.arched === true ? { arched: true } : {}),
         ...(kind === 'window' && WINDOW_DRESSINGS[o.dressing] && o.dressing !== 'none' ? { dressing: o.dressing } : {}),
         ...(kind === 'window' && isColor(o.dressingColor) ? { dressingColor: o.dressingColor } : {}),
       }), o),
@@ -534,6 +534,7 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
     const floor = FLOOR_MATERIALS[r.floor] ? r.floor : 'laminate';
     const room = createRoom(lvl.id, pts, { name: String(r.name || 'Комната'), floor });
     if (r.heatedFloor === true) room.heatedFloor = true;
+    for (const key of ['floorPhoto', 'wallPhoto']) if (typeof r[key] === 'string' && r[key]) room[key] = r[key].slice(0, 60);
     project.rooms.push(mark(room, r));
   }
   if (!rooms.length && walls.length) {

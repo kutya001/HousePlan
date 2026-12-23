@@ -17,6 +17,7 @@
  *   zones:    [{ id, material, points:[{x,y}] }]   // ландшафт участка
  * }
  */
+import { normalizeMaterials } from './ownMaterials.js';
 import { uid } from '../core/ids.js';
 import { DEFAULTS, COLORS } from './defaults.js';
 import { roofPeak } from '../geometry/roofGeometry.js';
@@ -111,6 +112,7 @@ export function normalizeProject(raw) {
   p.openings = p.openings.filter((o) => wallIds.has(o.wallId));
   for (const key of ['rooms', 'stairs', 'roofs']) p[key] = p[key].filter((e) => levelIds.has(e.levelId));
   p.items = p.items.filter((e) => e.levelId === SITE_LEVEL || levelIds.has(e.levelId));
+  p.materials = normalizeMaterials(p.materials);
   return p;
 }
 

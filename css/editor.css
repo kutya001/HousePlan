@@ -276,6 +276,8 @@
   display: grid;
   gap: 10px;
   font-size: var(--fs-s);
+  max-height: calc(100% - 74px);
+  overflow-y: auto;
 }
 .sun-panel[hidden] {
   display: none;

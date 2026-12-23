@@ -2,6 +2,7 @@
 import { saveProjectFile, pickProjectFile, download, safeName } from '../io/fileio.js';
 import { getLevel } from '../model/project.js';
 import { packModels } from '../io/modelStore.js';
+import { packPhotos } from '../io/photoStore.js';
 import { createItem } from '../model/factories.js';
 import { pointInPolygon, polygonArea, polygonLabelPoint } from '../core/geometry.js';
 
@@ -16,7 +17,8 @@ export class FileActions {
     const project = this.app.project;
     // свои 3D-модели едут внутри файла, чтобы проект открылся на другом устройстве
     const models = project.items.some((it) => it.model) ? await packModels(project) : null;
-    saveProjectFile(models && Object.keys(models).length ? { ...project, models } : project);
+    const photos = project.materials?.length ? await packPhotos(project) : null;
+    saveProjectFile({ ...project, ...(models && Object.keys(models).length ? { models } : {}), ...(photos && Object.keys(photos).length ? { photos } : {}) });
     this.app.toast('Проект сохранён в файл');
   }
 

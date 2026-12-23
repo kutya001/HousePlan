@@ -12,6 +12,7 @@ import { levelFootprints } from './roomDetect.js';
 import { pointInPolygon, polygonArea, polygonCentroid, convexHull, insetPolygon, isSimplePolygon } from '../core/geometry.js';
 import { isBasement, levelElevation } from '../model/project.js';
 import { cellarEntries } from './cellarEntry.js';
+import { isDugPool, poolHole, poolDepth } from './pool.js';
 
 const ROOM_MARGIN = 0.2; // комната без стен: яма чуть шире чистого пола
 
@@ -59,7 +60,7 @@ export function basementShapes(project, level) {
 
 /**
  * Все ямы участка.
- * @returns {Array<{ poly, floor, kind: 'house' | 'entry', levelId? }>} floor — отметка дна
+ * @returns {Array<{ poly, floor, kind: 'house' | 'entry' | 'pool', levelId? }>} floor — отметка дна
  */
 export function excavationPits(project) {
   const all = [];
@@ -79,6 +80,7 @@ export function excavationPits(project) {
   }
   // приямки входов в подвал с улицы
   for (const e of cellarEntries(project)) out.push({ poly: e.hole, floor: e.base, kind: 'entry' });
+  for (const it of project.items) if (isDugPool(it)) out.push({ poly: poolHole(it), floor: -poolDepth(it), kind: 'pool' });
   return out;
 }
 

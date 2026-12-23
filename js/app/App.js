@@ -2,6 +2,7 @@
  * Корень приложения: создаёт хранилище, состояние, редактор, 3D-вид и интерфейс
  * и связывает их через шину событий. 3D загружается лениво — при первом показе.
  */
+import { openFromLink } from '../ui/ShareDialog.js';
 import { EventBus } from '../core/EventBus.js';
 import { Store } from '../core/Store.js';
 import { AppState } from './AppState.js';
@@ -112,6 +113,8 @@ export class App {
     if (this.state.isPhone && view === 'split') view = 'plan';
     this.setViewMode(view);
     document.body.classList.add('ready');
+    openFromLink(this);
+    window.addEventListener('hashchange', () => openFromLink(this));
   }
 
   /** Тема интерфейса и чертежа: светлая, тёмная или как в системе. */

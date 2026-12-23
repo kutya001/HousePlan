@@ -14,7 +14,8 @@ import { pointInPolygon } from '../../js/core/geometry.js';
 const DETAILED = new Set(['sofa', 'armchair', 'sofa_corner', 'bed_double', 'bed_single', 'chair', 'dining_table', 'coffee_table', 'tv_stand', 'wardrobe', 'dresser', 'nightstand', 'kitchen_counter', 'kitchen_sink', 'plant', 'bookshelf', 'radiator',
   'desk', 'office_chair', 'crib', 'kitchen_sink', 'kitchen_island', 'fridge', 'stove', 'toilet', 'bathtub', 'shower', 'washbasin', 'washing_machine', 'piano', 'treadmill', 'boiler',
   'tv_wall', 'console_table', 'pouf', 'floor_lamp', 'picture', 'wall_shelf', 'wall_clock', 'aquarium', 'bunk_bed', 'dressing_table', 'blanket_box', 'dishwasher', 'oven_column', 'range_hood',
-  'microwave', 'bar_stool', 'bidet', 'bath_cabinet', 'laundry_basket', 'coat_rack', 'shoe_cabinet', 'hall_bench', 'mirror', 'chandelier', 'pendant_light']);
+  'microwave', 'bar_stool', 'bidet', 'bath_cabinet', 'laundry_basket', 'coat_rack', 'shoe_cabinet', 'hall_bench', 'mirror', 'chandelier', 'pendant_light', 'jacuzzi', 'sauna_bench', 'sauna_stove', 'executive_desk', 'meeting_table', 'file_cabinet', 'printer_stand', 'safe', 'whiteboard',
+  'billiard', 'ping_pong', 'exercise_bike', 'weight_bench', 'dumbbell_rack', 'punching_bag', 'wall_bars', 'pool']);
 
 test('3D: каждый предмет каталога строится без NaN, в своих размерах и без лишних треугольников', () => {
   for (const c of CATALOG) {
@@ -93,7 +94,7 @@ test('3D: потолочные плинтусы — под потолком, в�
 
 test('3D: предметы интерьера — модель, значок на плане и описание для ИИ есть у каждого', () => {
   const plain = JSON.stringify(shape(buildItem(sample('box'), 0)));
-  for (const c of CATALOG.filter((x) => ['living', 'bedroom', 'kitchen', 'bath', 'hall'].includes(x.category))) {
+  for (const c of CATALOG.filter((x) => ['living', 'bedroom', 'kitchen', 'bath', 'hall', 'office', 'leisure'].includes(x.category))) {
     assert.ok(hasSymbol(c.type), `${c.type}: нет значка`);
     assert.notEqual(JSON.stringify(shape(buildItem(sample(c.type), 0))), plain, `${c.type}: вместо модели — коробка`);
   }

@@ -2,6 +2,7 @@
  * «Солнце» над 3D-видом: солнце по дате и времени для широты участка
  * (по умолчанию Бишкек), прокрутка дня, север на плане.
  */
+import { roomSunHours, fmtSunHours } from '../geometry/roomSun.js';
 import { h, icon } from './dom.js';
 import { MONTHS, fmtHour, compassPoint, siteGeo } from '../geometry/sun.js';
 
@@ -58,6 +59,8 @@ export class SunPanel {
     this.hourOut = h('output', { class: 'sun-hour' });
     this.playBtn = h('button', { class: 'btn btn-small', onclick: () => (this._timer ? this._stopPlay() : this._play()) }, icon('sun', 16), 'Прокрутить день');
     this.info = h('p', { class: 'sun-info' });
+    this.rooms = h('details', { class: 'sun-rooms', ontoggle: () => this._syncRooms() }, h('summary', {}, 'Сколько солнца в комнатах'), (this.roomList = h('ul', {})));
+    app.bus.on('project:changed', ({ reason }) => reason !== 'gesture' && this._syncRooms());
     this.north = h('input', {
       type: 'range',
       min: -180,
@@ -94,12 +97,28 @@ export class SunPanel {
       h('div', { class: 'sun-row' }, this.hour, this.hourOut),
       h('div', { class: 'sun-row' }, this.playBtn),
       this.info,
+      this.rooms,
       h('div', { class: 'sun-row sun-north' }, h('span', {}, 'Север на плане'), this.north, this.northOut),
       h('p', { class: 'muted sun-note' }, 'Широта, долгота и часовой пояс — в свойствах участка (по умолчанию Бишкек).'),
     );
   }
 
+  /** Часы прямого солнца по комнатам в выбранный день. */
+  _syncRooms() {
+    if (this.el.hidden || !this.rooms.open) return;
+    const { project, state } = this.app;
+    const day = [state.settings.sunMonth || 6, state.settings.sunDay || 21];
+    const sun = roomSunHours(project, day);
+    const rows = project.rooms.map((r) => ({ r, s: sun.get(r.id) })).filter((x) => x.s?.windows).sort((a, b) => b.s.hours - a.s.hours);
+    this.roomList.replaceChildren(
+      ...(rows.length
+        ? rows.map(({ r, s }) => h('li', {}, h('span', {}, r.name || 'Комната'), h('strong', { title: s.spans.map(([a, b]) => `${fmtHour(a)}–${fmtHour(b)}`).join(', ') }, fmtSunHours(s.hours))))
+        : [h('li', {}, 'Комнат с окнами на улицу пока нет')]),
+    );
+  }
+
   _syncInputs() {
+    this._syncRooms();
     const s = this.app.state.settings;
     this.real.checked = !!s.sunReal;
     this.day.value = String(s.sunDay || 21);

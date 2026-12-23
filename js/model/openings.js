@@ -63,6 +63,24 @@ export function transomHeight(o, height = o.height) {
   return Math.max(0, Math.min(o.transom, height - 1.8));
 }
 
+/** Высота полотна двери под аркой: дуга с остеклением — над ним. */
+export const ARCH_DOOR_LEAF = 2.05;
+
+/** Арочный верх бывает у распашных дверей (одно- и двустворчатых). */
+export const canArchDoor = (o) => o.kind === 'door' && (o.style === 'single' || o.style === 'double');
+export const isArchedDoor = (o) => canArchDoor(o) && !!o.arched;
+
+/** Подъём дуги двери: полотно под ней остаётся прямым, поэтому дуга не выше 0,5 м. */
+export const doorArchRise = (width, height) => Math.max(0.05, Math.min(width / 2, 0.5, height - 1.8));
+
+/** Включить или убрать арочный верх: проём подрастает на дугу или возвращается к прежней высоте. */
+export function setDoorArch(o, on) {
+  if (!canArchDoor(o)) return;
+  if (on && !o.arched) o.height = Math.max(o.height, Math.round((ARCH_DOOR_LEAF + Math.min(o.width / 2, 0.5)) * 100) / 100);
+  else if (!on && o.arched) o.height = Math.min(o.height, 2.1);
+  o.arched = !!on;
+}
+
 /**
  * Внешний вид проёма с подставленными умолчаниями.
  * @returns {{ leaf, leafColor, frameColor, glass, transom, side, grid, arched, gate, dressing, dressingColor }}
@@ -80,7 +98,7 @@ export function openingLook(o) {
     transom: transomHeight(o),
     side: sidelightWidth(o),
     grid: o.kind === 'window' && !!o.grid,
-    arched: (o.kind === 'window' && !!o.arched) || (o.kind === 'arch' && o.style === 'arched'),
+    arched: isArchedDoor(o) || (o.kind === 'window' && !!o.arched) || (o.kind === 'arch' && o.style === 'arched'),
     dressing: o.kind === 'window' && WINDOW_DRESSINGS[o.dressing] ? o.dressing : 'none',
     dressingColor: isColor(o.dressingColor) ? o.dressingColor : DRESSING_COLOR,
   };

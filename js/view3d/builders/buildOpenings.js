@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { box, mergeGeometries, mesh, prism3D, planarUV } from '../meshUtils.js';
 import { mat, windowGlassMat, TEX } from '../materials.js';
 import { pointOnWall } from '../../geometry/wallGeometry.js';
-import { openingLook, archRise } from '../../model/openings.js';
+import { openingLook, archRise, doorArchRise } from '../../model/openings.js';
 
 const FW = 0.06; // толщина бруска коробки и рамы
 const LEAF_T = 0.045; // толщина полотна
@@ -273,17 +273,21 @@ function doorParts(parts, o, look, { w, H, T }) {
   const fd = Math.min(0.12, T * 0.8);
   const sgn = o.flipSide ? -1 : 1;
   // коробка по всему проёму
-  frame.push(box(FW, H, fd, -w / 2 + FW / 2, 0, 0));
-  frame.push(box(FW, H, fd, w / 2 - FW / 2, 0, 0));
-  frame.push(box(w, FW, fd, 0, H - FW, 0));
+  // арочный верх: полотно прямое, над ним — полукруглая фрамуга со стеклом
+  const rise = look.arched ? doorArchRise(w, H) : 0;
+  frame.push(box(FW, H - rise, fd, -w / 2 + FW / 2, 0, 0));
+  frame.push(box(FW, H - rise, fd, w / 2 - FW / 2, 0, 0));
+  if (look.arched) archTop(parts, { w, T }, H, rise, { depth: fd });
+  else frame.push(box(w, FW, fd, 0, H - FW, 0));
   // дверь занимает проём без бокового остекления и фрамуги
-  const { side, transom } = look;
+  const { side } = look;
+  const transom = Math.max(look.transom, rise);
   const dl = -w / 2 + FW + side.left;
   const dr = w / 2 - FW - side.right;
   const ih = H - FW - transom;
   if (transom > 0) {
     frame.push(box(w - 2 * FW, FW, fd, 0, ih, 0));
-    if (transom > FW + 0.05) glass.push(box(w - 2 * FW, transom - FW, 0.012, 0, ih + FW, 0));
+    if (transom > FW + 0.05) glass.push(box(w - 2 * FW, transom - FW + (rise ? FW / 2 : 0), 0.012, 0, ih + FW, 0));
   }
   for (const [sw, edge, dirX] of [
     [side.left, -w / 2 + FW, 1],

@@ -41,10 +41,15 @@ export class View3DBar {
         'div',
         { class: 'v3-group' },
         (this.sunBtn = btn('clock', 'Солнце', () => this.sun.toggle(), 'Солнце по дате и времени, тени, север')),
+        (this.rulerBtn = btn('ruler', 'Рулетка', () => app.view3d?.ruler.toggle(), 'Измерить расстояние между двумя точками')),
         btn('image', 'Снимок', () => app.file.export3DPNG(), 'Сохранить картинку 3D-вида'),
       ),
     );
     this.sunBtn.dataset.sunToggle = '1';
+    app.bus.on('ruler:changed', ({ active }) => {
+      this.rulerBtn.classList.toggle('active', active);
+      this.rulerBtn.setAttribute('aria-pressed', String(active));
+    });
     this.sun = new SunPanel(app, root.parentElement);
     this.walkHint = h('div', { class: 'walk-hint', hidden: true });
     root.parentElement.append(this.walkHint);

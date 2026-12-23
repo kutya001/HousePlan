@@ -8,6 +8,7 @@
  *
  * Координаты: x, z — план (z = y плана), y — высота над землёй.
  */
+import { isDugPool, poolDepth, poolHole, poolSteps, poolRims, poolWater } from '../../geometry/pool.js';
 import { catalogItem } from '../../model/catalog.js';
 import { computeWallGeometry, wallPieces3D, clipWallRange } from '../../geometry/wallGeometry.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
@@ -35,6 +36,7 @@ const TRUNK = new Set(['tree', 'conifer', 'fruit_tree']);
 export class CollisionWorld {
   constructor(project, { doorPassable = () => false } = {}) {
     this.solids = [];
+    this.pools = [];
     this.doorPassable = doorPassable;
     this.build(project);
   }
@@ -245,6 +247,16 @@ export class CollisionWorld {
       for (const c of corners) this._add(circlePolygon(c.x, c.y, 0.08, 6), y0, y0 + it.h, { kind: 'item', ref });
       return;
     }
+    if (isDugPool(it)) {
+      // чаша: дно, ступени и борта — можно сойти в воду и выйти обратно
+      const floor = -poolDepth(it);
+      this._add(poolHole(it), floor - 0.1, floor, { kind: 'floor', ref, noSide: true });
+      for (const st of poolSteps(it)) this._add(st.poly, floor, st.top, { kind: 'porch', ref });
+      for (const r of poolRims(it)) this._add(r, floor, it.h, { kind: 'item', ref });
+      this.pools.push({ poly: poolHole(it), y: poolWater(it) });
+      this.minY = Math.min(this.minY, floor);
+      return;
+    }
     const poly = rectCorners(it.x, it.y, it.w, it.d, it.rotation || 0);
     const h = FLAT.has(it.type) ? 0.01 : it.h;
     this._add(poly, y0, y0 + h, { kind: FLAT.has(it.type) ? 'floor' : 'item', ref, noSide: FLAT.has(it.type) });
@@ -281,6 +293,12 @@ export class CollisionWorld {
   /** Высота земли участка в точке (0 — ровный участок). */
   groundAt(x, z) {
     return this.terrain ? this.terrain.at(x, z) : 0;
+  }
+
+  /** Уровень воды бассейна в точке или −∞. */
+  waterAt(x, z) {
+    for (const p of this.pools) if (pointInPolygon({ x, y: z }, p.poly)) return p.y;
+    return -Infinity;
   }
 
   /** Земля, на которую можно приземлиться: −∞ над котлованом подвала. */

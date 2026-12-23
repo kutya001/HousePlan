@@ -57,7 +57,7 @@
   position: absolute;
   left: 50%;
   bottom: 14px;
-  transform: translateX(-50%);
+  translate: -50% 0;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -77,6 +77,7 @@
   display: none;
 }
 .sel-name {
+  flex: none;
   padding: 0 10px 0 8px;
   font-weight: 600;
   white-space: nowrap;
@@ -119,7 +120,7 @@
   position: absolute;
   left: 50%;
   top: 70px;
-  transform: translateX(-50%);
+  translate: -50% 0;
   max-width: min(92%, 480px);
   padding: 9px 14px;
   border-radius: 18px;

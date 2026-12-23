@@ -4,6 +4,8 @@
  *  Планшет: плюс выбор этажа и кнопка панели свойств.
  *  Телефон: меню ☰, отмена/повтор, выбор этажа, План/3D — остальное внутри меню.
  */
+import { openShare } from './ShareDialog.js';
+import { openMaterials } from './MaterialsDialog.js';
 import { openAbout } from './AboutDialog.js';
 import { APP_VERSION } from '../version.js';
 import { h, icon } from './dom.js';
@@ -104,11 +106,13 @@ export class TopBar {
       { label: 'Новый проект', icon: 'plus', onClick: () => app.commands.newProject() },
       { label: 'Открыть файл…', icon: 'open', kbd: 'Ctrl+O', onClick: () => app.file.open() },
       { label: 'Сохранить в файл', icon: 'save', kbd: 'Ctrl+S', onClick: () => app.file.save() },
+      { label: 'Ссылка на дом…', icon: 'send', onClick: () => openShare(app) },
       { label: 'Импорт и экспорт…', icon: 'swap', onClick: () => app.ui.exchange.open('import') },
       { label: 'ИИ-помощник (Claude)', icon: 'spark', onClick: () => app.ui.side.ai.focus() },
       { label: 'Промпт для другой нейросети…', icon: 'chat', onClick: () => app.ui.exchange.open('ai') },
       { separator: true },
       { label: 'Варианты проекта и сравнение…', icon: 'copyv', onClick: () => app.ui.variants.open() },
+      { label: 'Свои материалы (фото)…', icon: 'image', onClick: () => openMaterials(app) },
       { label: 'Смета и спецификации…', icon: 'calc', onClick: () => app.ui.estimate.open() },
       { label: 'Чертежи для печати и PDF…', icon: 'print', onClick: () => app.ui.drawings.open() },
       { separator: true },

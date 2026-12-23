@@ -1,6 +1,8 @@
 /**
  * Свойства выделенного объекта. Без выделения — параметры этажа и проекта.
  */
+import { openMaterials } from './MaterialsDialog.js';
+import { ARRANGE } from '../model/arrange.js';
 import { itemThumb } from './itemThumb.js';
 import { h, icon, clear } from './dom.js';
 import { renderForm } from './Form.js';
@@ -103,6 +105,7 @@ export class PropertiesPanel {
       list.push(btn('flip', 'Сторона', () => c.flipOpening(false)));
       list.push(btn('flip', 'Петли', () => c.flipOpening(true)));
     } else if (ref.kind === 'room') {
+      list.push(btn('image', 'Своё фото: пол и стены', () => openMaterials(this.app, ref.id)));
       list.push(btn('wall', 'Разделить пополам', () => c.splitRoom(ref.id)));
     } else if (ref.kind !== 'site') {
       list.push(btn('copy', 'Копия', () => c.duplicate()));
@@ -146,6 +149,12 @@ export class PropertiesPanel {
     return h('div', {}, h('p', { class: 'muted small' }, 'Изменения применяются ко всем выделенным:'), form.el);
   }
 
+  /** Кнопки выравнивания предметов: края, оси, равные промежутки. */
+  _arrange() {
+    const b = ([mode, label]) => h('button', { class: 'icon-btn', 'aria-label': label, 'data-tip': label, dataset: { arrange: mode }, onclick: () => this.app.commands.arrange(mode) }, icon(`al-${mode}`, 20));
+    return h('div', { class: 'arrange' }, h('p', { class: 'muted small' }, 'Выровнять предметы'), h('div', { class: 'arrange-row' }, Object.entries(ARRANGE).map(b)));
+  }
+
   _renderMulti(sel) {
     const c = this.app.commands;
     const counts = {};
@@ -157,6 +166,7 @@ export class PropertiesPanel {
       h('div', { class: 'panel-head' }, h('h3', {}, `Выделено: ${sel.length}`)),
       h('p', { class: 'muted' }, summary),
       this._bulkForm(sel),
+      sel.filter((s) => s.kind === 'item').length > 1 ? this._arrange() : '',
       h(
         'div',
         { class: 'panel-actions' },

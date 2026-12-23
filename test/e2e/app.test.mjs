@@ -431,6 +431,82 @@ test('версия видна в строке состояния, клик от�
   await page.keyboard.press('Escape');
 });
 
+test('ссылка на дом: открывается, свой проект уходит в варианты, адрес чистый', async () => {
+  await loadPreset('banya');
+  const url = await page.evaluate(async () => {
+    (await import('./js/ui/ShareDialog.js')).openShare(houseplan);
+    await new Promise((r) => setTimeout(r, 1500));
+    return document.querySelector('.share-url').value;
+  });
+  await page.keyboard.press('Escape');
+  await loadPreset('garage');
+  const before = await page.evaluate(() => houseplan.project.name);
+  await page.evaluate((h) => (location.hash = h), url.slice(url.indexOf('#')));
+  await page.waitForFunction((n) => houseplan.project.name !== n && !location.hash, before);
+  const names = await page.evaluate(async () => (await (await import('./js/io/idb.js')).idbAll('variants')).map((v) => v.value.name));
+  assert.ok(names.some((n) => n.startsWith(before)), names.join(', '));
+});
+
+test('выравнивание: кнопки в свойствах сдвигают предметы одним шагом', async () => {
+  await loadPreset('house2');
+  await page.evaluate(() => {
+    const l = houseplan.project.levels[0].id;
+    houseplan.state.setLevel(l);
+    houseplan.ui.side.showTab('properties');
+    houseplan.state.setSelection(houseplan.project.items.filter((i) => i.levelId === l).slice(0, 3).map((i) => ({ kind: 'item', id: i.id })));
+  });
+  const ys = () => page.evaluate(() => houseplan.state.selection.map((s) => houseplan.project.items.find((i) => i.id === s.id)).map((i) => [i.x, i.y].join()).join(';'));
+  const a = await ys();
+  await page.click('[data-arrange="left"]');
+  assert.notEqual(await ys(), a);
+  await page.evaluate(() => houseplan.commands.undo());
+  assert.equal(await ys(), a);
+});
+
+test('свои материалы: фото с диска ложится на пол и стены комнаты', async () => {
+  await page.evaluate(async () => {
+    await houseplan.setViewMode('3d');
+    (await import('./js/ui/MaterialsDialog.js')).openMaterials(houseplan, houseplan.project.rooms[0].id);
+  });
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('.own-mats .btn-primary')]);
+  await chooser.setFiles(new URL('../../icons/icon-192.png', import.meta.url).pathname);
+  await page.waitForSelector('.own-mat');
+  for (const t of ['На пол', 'На стены']) await page.locator('.own-mat .btn', { hasText: t }).click();
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => {
+    let n = 0;
+    houseplan.view3d?.root?.traverse((o) => o.isMesh && o.userData.ref?.id === houseplan.project.rooms[0].id && o.material.map?.image?.width && n++);
+    return n >= 2;
+  });
+});
+
+test('рулетка в 3D: два клика — подпись с расстоянием, «Готово» выключает', async () => {
+  await page.evaluate(() => houseplan.view3d.ruler.toggle(true));
+  const box = await page.locator('.ruler3d').boundingBox();
+  await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.5);
+  await page.mouse.click(box.x + box.width * 0.55, box.y + box.height * 0.55);
+  await page.waitForSelector('.ruler3d-label');
+  assert.match(await page.locator('.ruler3d-label').first().textContent(), /^\d+,\d\d м/);
+  await page.locator('.ruler3d-bar .btn-primary').click();
+  assert.equal(await page.locator('.ruler3d-label').count(), 0);
+});
+
+test('телефон: панель действий с выделенным не выходит за край экрана', async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    houseplan.setViewMode('plan');
+    houseplan.ui.side.close?.();
+    houseplan.state.setSelection(houseplan.project.items.slice(0, 3).map((i) => ({ kind: 'item', id: i.id })));
+  });
+  await page.waitForTimeout(700);
+  const r = await page.evaluate(() => {
+    const b = document.querySelector('.selection-bar').getBoundingClientRect();
+    return { w: b.width, left: b.left, right: b.right, page: document.documentElement.scrollWidth };
+  });
+  assert.ok(r.w > 0 && r.left >= 0 && r.right <= 390 && r.page === 390, JSON.stringify(r));
+  await page.setViewportSize({ width: 1280, height: 820 });
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(errors, []);
 });

@@ -1,4 +1,6 @@
 /** Перекрытия (полы комнат с проёмами под лестницы) и лестницы. Крыши — в buildRoof.js. */
+import { roomMaterial } from '../../model/ownMaterials.js';
+import { photoMat } from '../photoMaterial.js';
 import * as THREE from 'three';
 import { extrudePolygon, prism3D, mergeGeometries, mesh, cylinder, box, planarUV } from '../meshUtils.js';
 import { mat, TEX } from '../materials.js';
@@ -6,7 +8,7 @@ import { FLOOR_TEXTURE } from '../textures.js';
 import { COLORS, FLOOR_MATERIALS, TREAD, stairStyle } from '../../model/defaults.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
 import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
-import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation } from '../../model/project.js';
+import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation, kneeWall } from '../../model/project.js';
 
 const levelElevationOf = (project, level) => levelElevation(project, level.id);
 import { roomUnderRoof } from '../../geometry/ceilings.js';
@@ -60,7 +62,8 @@ export function buildFloors(project, level, base, index) {
     if (!geo) continue;
     const color = (FLOOR_MATERIALS[room.floor] || FLOOR_MATERIALS.laminate).color;
     if (TEX.on) geo = planarUV(geo);
-    group.add(mesh(geo, mat(color, { roughness: 0.7, map: FLOOR_TEXTURE[room.floor] || 'laminate' }), { kind: 'room', id: room.id }, { cast: index > 0 }));
+    const own = TEX.on && roomMaterial(project, room, 'floorPhoto');
+    group.add(mesh(geo, own ? photoMat(own, 0.55) : mat(color, { roughness: 0.7, map: FLOOR_TEXTURE[room.floor] || 'laminate' }), { kind: 'room', id: room.id }, { cast: index > 0 }));
     if (ceiling) {
       const ceil = extrudePolygon(room.points, y0, y0 + CEILING_T, inner);
       if (ceil) group.add(mesh(ceil, mat(CEILING_COLOR, { roughness: 0.92 }), { kind: 'room', id: room.id }, { cast: true }));
@@ -125,6 +128,36 @@ export function buildBaseboards(project, level, base) {
   return mesh(geo, mat('#f1eee8', { roughness: 0.45 }), null, { cast: false });
 }
 
+/** Толщина слоя обоев и плитки на стене, м. */
+const PAPER_T = 0.004;
+
+/**
+ * Свои обои или плитка на стенах комнаты: тонкий слой поверх стен. Стена режется по
+ * высотам проёмов на полосы — у каждой свои разрывы у окон и дверей.
+ */
+export function buildRoomPapers(project, level, base) {
+  if (!TEX.on) return null;
+  const walls = project.walls.filter((w) => w.levelId === level.id && !wallType(w).glass);
+  const ids = new Set(walls.map((w) => w.id));
+  const top = isAttic(level) ? kneeWall(level) : level.height;
+  const ops = project.openings.filter((o) => ids.has(o.wallId)).map((o) => ({ o, y0: o.kind === 'window' ? o.sill || 0 : 0, y1: (o.kind === 'window' ? o.sill || 0 : 0) + o.height }));
+  const ys = [...new Set([0, top, ...ops.flatMap((e) => [e.y0, e.y1])].map((y) => Math.round(y * 1e4) / 1e4))].filter((y) => y >= 0 && y <= top).sort((a, b) => a - b);
+  const group = new THREE.Group();
+  for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
+    const own = roomMaterial(project, room, 'wallPhoto');
+    if (!own) continue;
+    const geos = [];
+    for (let i = 0; i + 1 < ys.length; i++) {
+      const [y0, y1] = [ys[i], ys[i + 1]];
+      const cuts = new Set(ops.filter((e) => e.y0 < y1 - 1e-3 && e.y1 > y0 + 1e-3).map((e) => e.o));
+      geos.push(...alongRoomWalls(project, level, walls, (o) => cuts.has(o), PAPER_T, (len) => new THREE.BoxGeometry(len, y1 - y0, PAPER_T), base + (y0 + y1) / 2, [room], 0));
+    }
+    const geo = planarUV(mergeGeometries(geos));
+    if (geo) group.add(mesh(geo, photoMat(own, 0.8), { kind: 'room', id: room.id }, { cast: false }));
+  }
+  return group.children.length ? group : null;
+}
+
 /** Потолочный плинтус: полоса со скосом 6 × 6 см. */
 const CORNICE = 0.06;
 /** Зазор до потолка: грани не должны совпадать (мерцание). */
@@ -162,7 +195,7 @@ export function buildCornices(project, level, base) {
  * @param cutsAt — (проём) => рвётся ли полоса на нём
  * @param make — (длина, сторона) => геометрия полосы вдоль X; сторона +1 / −1 — куда по Z комната
  */
-function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms = project.rooms.filter((r) => r.levelId === level.id)) {
+function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms = project.rooms.filter((r) => r.levelId === level.id), pad = 0.02) {
   if (!walls.length) return [];
   const doorsOf = new Map();
   for (const o of project.openings) {
@@ -176,16 +209,24 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
     const pts = room.points;
     if (pts.length < 3) continue;
     const ccw = polygonSignedArea(pts) > 0;
+    const hosts = pts.map((a, i) => {
+      const b = pts[(i + 1) % pts.length];
+      return walls.filter((w) => projectOnSegment(a, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }).dist < TOL && projectOnSegment(b, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }).dist < TOL);
+    });
+    const halfOf = (i) => Math.max(...hosts[(i + pts.length) % pts.length].map((w) => w.thickness / 2), 0);
+    // угол комнаты: внутренний — полоса короче на полтолщины соседней стены, внешний — длиннее
+    const corner = (i) => {
+      const [p, q, r] = [pts[(i - 1 + pts.length) % pts.length], pts[i % pts.length], pts[(i + 1) % pts.length]];
+      const turn = ((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x)) * (ccw ? 1 : -1);
+      const len = Math.hypot(q.x - p.x, q.y - p.y) * Math.hypot(r.x - q.x, r.y - q.y) || 1;
+      return Math.abs(turn / len) < 0.05 ? 0 : Math.sign(turn);
+    };
     for (let i = 0; i < pts.length; i++) {
       const a = pts[i];
       const b = pts[(i + 1) % pts.length];
       const L = Math.hypot(b.x - a.x, b.y - a.y);
       if (L < 0.2) continue;
-      const host = walls.filter((w) => {
-        const wa = { x: w.x1, y: w.y1 };
-        const wb = { x: w.x2, y: w.y2 };
-        return projectOnSegment(a, wa, wb).dist < TOL && projectOnSegment(b, wa, wb).dist < TOL;
-      });
+      const host = hosts[i];
       if (!host.length) continue;
       const half = Math.max(...host.map((w) => w.thickness / 2));
       const dx = (b.x - a.x) / L;
@@ -202,13 +243,13 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
         for (const o of doorsOf.get(w.id) || []) {
           const s0 = (w.x1 + wdx * (o.t - o.width / 2) - a.x) * dx + (w.y1 + wdy * (o.t - o.width / 2) - a.y) * dy;
           const s1 = (w.x1 + wdx * (o.t + o.width / 2) - a.x) * dx + (w.y1 + wdy * (o.t + o.width / 2) - a.y) * dy;
-          cuts.push([Math.min(s0, s1) - 0.02, Math.max(s0, s1) + 0.02]);
+          cuts.push([Math.min(s0, s1) - pad, Math.max(s0, s1) + pad]);
         }
       }
       cuts.sort((p, q) => p[0] - q[0]);
-      // ребро по осям стен укорачиваем на полтолщины примыкающих стен с обеих сторон
-      let from = half;
-      const to = L - half;
+      // ребро идёт по осям стен — концы подгоняем под грани соседних стен
+      let from = corner(i) * halfOf(i - 1);
+      const to = L - corner(i + 1) * halfOf(i + 1);
       const runs = [];
       for (const [c0, c1] of cuts) {
         if (c1 <= from) continue;

@@ -2,6 +2,8 @@
  * Команды уровня приложения: их вызывают кнопки, меню и горячие клавиши.
  * Каждая команда — один шаг истории.
  */
+import { arrangeItems } from '../model/arrange.js';
+import { unpackPhotos } from '../io/photoStore.js';
 import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel } from '../model/project.js';
 import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel } from '../model/operations.js';
 import { fmtLen } from '../core/format.js';
@@ -105,6 +107,15 @@ export class Commands {
   }
 
   /** Повернуть выделенное: одиночный объект — вокруг своего центра, группу — вокруг общего центра. */
+  /** Выровнять выделенные предметы (model/arrange.js) одним шагом истории. */
+  arrange(mode) {
+    const ids = new Set(this.state.selection.filter((s) => s.kind === 'item').map((s) => s.id));
+    // сначала проверяем на копии: пустой шаг в истории не нужен
+    const copy = this.project.items.filter((i) => ids.has(i.id)).map((i) => ({ ...i }));
+    if (!arrangeItems(copy, mode)) return void this.app.toast(copy.length < 3 && mode.startsWith('space') ? 'Для равных промежутков выделите три предмета или больше' : 'Предметы уже стоят ровно', 'info');
+    this.store.commit((p) => arrangeItems(p.items.filter((i) => ids.has(i.id)), mode));
+  }
+
   rotateSelection(deg) {
     const sel = this.state.selection;
     if (!sel.length) return;
@@ -351,6 +362,13 @@ export class Commands {
       raw = { ...raw };
       delete raw.models;
       unpackModels(models).then(() => this.app.view3d?.invalidate());
+    }
+    if (raw?.photos && typeof raw.photos === 'object') {
+      const { photos, ...rest } = raw;
+      raw = rest;
+      unpackPhotos(photos)
+        .then(() => this.app.view3d?.reloadPhotos())
+        .catch((err) => console.warn('Фото материалов не сохранились', err));
     }
     this._load(normalizeProject(raw), true);
   }

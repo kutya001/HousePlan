@@ -153,7 +153,7 @@ export class DrawingsView {
     );
 
     // сводка сметы
-    const srows = est.sections.map((s) => [s.title, money(s.rows.reduce((a, r) => a + r.qty * priceOf(prices, r.key), 0))]);
+    const srows = est.sections.filter((s) => !s.extra).map((s) => [s.title, money(s.rows.reduce((a, r) => a + r.qty * priceOf(prices, r.key), 0))]);
     const total = estimateTotal(est, prices);
     sheets.push({
       title: 'Сводка сметы',

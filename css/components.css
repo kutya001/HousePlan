@@ -2090,3 +2090,155 @@ body.walking .edit3d {
     max-height: 46%;
   }
 }
+
+/* ── Свои материалы, ссылка, выравнивание, рулетка в 3D ── */
+.own-mats {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.own-mats p {
+  margin: 0;
+}
+.own-mat-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+.own-mat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.own-mat-img {
+  aspect-ratio: 4 / 3;
+  border-radius: calc(var(--radius) - 2px);
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+}
+.own-mat-img span {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #22272c;
+}
+.own-mat-sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.own-mat-size {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.own-mat-size input {
+  width: 58px;
+}
+.share {
+  display: grid;
+  gap: 12px;
+}
+.share p {
+  margin: 0;
+}
+.share-url {
+  width: 100%;
+  resize: none;
+  font-size: 12px;
+  word-break: break-all;
+}
+.share-warn {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.arrange {
+  margin: 12px 0;
+}
+.arrange p {
+  margin: 0 0 6px;
+}
+.arrange-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sun-rooms ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 168px;
+  overflow: auto;
+}
+.sun-rooms li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.sun-rooms summary {
+  cursor: pointer;
+}
+.est-goods {
+  flex-basis: 100%;
+}
+.ruler3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ruler3d-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #e2571e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ruler3d-label[hidden] {
+  display: none;
+}
+.ruler3d-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  white-space: nowrap;
+  z-index: 12;
+}
+.ruler3d-bar[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .sun-rooms ul {
+    max-height: none;
+  }
+  .sun-rooms summary {
+    padding: 11px 0;
+  }
+  .ruler3d-bar .btn {
+    min-height: 40px;
+  }
+}

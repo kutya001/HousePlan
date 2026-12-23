@@ -241,9 +241,10 @@ export function projectFromTool(tool, baseExchange, check = null) {
 
 /**
  * Перенести из прежнего проекта то, чего нет в формате для ИИ:
- * место участка для солнца (широта, долгота, пояс, север), отступ, цвет забора, точку появления манекена.
+ * свои материалы (в комнатах — только ссылки на них), место участка для солнца (широта, долгота, пояс, север), отступ, цвет забора, точку появления манекена.
  */
 export function carryOver(prev, next) {
+  if (prev?.materials?.length && next) next.materials = prev.materials.map((m) => ({ ...m }));
   if (!prev?.site || !next?.site) return next;
   for (const k of ['lat', 'lon', 'tz', 'north', 'setback']) if (Number.isFinite(prev.site[k])) next.site[k] = prev.site[k];
   if (prev.site.fence?.color && next.site.fence) next.site.fence.color = prev.site.fence.color;

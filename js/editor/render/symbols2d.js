@@ -897,6 +897,152 @@ Object.assign(SYMBOLS, {
   },
 });
 
+/** Значки: кабинет, спорт и досуг, сауна. */
+Object.assign(SYMBOLS, {
+  executive_desk(ctx, w, d) {
+    plain(ctx, w, d, 0.03);
+    rr(ctx, -w * 0.28, -d * 0.42, w * 0.56, d * 0.5, 0.02);
+    ctx.stroke();
+    for (const s of [-1, 1]) line(ctx, s * w * 0.32, -d / 2, s * w * 0.32, d / 2);
+  },
+  meeting_table(ctx, w, d) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w / 2, d / 2, 0, 0, TAU);
+    fs(ctx);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w / 2 - 0.08, d / 2 - 0.08, 0, 0, TAU);
+    ctx.stroke();
+  },
+  file_cabinet(ctx, w, d) {
+    plain(ctx, w, d);
+    line(ctx, -w / 2, d / 2 - 0.05, w / 2, d / 2 - 0.05);
+    line(ctx, 0, d / 2 - 0.05, 0, d / 2);
+    for (let x = -w / 2 + 0.1; x < w / 2 - 0.05; x += 0.1) line(ctx, x, -d / 2 + 0.04, x, d * 0.2);
+  },
+  printer_stand(ctx, w, d) {
+    plain(ctx, w, d);
+    rr(ctx, -w * 0.4, -d * 0.45, w * 0.8, d * 0.75, 0.02);
+    ctx.stroke();
+    rr(ctx, -w * 0.24, d * 0.3, w * 0.48, d * 0.14, 0.01);
+    ctx.stroke();
+  },
+  safe(ctx, w, d) {
+    plain(ctx, w, d);
+    rr(ctx, -w / 2 + 0.05, -d / 2 + 0.05, w - 0.1, d - 0.1, 0.01);
+    ctx.stroke();
+    circle(ctx, 0, 0, Math.min(w, d) * 0.16);
+    ctx.stroke();
+  },
+  whiteboard(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    line(ctx, -w * 0.25, d / 2, w * 0.25, d / 2);
+  },
+  billiard(ctx, w, d) {
+    plain(ctx, w, d, 0.06);
+    ctx.save();
+    ctx.fillStyle = 'rgba(40, 132, 86, 0.6)';
+    rr(ctx, -w / 2 + 0.13, -d / 2 + 0.13, w - 0.26, d - 0.26, 0.02);
+    fs(ctx);
+    ctx.fillStyle = 'rgba(20, 22, 25, 0.85)';
+    for (const x of [-w / 2 + 0.12, 0, w / 2 - 0.12]) {
+      for (const s of [-1, 1]) {
+        circle(ctx, x, s * (d / 2 - 0.12), 0.06);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    for (let r = 0; r < 3; r++) {
+      for (let i = 0; i <= r; i++) {
+        circle(ctx, w * 0.2 + r * 0.06, (i - r / 2) * 0.07, 0.03);
+        ctx.stroke();
+      }
+    }
+  },
+  ping_pong(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    line(ctx, -w / 2, 0, w / 2, 0);
+    ctx.save();
+    ctx.lineWidth *= 2;
+    line(ctx, 0, -d / 2 - 0.02, 0, d / 2 + 0.02);
+    ctx.restore();
+  },
+  exercise_bike(ctx, w, d) {
+    rr(ctx, -w * 0.12, -d / 2, w * 0.24, d, 0.04);
+    fs(ctx);
+    for (const s of [-1, 1]) line(ctx, -w / 2, s * (d / 2 - 0.05), w / 2, s * (d / 2 - 0.05));
+    ctx.beginPath();
+    ctx.ellipse(0, -d * 0.26, w * 0.22, d * 0.12, 0, 0, TAU);
+    fs(ctx);
+    line(ctx, -w * 0.42, d * 0.28, w * 0.42, d * 0.28);
+  },
+  weight_bench(ctx, w, d) {
+    rr(ctx, -0.15, -d * 0.26, 0.3, d * 0.72, 0.05);
+    fs(ctx);
+    const y = -d / 2 + 0.36;
+    line(ctx, -w / 2, y, w / 2, y);
+    for (const s of [-1, 1]) {
+      rr(ctx, s * (w / 2 - 0.13) - 0.04, y - 0.2, 0.08, 0.4, 0.02);
+      fs(ctx);
+    }
+  },
+  dumbbell_rack(ctx, w, d) {
+    plain(ctx, w, d);
+    const n = Math.max(2, Math.floor((w - 0.16) / 0.2));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + 0.08 + ((w - 0.16) / n) * (i + 0.5);
+      line(ctx, x, -d * 0.3, x, d * 0.3);
+      for (const s of [-1, 1]) {
+        rr(ctx, x - 0.05, s * d * 0.26 - 0.03, 0.1, 0.06, 0.01);
+        ctx.stroke();
+      }
+    }
+  },
+  punching_bag(ctx, w, d) {
+    line(ctx, -w / 2, -d / 2 + 0.05, w / 2, -d / 2 + 0.05);
+    line(ctx, -w / 2, d / 2 - 0.05, w / 2, d / 2 - 0.05);
+    line(ctx, 0, -d / 2, 0, d / 2);
+    circle(ctx, 0, d * 0.1, 0.17);
+    fs(ctx);
+    circle(ctx, 0, d * 0.1, 0.07);
+    ctx.stroke();
+  },
+  wall_bars(ctx, w, d) {
+    plain(ctx, w, d, 0.01);
+    line(ctx, -w / 2, 0, w / 2, 0);
+    line(ctx, -w / 2, d * 0.3, w / 2, d * 0.3);
+  },
+  jacuzzi(ctx, w, d) {
+    plain(ctx, w, d, 0.12);
+    ctx.save();
+    ctx.fillStyle = 'rgba(95, 176, 216, 0.45)';
+    rr(ctx, -w / 2 + 0.18, -d / 2 + 0.18, w - 0.36, d - 0.36, 0.2);
+    fs(ctx);
+    ctx.restore();
+    for (const [x, y, r] of [[-0.15, 0.1, 0.05], [0.12, -0.08, 0.07], [0.2, 0.18, 0.04], [-0.1, -0.2, 0.04]]) {
+      circle(ctx, x * w, y * d, r);
+      ctx.stroke();
+    }
+  },
+  sauna_bench(ctx, w, d) {
+    plain(ctx, w, d);
+    const n = Math.max(6, Math.round(d / 0.11));
+    for (let i = 1; i < n; i++) line(ctx, -w / 2, -d / 2 + (d * i) / n, w / 2, -d / 2 + (d * i) / n);
+    ctx.save();
+    ctx.lineWidth *= 2;
+    line(ctx, -w / 2, 0, w / 2, 0);
+    ctx.restore();
+  },
+  sauna_stove(ctx, w, d) {
+    plain(ctx, w, d, 0.03);
+    for (const [x, y] of [[-0.2, -0.05], [0.05, 0.12], [0.22, -0.1], [-0.08, 0.25], [0.1, -0.02]]) {
+      circle(ctx, x * w, y * d, 0.05);
+      ctx.stroke();
+    }
+    circle(ctx, 0, -d * 0.28, 0.06);
+    fs(ctx);
+  },
+});
+
 function bed(ctx, w, d, pillows) {
   ctx.beginPath();
   ctx.rect(-w / 2, -d / 2, w, d);

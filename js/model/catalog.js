@@ -15,6 +15,8 @@ export const CATEGORIES = [
   { id: 'kitchen', name: 'Кухня' },
   { id: 'bath', name: 'Санузел' },
   { id: 'hall', name: 'Прихожая' },
+  { id: 'office', name: 'Кабинет' },
+  { id: 'leisure', name: 'Спорт и досуг' },
   { id: 'other', name: 'Разное' },
   { id: 'structure', name: 'Конструкции' },
   { id: 'mep', name: 'Инженерия' },
@@ -47,8 +49,8 @@ export const CATALOG = [
   { type: 'nightstand', name: 'Тумбочка', category: 'bedroom', w: 0.5, d: 0.4, h: 0.55, color: '#b89572', wallSnap: true },
   { type: 'wardrobe', name: 'Шкаф', category: 'bedroom', w: 1.8, d: 0.6, h: 2.3, color: '#d9cbb8', wallSnap: true },
   { type: 'dresser', name: 'Комод', category: 'bedroom', w: 1.2, d: 0.5, h: 0.85, color: '#b89572', wallSnap: true },
-  { type: 'desk', name: 'Письменный стол', category: 'bedroom', w: 1.3, d: 0.65, h: 0.75, color: '#c8b296', wallSnap: true },
-  { type: 'office_chair', name: 'Рабочее кресло', category: 'bedroom', w: 0.6, d: 0.6, h: 1.1, color: '#45484d' },
+  { type: 'desk', name: 'Письменный стол', category: 'office', w: 1.3, d: 0.65, h: 0.75, color: '#c8b296', wallSnap: true },
+  { type: 'office_chair', name: 'Рабочее кресло', category: 'office', w: 0.6, d: 0.6, h: 1.1, color: '#45484d' },
   { type: 'crib', name: 'Детская кроватка', category: 'bedroom', w: 0.7, d: 1.3, h: 0.9, color: '#f0ebe3', wallSnap: true },
   { type: 'bunk_bed', name: 'Кровать двухъярусная', category: 'bedroom', w: 1.0, d: 2.05, h: 1.75, color: '#c8a578', wallSnap: true },
   { type: 'dressing_table', name: 'Туалетный столик с зеркалом', category: 'bedroom', w: 1.0, d: 0.45, h: 0.75, color: '#e3d5c2', wallSnap: true },
@@ -79,6 +81,9 @@ export const CATALOG = [
   { type: 'bidet', name: 'Биде', category: 'bath', w: 0.37, d: 0.56, h: 0.4, color: '#f4f5f6', wallSnap: true },
   { type: 'bath_cabinet', name: 'Пенал для ванной', category: 'bath', w: 0.4, d: 0.34, h: 1.8, color: '#e9e6e1', wallSnap: true },
   { type: 'laundry_basket', name: 'Корзина для белья', category: 'bath', w: 0.42, d: 0.42, h: 0.6, color: '#cdb692' },
+  { type: 'jacuzzi', name: 'Джакузи', category: 'bath', w: 2.0, d: 2.0, h: 0.85, color: '#e9edf0' },
+  { type: 'sauna_bench', name: 'Полок для сауны', category: 'bath', w: 2.0, d: 1.2, h: 0.95, color: '#d2a873', wallSnap: true },
+  { type: 'sauna_stove', name: 'Печь для сауны', category: 'bath', w: 0.7, d: 0.7, h: 1.0, color: '#33363a', wallSnap: true },
 
   // Прихожая
   { type: 'coat_rack', name: 'Вешалка настенная', category: 'hall', w: 1.0, d: 0.28, h: 1.3, color: '#a98563', wallSnap: true, elevation: 0.7, decor: true },
@@ -86,11 +91,28 @@ export const CATALOG = [
   { type: 'hall_bench', name: 'Скамья для обуви', category: 'hall', w: 0.9, d: 0.36, h: 0.47, color: '#a98563', wallSnap: true },
   { type: 'mirror', name: 'Зеркало в рост', category: 'hall', w: 0.6, d: 0.04, h: 1.6, color: '#6f5138', wallSnap: true, elevation: 0.25, decor: true },
 
+  // Кабинет
+  { type: 'executive_desk', name: 'Стол руководителя', category: 'office', w: 1.8, d: 0.85, h: 0.76, color: '#6a4a35' },
+  { type: 'meeting_table', name: 'Стол для переговоров', category: 'office', w: 2.6, d: 1.1, h: 0.75, color: '#a9825c' },
+  { type: 'file_cabinet', name: 'Шкаф для документов', category: 'office', w: 0.9, d: 0.42, h: 1.9, color: '#8f969d', wallSnap: true },
+  { type: 'printer_stand', name: 'Принтер на тумбе', category: 'office', w: 0.6, d: 0.5, h: 0.95, color: '#c9ccd0', wallSnap: true },
+  { type: 'safe', name: 'Сейф', category: 'office', w: 0.5, d: 0.45, h: 0.7, color: '#4a4f55', wallSnap: true },
+  { type: 'whiteboard', name: 'Доска маркерная', category: 'office', w: 1.5, d: 0.05, h: 1.0, color: '#b9bec4', wallSnap: true, elevation: 0.95, decor: true },
+
+  // Спорт и досуг
+  { type: 'billiard', name: 'Бильярдный стол', category: 'leisure', w: 2.85, d: 1.6, h: 0.82, color: '#6a4226' },
+  { type: 'ping_pong', name: 'Стол для настольного тенниса', category: 'leisure', w: 2.74, d: 1.53, h: 0.76, color: '#2c5f8a' },
+  { type: 'exercise_bike', name: 'Велотренажёр', category: 'leisure', w: 0.55, d: 1.15, h: 1.3, color: '#3f4449' },
+  { type: 'weight_bench', name: 'Скамья со штангой', category: 'leisure', w: 1.6, d: 1.5, h: 1.15, color: '#33373c' },
+  { type: 'dumbbell_rack', name: 'Стойка с гантелями', category: 'leisure', w: 1.4, d: 0.5, h: 0.9, color: '#3f4449', wallSnap: true },
+  { type: 'punching_bag', name: 'Боксёрский мешок', category: 'leisure', w: 0.9, d: 1.0, h: 2.1, color: '#8a2f2a' },
+  { type: 'wall_bars', name: 'Шведская стенка', category: 'leisure', w: 0.85, d: 0.16, h: 2.3, color: '#c9a06a', wallSnap: true },
+
   // Разное
   { type: 'box', name: 'Блок / тумба', category: 'other', w: 1.0, d: 0.6, h: 0.8, color: '#c9c3b8' },
   { type: 'column', name: 'Колонна', category: 'other', w: 0.4, d: 0.4, h: 2.8, color: '#e0dcd5' },
-  { type: 'piano', name: 'Пианино', category: 'other', w: 1.5, d: 0.6, h: 1.3, color: '#2f2a28', wallSnap: true },
-  { type: 'treadmill', name: 'Беговая дорожка', category: 'other', w: 0.8, d: 1.9, h: 1.4, color: '#4a4d52' },
+  { type: 'piano', name: 'Пианино', category: 'leisure', w: 1.5, d: 0.6, h: 1.3, color: '#2f2a28', wallSnap: true },
+  { type: 'treadmill', name: 'Беговая дорожка', category: 'leisure', w: 0.8, d: 1.9, h: 1.4, color: '#4a4d52' },
 
   // Конструкции: балкон и козырёк крепятся к наружной стене снаружи дома
   { type: 'balcony', name: 'Балкон', category: 'structure', w: 3.0, d: 1.2, h: 1.0, color: '#c9c3b8', wallSnap: true, attached: true },
@@ -151,7 +173,7 @@ export const CATALOG = [
   { type: 'gazebo', name: 'Беседка', category: 'outdoor', w: 3.5, d: 3.5, h: 2.9, color: '#a77a52', outdoor: true },
   { type: 'bench', name: 'Скамейка', category: 'outdoor', w: 1.6, d: 0.55, h: 0.85, color: '#9a6b47', outdoor: true },
   { type: 'bbq', name: 'Мангал', category: 'outdoor', w: 1.0, d: 0.5, h: 0.95, color: '#3b3c3e', outdoor: true },
-  { type: 'pool', name: 'Бассейн', category: 'outdoor', w: 6, d: 3, h: 0.3, color: '#5fb0d8', outdoor: true },
+  { type: 'pool', name: 'Бассейн', category: 'outdoor', w: 6, d: 3, h: 0.15, color: '#5fb0d8', outdoor: true },
   { type: 'car', name: 'Автомобиль', category: 'outdoor', w: 4.6, d: 1.85, h: 1.5, color: '#556b8a', outdoor: true },
   { type: 'playground', name: 'Детская площадка', category: 'outdoor', w: 3, d: 2.5, h: 2.4, color: '#e2a446', outdoor: true },
   { type: 'height_mark', name: 'Отметка высоты земли', category: 'outdoor', w: 0.9, d: 0.9, h: 0.01, color: '#b4532a', outdoor: true, heightMark: true },

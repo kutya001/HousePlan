@@ -9,7 +9,7 @@ import { terrainOf, isHeightMark } from '../geometry/terrain.js';
 const levelWallHeightOf = (project, level) => levelWallHeight(level);
 import { buildSite } from './builders/buildSite.js';
 import { buildWalls } from './builders/buildWalls.js';
-import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildCornices, buildTopCeilings } from './builders/buildStructure.js';
+import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildCornices, buildRoomPapers, buildTopCeilings } from './builders/buildStructure.js';
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
@@ -58,6 +58,8 @@ export function buildScene(project, opts) {
     g.add(buildWalls(project, level.id, base, { porch: level === ground }));
     const skirting = buildBaseboards(project, level, base);
     if (skirting) g.add(skirting);
+    const papers = buildRoomPapers(project, level, base);
+    if (papers) g.add(papers);
     const cornice = buildCornices(project, level, base);
     if (cornice) g.add(cornice);
     if (i === 0) g.add(buildFoundation(project));

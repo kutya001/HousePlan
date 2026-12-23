@@ -1,6 +1,6 @@
 /** Книга Excel по смете: смета с формулами, показатели, помещения, проёмы. */
 import { buildXlsx } from './xlsx.js';
-import { priceOf, CURRENCY } from '../model/estimate.js';
+import { priceOf, estimateTotal, CURRENCY } from '../model/estimate.js';
 
 export function estimateWorkbook(project, est, prices) {
   const name = project.name || 'Проект';
@@ -14,6 +14,7 @@ export function estimateWorkbook(project, est, prices) {
     ['№', 'Наименование', 'Кол-во', 'Ед.', `Цена, ${CURRENCY}`, `Сумма, ${CURRENCY}`, 'Примечание'].map((v) => ({ v, s: 'h' })),
   ];
   const subtotals = [];
+  const goods = []; // мебель и техника — отдельный итог
   let n = 0;
   for (const sec of est.sections) {
     rows.push([null, { v: sec.title, s: 'b' }]);
@@ -28,14 +29,19 @@ export function estimateWorkbook(project, est, prices) {
     const i = rows.length + 1;
     const sum = sec.rows.reduce((s, r) => s + r.qty * priceOf(prices, r.key), 0);
     rows.push([null, { v: 'Итого по разделу', s: 'b' }, null, null, null, { v: Math.round(sum), f: `SUM(F${first}:F${last})`, s: 'mb' }]);
-    subtotals.push(`F${i}`);
+    (sec.extra ? goods : subtotals).push(`F${i}`);
     rows.push([]);
   }
-  const total = est.sections.reduce((s, sec) => s + sec.rows.reduce((a, r) => a + r.qty * priceOf(prices, r.key), 0), 0);
-  rows.push([null, { v: 'ВСЕГО', s: 'b' }, null, null, null, { v: Math.round(total), f: subtotals.join('+') || '0', s: 'mb' }]);
+  const total = estimateTotal(est, prices);
+  rows.push([null, { v: 'ВСЕГО СТРОЙКА', s: 'b' }, null, null, null, { v: Math.round(total), f: subtotals.join('+') || '0', s: 'mb' }]);
   const totalCell = `F${rows.length}`;
   if (est.summary.total > 0) {
     rows.push([null, 'За 1 м² общей площади', null, null, null, { v: Math.round(total / est.summary.total), f: `${totalCell}/${est.summary.total}`, s: 'm' }]);
+  }
+
+  if (goods.length) {
+    const all = total + estimateTotal(est, prices, true);
+    rows.push([null, { v: 'ВМЕСТЕ С МЕБЕЛЬЮ И ТЕХНИКОЙ', s: 'b' }, null, null, null, { v: Math.round(all), f: [totalCell, ...goods].join('+'), s: 'mb' }]);
   }
 
   // ── Показатели ──
@@ -59,10 +65,10 @@ export function estimateWorkbook(project, est, prices) {
   const rooms = [
     [{ v: 'Экспликация помещений', s: 't' }],
     [],
-    ['№', 'Этаж', 'Помещение', 'Площадь, м²', 'Пол', 'Тёплый пол', 'Окна на'].map((v) => ({ v, s: 'h' })),
+    ['№', 'Этаж', 'Помещение', 'Площадь, м²', 'Пол', 'Тёплый пол', 'Окна на', 'Солнце 21 декабря, ч', 'Солнце 21 июня, ч'].map((v) => ({ v, s: 'h' })),
   ];
   const r0 = rooms.length + 1;
-  for (const r of est.rooms) rooms.push([r.no, r.level, r.name, { v: r.area, s: 'n' }, r.floor, r.heated ? 'да' : '', r.windows || '']);
+  for (const r of est.rooms) rooms.push([r.no, r.level, r.name, { v: r.area, s: 'n' }, r.floor, r.heated ? 'да' : '', r.windows || '', { v: r.sunWinter, s: 'n' }, { v: r.sunSummer, s: 'n' }]);
   const r1 = rooms.length;
   rooms.push([null, null, { v: 'Всего', s: 'b' }, { v: est.rooms.reduce((a, r) => a + r.area, 0), f: `SUM(D${r0}:D${r1})`, s: 'n' }]);
 
@@ -83,7 +89,7 @@ export function estimateWorkbook(project, est, prices) {
   return buildXlsx([
     { name: 'Смета', cols: [5, 58, 11, 6, 12, 15, 34], rows, freeze: 4 },
     { name: 'Показатели', cols: [34, 14, 6], rows: info },
-    { name: 'Помещения', cols: [6, 18, 28, 13, 14, 11, 14], rows: rooms, freeze: 3 },
+    { name: 'Помещения', cols: [6, 18, 28, 13, 14, 11, 14, 20, 18], rows: rooms, freeze: 3 },
     { name: 'Проёмы', cols: [8, 40, 11, 11, 14, 8, 13, 30], rows: ops, freeze: 3 },
   ]);
 }

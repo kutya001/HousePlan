@@ -19,6 +19,8 @@ const SIT = {
   hall_bench: { h: null, z: 0, inset: 0.25 },
   blanket_box: { h: null, z: 0, inset: 0.3 },
   bunk_bed: { h: 0.46, z: 0, inset: 0.35 },
+  sauna_bench: { h: 0.46, z: 'edge', inset: 0.35 },
+  exercise_bike: { h: 0.92, z: -0.26 },
   toilet: { h: 0.42, z: 0.1 },
   bed_double: { h: null, z: 'foot', inset: 0.35 },
   bed_single: { h: null, z: 'foot', inset: 0.35 },

@@ -2,6 +2,7 @@
  * Описание редактируемых свойств для панели «Свойства».
  * Панель строит форму автоматически: каждое поле знает, как прочитать и записать значение.
  */
+import { roomSunText, SUN_DAYS } from '../geometry/roomSun.js';
 import { polygonArea } from '../core/geometry.js';
 import { fmtArea, fmtSotki, fmtElev } from '../core/format.js';
 import { LEVEL_KINDS, levelElevation, kneeWall, isBasement } from './project.js';
@@ -24,7 +25,7 @@ import { FACADE_FINISHES, roofCover, roofCoverOptions, setRoofCover } from './fi
 import { roofPeak, isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
 import { setRoofType } from './factories.js';
 import { foundationOf, FOUNDATION_TYPES, FOUNDATION_NAMES, PLINTH_NAMES } from './foundation.js';
-import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, WINDOW_DRESSINGS, doorLeaf, isGate, openingLook } from './openings.js';
+import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, WINDOW_DRESSINGS, doorLeaf, isGate, openingLook, canArchDoor, setDoorArch } from './openings.js';
 import { FENCE_NAMES, fenceOf, setFenceSide } from './fence.js';
 import { RAIL_STYLE_NAMES, railLook } from './railings.js';
 import { roofSurfaceAt, slopeAngle } from '../geometry/roofSurface.js';
@@ -233,7 +234,7 @@ export const SCHEMAS = {
     num('transom', 'Фрамуга над дверью', { min: 0, max: 1.5, step: 0.05, hint: 'Остеклённая часть над полотном; 0 — без фрамуги. Входит в высоту проёма', get: (o) => o.transom ?? 0, visible: (o) => o.kind === 'door' && !isGate(o), bulk: true }),
     { type: 'select', label: 'Остекление сбоку', options: SIDELIGHTS, get: (o) => (SIDELIGHTS[o.sidelight] ? o.sidelight : 'none'), set: (o, v) => (o.sidelight = v), visible: (o) => o.kind === 'door' && !isGate(o), bulk: true },
     { ...check('grid', 'Раскладка (шпросы)'), visible: (o) => o.kind === 'window', bulk: true },
-    { ...check('arched', 'Арочный верх'), visible: (o) => o.kind === 'window', bulk: true },
+    { ...check('arched', 'Арочный верх'), set: (o, v) => (o.kind === 'door' ? setDoorArch(o, v) : (o.arched = v)), visible: (o) => o.kind === 'window' || canArchDoor(o), bulk: true },
     { type: 'select', label: 'Шторы', options: WINDOW_DRESSINGS, get: (o) => openingLook(o).dressing, set: (o, v) => (o.dressing = v), visible: (o) => o.kind === 'window', bulk: true },
     color('dressingColor', 'Цвет штор', { get: (o) => openingLook(o).dressingColor, allowReset: true, visible: (o) => o.kind === 'window' && openingLook(o).dressing !== 'none', bulk: true }),
     color('color', (o) => (isGate(o) ? 'Цвет ворот' : 'Цвет полотна'), { get: (o) => openingLook(o).leafColor, allowReset: true, visible: (o) => o.kind === 'door' && openingLook(o).glass !== 'full', bulk: true }),
@@ -255,6 +256,8 @@ export const SCHEMAS = {
     readonly('Площадь (чистая)', (r, p) => fmtArea(roomNetArea(r, p.walls.filter((w) => w.levelId === r.levelId)))),
     readonly('Площадь по осям', (r) => fmtArea(polygonArea(r.points))),
     readonly('Окна выходят на', (r, p) => roomWindowDirections(p, r).join(', ') || 'окон нет'),
+    readonly('Солнце зимой', (r, p) => roomSunText(p, r, SUN_DAYS.winter)),
+    readonly('Солнце летом', (r, p) => roomSunText(p, r, SUN_DAYS.summer)),
   ],
   stair: [
     select('shape', 'Форма', STAIR_SHAPES, {

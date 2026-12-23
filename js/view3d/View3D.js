@@ -11,6 +11,8 @@ import { siteGeo, solarPosition, azimuthVector } from '../geometry/sun.js';
 import { highlighted } from './materials.js';
 import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
+import { Ruler3D } from './Ruler3D.js';
+import { onPhotoLoaded, forgetPhotos, setPhotoAnisotropy } from './photoMaterial.js';
 import { Sky } from './sky.js';
 import { buildMountains, setMountainLight } from './scenery.js';
 import { setQuality } from './materials.js';
@@ -78,6 +80,8 @@ export class View3D {
     this.character = new CharacterMode(this);
     this.lamps = new Lamps(this);
     this.edit = new EditCard(app, this);
+    this.ruler = new Ruler3D(app, this);
+    onPhotoLoaded(() => (this._forceDraw = true));
     // своя модель догрузилась из хранилища — пересобрать сцену
     onModelLoaded(() => this.invalidate(60));
 
@@ -149,6 +153,7 @@ export class View3D {
     // рисунки под углом — до 16× анизотропии, сколько даёт видеокарта; на «Быстро» — 2×
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy?.() || 4;
     setTextureAnisotropy(q === 'low' ? Math.min(2, maxAniso) : Math.min(q === 'high' ? 16 : 8, maxAniso));
+    setPhotoAnisotropy(q === 'low' ? 2 : Math.min(8, maxAniso));
     this.renderer.shadowMap.needsUpdate = true;
     if (this.visible) this.resize();
     this._syncPost();
@@ -470,6 +475,7 @@ export class View3D {
     }
     this.lamps.tick();
     this.edit.tick();
+    this.ruler.tick();
     this.sky.follow(this.camera);
     const e = this.camera.matrixWorld.elements;
     const p = this.camera.projectionMatrix.elements;
@@ -513,6 +519,10 @@ export class View3D {
   }
 
   keyDown(ev) {
+    if (ev.code === 'Escape' && this.ruler.active) {
+      this.ruler.toggle(false);
+      return true;
+    }
     if (ev.code === 'Escape' && this.edit.move) {
       this.edit.cancelMove();
       return true;
@@ -542,26 +552,38 @@ export class View3D {
     });
   }
 
+  /** Открыли файл с фото материалов — достать их заново. */
+  reloadPhotos() {
+    forgetPhotos();
+    this.invalidate();
+  }
+
   /** Объект проекта под курсором (без манекена). */
   pickRef(ev) {
+    return this.pickHit(ev, true)?.ref || null;
+  }
+
+  /** Точка модели под курсором: { point, object, face, ref }; refOnly — только у объектов проекта. */
+  pickHit(ev, refOnly = false) {
     if (!this.root) return null;
     const rect = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
     for (const h of ray.intersectObject(this.root, true)) {
-      if (!isShown(h.object)) continue;
+      if (!isShown(h.object) || (!refOnly && !h.object.isMesh)) continue;
       // стена, которую камера прогулки сделала прозрачной, клик не перехватывает
       if (h.object.material?.userData?.fadedFrom) continue;
       let o = h.object;
       while (o && !o.userData.ref) o = o.parent;
-      if (o) return o.userData.ref;
+      if (o || !refOnly) return Object.assign(h, { ref: o?.userData.ref || null });
     }
     return null;
   }
 
   _pick(ev) {
     if (!this.root) return;
+    if (this.ruler.active) return this.ruler.click(ev);
     // объект «в руке»: клик ставит его на место
     if (this.edit.move) return this.edit.confirmMove();
     const { state, project } = this.app;

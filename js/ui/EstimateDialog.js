@@ -3,9 +3,10 @@
  * они запоминаются в браузере), экспликация помещений, ведомость проёмов,
  * выгрузка всего в Excel.
  */
+import { fmtSunHours } from '../geometry/roomSun.js';
 import { h, icon } from './dom.js';
 import { openModal } from './feedback.js';
-import { computeEstimate, priceOf, estimateTotal, PRICE_DEFAULTS, CURRENCY } from '../model/estimate.js';
+import { computeEstimate, priceOf, estimateTotal, defaultPrice, CURRENCY } from '../model/estimate.js';
 import { estimateWorkbook } from '../io/estimateXlsx.js';
 import { download, safeName } from '../io/fileio.js';
 
@@ -45,10 +46,14 @@ export class EstimateDialog {
     // ── Смета ──
     const totalEl = h('strong', { class: 'est-total-sum' });
     const perM2 = h('span', { class: 'muted' });
+    const goodsEl = h('span', { class: 'est-goods' });
     const sync = () => {
       const t = estimateTotal(est, prices);
       totalEl.textContent = money(t);
       perM2.textContent = est.summary.total > 0 ? `≈ ${money(t / est.summary.total)} за м² общей площади` : '';
+      const g = estimateTotal(est, prices, true);
+      goodsEl.hidden = !g;
+      goodsEl.textContent = `Мебель и техника: ${money(g)} · вместе ${money(t + g)}`;
     };
     const body = h('tbody');
     for (const sec of est.sections) {
@@ -68,7 +73,7 @@ export class EstimateDialog {
           oninput: (e) => {
             const v = Number(e.target.value);
             if (!Number.isFinite(v) || v < 0) return;
-            if (v === PRICE_DEFAULTS[r.key]) delete prices[r.key];
+            if (v === defaultPrice(r.key)) delete prices[r.key];
             else prices[r.key] = v;
             savePrices(prices);
             input.classList.toggle('changed', prices[r.key] != null);
@@ -107,7 +112,7 @@ export class EstimateDialog {
           body,
         ),
       ),
-      h('div', { class: 'est-total' }, h('span', {}, 'Итого'), totalEl, perM2),
+      h('div', { class: 'est-total' }, h('span', {}, 'Итого стройка'), totalEl, perM2, goodsEl),
     );
 
     // ── Показатели ──
@@ -131,18 +136,19 @@ export class EstimateDialog {
     const rooms = h(
       'div',
       { class: 'est-pane' },
+      h('p', { class: 'muted est-note' }, 'Солнце — сколько часов в ясный день прямые лучи попадают в комнату: 21 декабря и 21 июня. Тень от деревьев и соседних домов не учитывается.'),
       h(
         'div',
         { class: 'est-scroll' },
         h(
           'table',
           { class: 'est-table' },
-          h('thead', {}, h('tr', {}, ...['№', 'Этаж', 'Помещение', 'Площадь', 'Пол', 'Тёплый пол', 'Окна на'].map((t, i) => h('th', { class: i === 3 ? 'num' : '' }, t)))),
+          h('thead', {}, h('tr', {}, ...['№', 'Этаж', 'Помещение', 'Площадь', 'Пол', 'Тёплый пол', 'Окна на', 'Солнце зимой', 'Солнце летом'].map((t, i) => h('th', { class: i === 3 ? 'num' : '' }, t)))),
           h(
             'tbody',
             {},
-            est.rooms.map((r) => h('tr', {}, h('td', {}, r.no), h('td', {}, r.level), h('td', {}, r.name), h('td', { class: 'num' }, m2(r.area)), h('td', {}, r.floor), h('td', {}, r.heated ? 'да' : ''), h('td', {}, r.windows))),
-            h('tr', { class: 'est-sec' }, h('td', { colspan: 3 }, 'Всего'), h('td', { class: 'num' }, m2(est.rooms.reduce((a, r) => a + r.area, 0))), h('td', { colspan: 3 })),
+            est.rooms.map((r) => h('tr', {}, h('td', {}, r.no), h('td', {}, r.level), h('td', {}, r.name), h('td', { class: 'num' }, m2(r.area)), h('td', {}, r.floor), h('td', {}, r.heated ? 'да' : ''), h('td', {}, r.windows), h('td', {}, fmtSunHours(r.sunWinter)), h('td', {}, fmtSunHours(r.sunSummer)))),
+            h('tr', { class: 'est-sec' }, h('td', { colspan: 3 }, 'Всего'), h('td', { class: 'num' }, m2(est.rooms.reduce((a, r) => a + r.area, 0))), h('td', { colspan: 5 })),
           ),
         ),
       ),

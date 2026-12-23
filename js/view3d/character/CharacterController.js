@@ -132,7 +132,9 @@ export class CharacterController {
 
   _step(h, input, ev, first) {
     const mag = Math.min(1, Math.hypot(input.x, input.z));
-    const speed = (input.run ? RUN : WALK) * mag;
+    // в бассейне выше колена — медленно, бегом не получится
+    const wading = this.world.waterAt(this.pos.x, this.pos.z) - this.pos.y > 0.45;
+    const speed = (wading ? WALK * 0.6 : input.run ? RUN : WALK) * mag;
     const dir = mag > 1e-3 ? { x: input.x / Math.max(mag, 1e-6), z: input.z / Math.max(mag, 1e-6) } : { x: 0, z: 0 };
     const accel = this.grounded ? 12 : 2.5;
     const k = Math.min(1, accel * h);

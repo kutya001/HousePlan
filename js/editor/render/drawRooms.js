@@ -1,4 +1,5 @@
 /** Полы комнат и подписи (название + чистая площадь). */
+import { roomMaterial } from '../../model/ownMaterials.js';
 import { THEME, floorFill } from './theme.js';
 import { FLOOR_MATERIALS } from '../../model/defaults.js';
 import { bboxOf, polygonLabelPoint } from '../../core/geometry.js';
@@ -11,7 +12,8 @@ export function drawRooms(ctx, r) {
   for (const room of rooms) {
     const mat = FLOOR_MATERIALS[room.floor] || FLOOR_MATERIALS.laminate;
     r.path(ctx, room.points);
-    ctx.fillStyle = floorFill(mat.color);
+    const own = roomMaterial(r.project, room, 'floorPhoto');
+    ctx.fillStyle = floorFill(own?.color || mat.color);
     ctx.fill();
     if (r.vp.scale > 35) {
       ctx.save();

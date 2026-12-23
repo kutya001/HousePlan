@@ -7,20 +7,20 @@
  "site": {
   "boundary": [
    [
-    -15.0,
-    -18.0
+    -15,
+    -18
    ],
    [
-    15.0,
-    -18.0
+    15,
+    -18
    ],
    [
-    15.0,
-    18.0
+    15,
+    18
    ],
    [
-    -15.0,
-    18.0
+    -15,
+    18
    ]
   ],
   "fence": true,
@@ -390,7 +390,7 @@
      "wall": "w10",
      "type": "door",
      "style": "single",
-     "width": 1.0,
+     "width": 1,
      "height": 2.1,
      "leaf": "metal",
      "offset": 1.5
@@ -423,15 +423,15 @@
      "type": "door",
      "style": "single",
      "width": 0.7,
-     "height": 2.0,
-     "offset": 1.0
+     "height": 2,
+     "offset": 1
     },
     {
      "wall": "w18",
      "type": "door",
      "style": "single",
      "width": 0.7,
-     "height": 2.0,
+     "height": 2,
      "offset": 0.75
     },
     {
@@ -484,7 +484,7 @@
      "width": 0.6,
      "height": 0.6,
      "sill": 1.5,
-     "offset": 1.0
+     "offset": 1
     },
     {
      "wall": "w4",
@@ -538,7 +538,7 @@
      "width": 2.4,
      "height": 2.3,
      "sill": 0.1,
-     "offset": 6.0
+     "offset": 6
     },
     {
      "wall": "w11",
@@ -547,7 +547,7 @@
      "width": 1.6,
      "height": 1.5,
      "sill": 0.8,
-     "offset": 3.0
+     "offset": 3
     },
     {
      "wall": "w12",
@@ -841,6 +841,330 @@
      "x": -0.5,
      "y": 4.5,
      "rotation": 0
+    },
+    {
+     "type": "wardrobe",
+     "x": -3.865,
+     "y": -3.35,
+     "rotation": 90
+    },
+    {
+     "type": "nightstand",
+     "x": -6.595,
+     "y": -4.7,
+     "rotation": 270
+    },
+    {
+     "type": "chandelier",
+     "x": -5.25,
+     "y": -3.3,
+     "rotation": 0
+    },
+    {
+     "type": "blanket_box",
+     "x": -5.25,
+     "y": -3.445,
+     "rotation": 0
+    },
+    {
+     "type": "pouf",
+     "x": -6.545,
+     "y": -3.3,
+     "rotation": 270
+    },
+    {
+     "type": "floor_lamp",
+     "x": -6.585,
+     "y": -2.86,
+     "rotation": 270
+    },
+    {
+     "type": "wardrobe",
+     "x": -0.365,
+     "y": -3.35,
+     "rotation": 90
+    },
+    {
+     "type": "nightstand",
+     "x": -2.9,
+     "y": -5.595,
+     "rotation": 0
+    },
+    {
+     "type": "chandelier",
+     "x": -1.75,
+     "y": -3.3,
+     "rotation": 0
+    },
+    {
+     "type": "blanket_box",
+     "x": -1.75,
+     "y": -3.445,
+     "rotation": 0
+    },
+    {
+     "type": "pouf",
+     "x": -3.185,
+     "y": -3.3,
+     "rotation": 270
+    },
+    {
+     "type": "floor_lamp",
+     "x": -3.225,
+     "y": -2.86,
+     "rotation": 270
+    },
+    {
+     "type": "washing_machine",
+     "x": 1.635,
+     "y": -3.35,
+     "rotation": 90
+    },
+    {
+     "type": "mirror",
+     "x": 0.085,
+     "y": -2.35,
+     "rotation": 270
+    },
+    {
+     "type": "laundry_basket",
+     "x": 0.275,
+     "y": -3.56,
+     "rotation": 270
+    },
+    {
+     "type": "bath_cabinet",
+     "x": 1.765,
+     "y": -2.85,
+     "rotation": 90
+    },
+    {
+     "type": "washing_machine",
+     "x": 2.365,
+     "y": -3.25,
+     "rotation": 270
+    },
+    {
+     "type": "mirror",
+     "x": 3.415,
+     "y": -4.15,
+     "rotation": 90
+    },
+    {
+     "type": "laundry_basket",
+     "x": 3.225,
+     "y": -2.94,
+     "rotation": 90
+    },
+    {
+     "type": "bath_cabinet",
+     "x": 2.235,
+     "y": -3.75,
+     "rotation": 270
+    },
+    {
+     "type": "wardrobe",
+     "x": 3.865,
+     "y": -3.25,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": 6.595,
+     "y": -4.8,
+     "rotation": 90
+    },
+    {
+     "type": "chandelier",
+     "x": 5.25,
+     "y": -3.3,
+     "rotation": 0
+    },
+    {
+     "type": "blanket_box",
+     "x": 5.25,
+     "y": -3.445,
+     "rotation": 0
+    },
+    {
+     "type": "pouf",
+     "x": 6.545,
+     "y": -3.3,
+     "rotation": 90
+    },
+    {
+     "type": "floor_lamp",
+     "x": 6.585,
+     "y": -3.74,
+     "rotation": 90
+    },
+    {
+     "type": "coat_rack",
+     "x": -2.95,
+     "y": 0.395,
+     "rotation": 180
+    },
+    {
+     "type": "hall_bench",
+     "x": -3,
+     "y": 0.355,
+     "rotation": 180
+    },
+    {
+     "type": "shoe_cabinet",
+     "x": 3.805,
+     "y": 3.25,
+     "rotation": 90
+    },
+    {
+     "type": "mirror",
+     "x": 1.085,
+     "y": 3.35,
+     "rotation": 270
+    },
+    {
+     "type": "chandelier",
+     "x": 1.227,
+     "y": 1.62,
+     "rotation": 0
+    },
+    {
+     "type": "stove",
+     "x": -0.95,
+     "y": 0.965,
+     "rotation": 0
+    },
+    {
+     "type": "fridge",
+     "x": -0.3,
+     "y": 1.015,
+     "rotation": 0
+    },
+    {
+     "type": "kitchen_sink",
+     "x": -4.15,
+     "y": 0.965,
+     "rotation": 0
+    },
+    {
+     "type": "chair",
+     "x": -0.9,
+     "y": 3.78,
+     "rotation": 0
+    },
+    {
+     "type": "chair",
+     "x": -0.1,
+     "y": 3.78,
+     "rotation": 0
+    },
+    {
+     "type": "chair",
+     "x": -0.9,
+     "y": 5.22,
+     "rotation": 180
+    },
+    {
+     "type": "chair",
+     "x": -0.1,
+     "y": 5.22,
+     "rotation": 180
+    },
+    {
+     "type": "range_hood",
+     "x": -0.95,
+     "y": 0.905,
+     "rotation": 0
+    },
+    {
+     "type": "microwave",
+     "x": -1.65,
+     "y": 0.85,
+     "rotation": 0
+    },
+    {
+     "type": "pendant_light",
+     "x": -0.5,
+     "y": 4.5,
+     "rotation": 0
+    },
+    {
+     "type": "wall_clock",
+     "x": -2.97,
+     "y": 0.695,
+     "rotation": 0
+    },
+    {
+     "type": "armchair",
+     "x": -6.37,
+     "y": 1.825,
+     "rotation": 270
+    },
+    {
+     "type": "tv_stand",
+     "x": 0.71,
+     "y": 4.55,
+     "rotation": 90
+    },
+    {
+     "type": "picture",
+     "x": -6.775,
+     "y": 4.5,
+     "rotation": 270
+    },
+    {
+     "type": "floor_lamp",
+     "x": -6.585,
+     "y": 5.14,
+     "rotation": 270
+    },
+    {
+     "type": "plant",
+     "x": -3,
+     "y": 5.545,
+     "rotation": 180
+    },
+    {
+     "type": "chandelier",
+     "x": -3,
+     "y": 3.3,
+     "rotation": 0
+    },
+    {
+     "type": "pouf",
+     "x": -2.6,
+     "y": 5.545,
+     "rotation": 180
+    },
+    {
+     "type": "wardrobe",
+     "x": 4.365,
+     "y": 3.35,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": 6.595,
+     "y": 2.1,
+     "rotation": 90
+    },
+    {
+     "type": "chandelier",
+     "x": 5.5,
+     "y": 3.3,
+     "rotation": 0
+    },
+    {
+     "type": "pouf",
+     "x": 5.5,
+     "y": 5.545,
+     "rotation": 180
+    },
+    {
+     "type": "floor_lamp",
+     "x": 5.94,
+     "y": 5.585,
+     "rotation": 180
     }
    ],
    "roofs": [

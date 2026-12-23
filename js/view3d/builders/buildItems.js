@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { box as plainBox, cylinder, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
-import { WOOD, DARK, WHITE, METAL, LINEN, STONE, setSoft, box, cushion, sphere, cone, legs, zcyl, xcyl, lighten, darken } from './itemParts.js';
+import { isDugPool, poolDepth, poolSteps, POOL_RIM, POOL_FREEBOARD } from '../../geometry/pool.js';
+import { tube, WOOD, DARK, WHITE, METAL, LINEN, STONE, setSoft, box, cushion, sphere, cone, legs, zcyl, xcyl, lighten, darken } from './itemParts.js';
 import { mat, glassMat, lampGlowMat, getQuality, TEX } from '../materials.js';
 import { DEG } from '../../core/geometry.js';
 import { railingGeos, beam } from './railing.js';
@@ -12,6 +13,7 @@ import { modelReady, requestModel } from '../models.js';
 import { catalogItem } from '../../model/catalog.js';
 import { OUTDOOR } from './itemsOutdoor.js';
 import { INTERIOR, INTERIOR_KIND, counter } from './itemsInterior.js';
+import { LEISURE, LEISURE_KIND } from './itemsLeisure.js';
 import { buildGate } from './buildGates.js';
 
 /**
@@ -33,6 +35,7 @@ const KINDS = {
   screen: { roughness: 0.08, metalness: 0.2 },
   mirror: { roughness: 0.05, metalness: 0.4 },
   leaf: { roughness: 0.7 },
+  water: { roughness: 0.08, metalness: 0.2 },
 };
 
 /** Основной материал предмета (его цвет из свойств). */
@@ -581,13 +584,32 @@ const B = {
     add(box(w, 0.25, d, 0, h - 0.25, 0), c);
     add(box(w - 0.06, 0.01, d - 0.06, 0, h - 0.04, 0), '#d26a2e');
   },
-  pool(add, w, d, h, c) {
-    const t = 0.25;
-    add(box(w, h, t, 0, 0, -d / 2 + t / 2), '#e2ddd3');
-    add(box(w, h, t, 0, 0, d / 2 - t / 2), '#e2ddd3');
-    add(box(t, h, d, -w / 2 + t / 2, 0, 0), '#e2ddd3');
-    add(box(t, h, d, w / 2 - t / 2, 0, 0), '#e2ddd3');
-    add(box(w - 2 * t, h * 0.8, d - 2 * t), c, { opacity: 0.85 });
+  pool(add, w, d, h, c, item) {
+    // чаша из плитки в земле, ступени для входа, вода и поручни; на этаже — стоит сверху
+    const t = POOL_RIM;
+    const dug = isDugPool(item) || item.id === 'thumb';
+    const it = { ...item, w, d, h };
+    const floor = dug ? -poolDepth(it) : 0;
+    const tile = '#d8ecf2';
+    const rim = '#e2ddd3';
+    for (const s of [-1, 1]) {
+      add(box(w, h - floor - 0.05, t, 0, floor, s * (d / 2 - t / 2)), tile, { kind: 'ceramic' });
+      add(box(t, h - floor - 0.05, d - 2 * t, s * (w / 2 - t / 2), floor, 0), tile, { kind: 'ceramic' });
+      add(box(w + 0.06, 0.05, t + 0.06, 0, h - 0.05, s * (d / 2 - t / 2)), rim);
+      add(box(t + 0.06, 0.05, d - 2 * t - 0.06, s * (w / 2 - t / 2), h - 0.05, 0), rim);
+    }
+    add(box(w - 2 * t, 0.06, d - 2 * t, 0, floor - 0.06, 0), tile, { kind: 'ceramic' });
+    if (dug) {
+      for (const st of poolSteps(it)) {
+        const { x0, x1, z0, z1 } = st.local;
+        add(box(x1 - x0, st.top - floor, z1 - z0, (x0 + x1) / 2, floor, 0), tile, { kind: 'ceramic' });
+      }
+      const x = -w / 2 + t;
+      const hz = Math.min(0.8, d / 2 - t - 0.05);
+      for (const s of [-1, 1])
+        add(tube([[x - 0.12, h, s * hz], [x - 0.1, h + 0.7, s * hz], [x + 0.15, h + 0.8, s * hz], [x + 0.5, h + 0.35, s * hz], [x + 0.6, h - 0.3, s * hz]], 0.02, 20, 8), METAL, { kind: 'chrome' });
+    }
+    add(plainBox(w - 2 * t, 0.01, d - 2 * t, 0, Math.max(0.02, h - POOL_FREEBOARD), 0), c, { opacity: 0.55, kind: 'water' });
   },
   car(add, w, d, h, c) {
     // капот — к +X (как на плане)
@@ -666,8 +688,8 @@ function vary(hex, seed) {
  * @returns {THREE.Group}
  */
 // навесы, козырьки, пергола, ограждения — виды одного предмета
-Object.assign(B, OUTDOOR, INTERIOR);
-Object.assign(ITEM_KIND, INTERIOR_KIND);
+Object.assign(B, OUTDOOR, INTERIOR, LEISURE);
+Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND);
 
 export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = null) {
   if (item.type === 'custom') return buildCustom(item, baseY, elevation);
@@ -681,7 +703,7 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
     parts.get(key).geoms.push(geom);
   };
   const fn = B[item.type] || B.box;
-  fn(add, item.w, item.d, item.h, item.color || '#c9c3b8');
+  fn(add, item.w, item.d, item.h, item.color || '#c9c3b8', item);
   const group = new THREE.Group();
   for (const p of parts.values()) {
     let g = mergeGeometries(p.geoms);

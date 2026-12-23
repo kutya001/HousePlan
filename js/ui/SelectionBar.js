@@ -26,7 +26,7 @@ export class SelectionBar {
     const c = app.commands;
     const btn = (ic, label, fn, cls = '') => h('button', { class: `sel-btn ${cls}`, onclick: fn }, icon(ic, 20), h('span', {}, label));
     const one = sel.length === 1 ? sel[0] : null;
-    const name = one ? contextTitle(app, one) : `Выделено: ${sel.length}`;
+    const name = one ? contextTitle(app, one) : `${sel.length} шт.`;
     const items = [h('span', { class: 'sel-name' }, name), btn('panel', 'Свойства', () => app.ui.side.open('properties'), 'primary')];
     // запрос ИИ по выделенному: помощник изменит только его
     items.push(btn('spark', 'ИИ', () => app.ui.side.ai.ask(one?.kind === 'site' ? { levelId: SITE_LEVEL } : app.ui.side.ai.currentTarget())));
