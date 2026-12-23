@@ -33,7 +33,7 @@ export class View3D {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // кинематографичная передача яркости: светлые стены не «выгорают», тени глубже
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 0.85;
     renderer.domElement.className = 'view3d-canvas';
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
@@ -364,7 +364,7 @@ export class View3D {
       const day = Math.max(0, Math.min(1, (p.elevation + 5) / 17));
       this.night = 1 - day;
       sunI = 2.8 * Math.max(0, Math.min(1, p.elevation / 12));
-      hemiI = 0.2 + 0.85 * day;
+      hemiI = 0.75 + 0.3 * day; // ночью — лунный свет: дом и участок угадываются
       sunC.lerpColors(new THREE.Color('#ff9a5c'), new THREE.Color('#fff3e0'), Math.max(0, Math.min(1, p.elevation / 20)));
       sky.lerpColors(new THREE.Color('#121a27'), new THREE.Color('#dde7ee'), day);
       if (p.elevation > -5 && p.elevation < 8) sky.lerp(new THREE.Color('#e9b08a'), 0.35 * (1 - Math.abs(p.elevation - 1.5) / 6.5));

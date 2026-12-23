@@ -9,9 +9,10 @@ import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
 import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation } from '../../model/project.js';
 
 const levelElevationOf = (project, level) => levelElevation(project, level.id);
+import { roomUnderRoof } from '../../geometry/ceilings.js';
 import { basementShapes } from '../../geometry/excavation.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
-import { projectOnSegment, polygonSignedArea } from '../../core/geometry.js';
+import { projectOnSegment, polygonSignedArea, polygonLabelPoint } from '../../core/geometry.js';
 import { stairRails, GUARD_HEIGHT, STRINGER_D, stairFootprintsAbove, stairFootprintsOverOpening } from '../../geometry/stairRails.js';
 import { railingMesh } from './railing.js';
 import { railLook } from '../../model/railings.js';
@@ -94,8 +95,11 @@ export function buildTopCeilings(project) {
       // над комнатой есть пол этажа выше — его перекрытие и есть потолок
       const c = room.points.reduce((a, p) => ({ x: a.x + p.x / room.points.length, y: a.y + p.y / room.points.length }), { x: 0, y: 0 });
       if (upperRooms.some((u) => pointInPolygon(c, u.points))) continue;
-      const g = extrudePolygon(room.points, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01);
-      if (g) geos.push(g);
+      // открытая часть крыши-террасы — под небом: потолок только там, где над ней крыша
+      for (const part of roomUnderRoof(project, room).parts) {
+        const g = extrudePolygon(part, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01);
+        if (g) geos.push(g);
+      }
     }
     const geo = mergeGeometries(geos);
     if (!geo) return;
@@ -132,8 +136,10 @@ const CORNICE_GAP = 0.004;
  */
 export function buildCornices(project, level, base) {
   const next = project.levels[project.levels.indexOf(level) + 1];
-  const covered = project.roofs.some((r) => r.levelId === level.id) || (next && project.rooms.some((r) => r.levelId === next.id));
-  if (isAttic(level) || !covered) return null;
+  const upper = next ? project.rooms.filter((r) => r.levelId === next.id) : [];
+  const covered = (room) => roomUnderRoof(project, room).share === 1 || upper.some((u) => pointInPolygon(polygonLabelPoint(room.points), u.points));
+  const rooms = project.rooms.filter((r) => r.levelId === level.id && covered(r));
+  if (isAttic(level) || !rooms.length) return null;
   const top = level.height; // до низа перекрытия
   const walls = project.walls.filter((w) => w.levelId === level.id && !wallType(w).glass && (w.height ?? top) >= top - 0.01);
   const shape = (len, sign) => {
@@ -146,7 +152,7 @@ export function buildCornices(project, level, base) {
     return flat;
   };
   const reaches = (o) => (o.sill ?? 0) + o.height > top - CORNICE - 0.02;
-  const geo = mergeGeometries(alongRoomWalls(project, level, walls, reaches, CORNICE, shape, base + top - CORNICE / 2 - CORNICE_GAP));
+  const geo = mergeGeometries(alongRoomWalls(project, level, walls, reaches, CORNICE, shape, base + top - CORNICE / 2 - CORNICE_GAP, rooms));
   if (!geo) return null;
   return mesh(geo, mat('#f6f4f0', { roughness: 0.7 }), null, { cast: false });
 }
@@ -156,7 +162,7 @@ export function buildCornices(project, level, base) {
  * @param cutsAt — (проём) => рвётся ли полоса на нём
  * @param make — (длина, сторона) => геометрия полосы вдоль X; сторона +1 / −1 — куда по Z комната
  */
-function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y) {
+function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms = project.rooms.filter((r) => r.levelId === level.id)) {
   if (!walls.length) return [];
   const doorsOf = new Map();
   for (const o of project.openings) {
@@ -166,7 +172,7 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y) {
   }
   const geos = [];
   const TOL = 0.015;
-  for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
+  for (const room of rooms) {
     const pts = room.points;
     if (pts.length < 3) continue;
     const ccw = polygonSignedArea(pts) > 0;

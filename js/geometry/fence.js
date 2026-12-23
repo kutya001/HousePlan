@@ -6,7 +6,7 @@ import { DEG, projectOnSegment } from '../core/geometry.js';
 import { SITE_LEVEL } from '../model/project.js';
 import { fenceSide, isFenceGate } from '../model/fence.js';
 
-const NEAR = 0.6; // ворота ближе этого к линии забора — стоят в заборе
+export const NEAR = 0.6; // ворота ближе этого к линии забора — стоят в заборе
 
 /** Ворота и калитки, стоящие на стороне a → b: отрезки вдоль стороны [s0, s1]. */
 function gateSpans(project, a, b) {

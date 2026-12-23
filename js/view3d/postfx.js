@@ -14,6 +14,10 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+/** Порог свечения днём и ночью (линейная яркость до сведения тонов). */
+export const BLOOM_DAY = 2.4;
+const BLOOM_NIGHT = 0.6;
+
 /** GTAO без неба, гор, травы и прозрачного: стекло и окружение не дают затенения. */
 class HouseGTAOPass extends GTAOPass {
   _overrideVisibility() {
@@ -91,8 +95,9 @@ export class PostFX {
       this.composer.addPass(this.gtao);
     }
     if (this.opts.fx) {
-      // свечение только у по-настоящему ярких мест: порог выше белой стены на солнце
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.16, 0.45, 0.95);
+      // свечение только у по-настоящему ярких мест: блики и диск солнца. Яркость считается до
+      // сведения тонов, белая стена на солнце там ≈ 1,5 — порог ниже заливал дом белой дымкой
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.16, 0.45, BLOOM_DAY);
       this.composer.addPass(this.bloom);
     }
     this.composer.addPass(new OutputPass());
@@ -106,7 +111,7 @@ export class PostFX {
   setNight(night) {
     if (!this.bloom) return;
     this.bloom.strength = 0.16 + 0.5 * night;
-    this.bloom.threshold = 0.95 - 0.35 * night;
+    this.bloom.threshold = BLOOM_DAY + (BLOOM_NIGHT - BLOOM_DAY) * night;
   }
 
   setSize(w, h) {

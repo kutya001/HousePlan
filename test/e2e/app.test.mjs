@@ -403,6 +403,25 @@ test('готовые дома: библиотека в «Пресетах» за
   assert.equal(s.issues, 0);
 });
 
+test('каталог: у каждого предмета раздела — объёмная картинка, в свойствах — тоже', async () => {
+  await page.evaluate(() => houseplan.ui.side.open('catalog'));
+  await page.click('.chip[data-cat="kitchen"]');
+  await page.waitForFunction(() => {
+    const cards = [...document.querySelectorAll('.catalog-card')];
+    cards.find((c) => !c.querySelector('img.is-3d'))?.scrollIntoView();
+    return cards.length > 5 && cards.every((c) => c.querySelector('img.is-3d')?.naturalWidth > 0);
+  });
+  const urls = await page.$$eval('.catalog-card img', (l) => l.map((i) => i.src));
+  assert.equal(new Set(urls).size, urls.length, 'картинки повторяются');
+  await page.evaluate(() => {
+    const it = houseplan.project.items[0];
+    houseplan.state.select({ kind: 'item', id: it.id });
+    houseplan.ui.side.open('props');
+  });
+  await page.waitForSelector('.item-look img');
+  await page.evaluate(() => houseplan.state.clearSelection());
+});
+
 test('версия видна в строке состояния, клик открывает список изменений', async () => {
   const v = await page.evaluate(async () => (await import('./js/version.js')).APP_VERSION);
   assert.equal(await page.textContent('.status-version'), `v${v}`);

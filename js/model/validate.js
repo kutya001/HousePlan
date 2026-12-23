@@ -15,13 +15,15 @@ import { stairLayout } from '../geometry/stairGeometry.js';
 import { levelFootprints } from '../geometry/roomDetect.js';
 import { porchSteps, outsideSide } from '../geometry/porch.js';
 import { cellarEntries } from '../geometry/cellarEntry.js';
-import { rectCorners, circlePolygon, pointInPolygon, polygonArea, polygonSignedArea, clipPolygonHalfPlane, bboxOf, dist, add, mul, segmentIntersect, projectOnSegment, polygonLabelPoint } from '../core/geometry.js';
+import { rectCorners, circlePolygon, pointInPolygon, polygonArea, polygonSignedArea, clipPolygonHalfPlane, bboxOf, dist, add, mul, segmentIntersect, projectOnSegment, polygonLabelPoint, distToPolygonEdges } from '../core/geometry.js';
 import { catalogItem } from './catalog.js';
 import { stairStyle, TREAD } from './defaults.js';
 import { SITE_LEVEL, groundLevel, getLevel, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic } from './project.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
 import { isGate } from './openings.js';
+import { isFenceGate } from './fence.js';
+import { NEAR } from '../geometry/fence.js';
 
 const OPENING_LABEL = { door: 'Дверь', window: 'Окно', arch: 'Проём', opening: 'Проём' };
 
@@ -888,7 +890,9 @@ function checkSite(project, ground, geomsOf, push) {
         fix: { label: 'Отодвинуть', kind: 'move', itemId: it.id, dx: po.n.x * k, dy: po.n.y * k },
       });
     }
-    if (boundary?.length >= 3 && !pointInPolygon({ x: it.x, y: it.y }, boundary)) {
+    // ворота и калитка стоят на самой линии забора — это не «за участком»
+    const inFence = isFenceGate(it) && boundary?.length >= 3 && distToPolygonEdges(it, boundary) <= NEAR;
+    if (boundary?.length >= 3 && !inFence && !pointInPolygon({ x: it.x, y: it.y }, boundary)) {
       push({
         id: `so:${it.id}`,
         level: 'warn',

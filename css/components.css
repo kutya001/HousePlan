@@ -581,6 +581,26 @@ kbd {
   background: var(--paper);
   margin-bottom: 4px;
 }
+.catalog-thumb.is-3d,
+.item-look-img {
+  object-fit: contain;
+  background: radial-gradient(circle at 50% 38%, #fbfcfd, #dfe4e9);
+}
+[data-theme='dark'] .catalog-thumb.is-3d,
+[data-theme='dark'] .item-look-img {
+  background: radial-gradient(circle at 50% 38%, #59636f, #353d47);
+}
+.item-look {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+.item-look-img {
+  width: 100%;
+  max-width: 220px;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius);
+}
 .catalog-name {
   font-size: var(--fs-s);
   font-weight: 500;

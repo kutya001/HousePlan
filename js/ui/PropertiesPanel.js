@@ -1,6 +1,7 @@
 /**
  * Свойства выделенного объекта. Без выделения — параметры этажа и проекта.
  */
+import { itemThumb } from './itemThumb.js';
 import { h, icon, clear } from './dom.js';
 import { renderForm } from './Form.js';
 import { SCHEMAS, LEVEL_SCHEMA, PROJECT_SCHEMA } from '../model/schemas.js';
@@ -64,14 +65,27 @@ export class PropertiesPanel {
     this._refreshTitle = () => {
       const t = getTarget();
       if (t) titleEl.textContent = this._title(ref, t);
+      if (t && ref.kind === 'item') this._syncThumb(t);
     };
+    // вид предмета с его размерами и цветом; своя .glb-модель грузится отдельно — без картинки
+    this.thumbBox = ref.kind === 'item' && target.type !== 'custom' ? h('div', { class: 'item-look' }) : null;
+    this.thumbKey = '';
+    if (this.thumbBox) this._syncThumb(target);
     const schema = SCHEMAS[ref.kind] || [];
     const form = renderForm(schema, getTarget, () => app.project, (field, value) => {
       app.store.commit((p) => field.set(getEntity(p, ref.kind, ref.id), value, p));
       if (field.rebuild) this.render();
     });
     this.forms.push(form);
-    this.root.append(h('div', { class: 'panel-head' }, titleEl), form.el, this._actions(ref));
+    this.root.append(h('div', { class: 'panel-head' }, titleEl), this.thumbBox || '', form.el, this._actions(ref));
+  }
+
+  /** Картинка в свойствах — заново, только если изменился вид предмета. */
+  _syncThumb(it) {
+    const key = [it.type, it.w, it.d, it.h, it.color].join('|');
+    if (!this.thumbBox || key === this.thumbKey) return;
+    this.thumbKey = key;
+    this.thumbBox.replaceChildren(itemThumb(it, 'item-look-img'));
   }
 
   _title(ref, e) {
