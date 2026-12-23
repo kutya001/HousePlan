@@ -14,7 +14,9 @@ export async function openApp({ view = 'split', viewport = { width: 1280, height
   page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => {
-    if (m.type() === 'error' && !/ERR_FAILED|fonts\.g/.test(m.text())) errors.push(m.text());
+    // адрес — в тексте: иначе не видно, что именно не загрузилось (шрифты Google в тестах не нужны)
+    const text = `${m.text()} ${m.location()?.url || ''}`.trim();
+    if (m.type() === 'error' && !/ERR_FAILED|fonts\.g/.test(text)) errors.push(text);
   });
   await page.route('**/fonts.googleapis.com/**', (r) => r.abort());
   await page.route('**/fonts.gstatic.com/**', (r) => r.abort());
