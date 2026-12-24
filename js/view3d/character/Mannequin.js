@@ -17,6 +17,16 @@ const FOREARM = 0.25;
 
 const bodyMat = new THREE.MeshStandardMaterial({ color: '#dcb88d', roughness: 0.55, metalness: 0 });
 const jointMat = new THREE.MeshStandardMaterial({ color: '#b48a5e', roughness: 0.5, metalness: 0 });
+// отдельные прозрачные материалы: менять прозрачность у одного — значит каждый раз пересобирать его программу
+const GHOST = new Map(
+  [bodyMat, jointMat].map((m) => {
+    const g = m.clone();
+    Object.assign(g, { transparent: true, opacity: 0.3, depthWrite: false });
+    return [m, g];
+  }),
+);
+const SOLID = new Map([...GHOST].map(([m, g]) => [g, m]));
+export const mannequinMaterials = [...GHOST.keys(), ...GHOST.values()];
 
 function part(geo, material = bodyMat) {
   const m = new THREE.Mesh(geo, material);
@@ -142,12 +152,9 @@ export class Mannequin {
   setGhost(on) {
     if (on === this._ghost) return;
     this._ghost = on;
-    for (const m of [bodyMat, jointMat]) {
-      m.transparent = on;
-      m.opacity = on ? 0.3 : 1;
-      m.depthWrite = !on;
-      m.needsUpdate = true;
-    }
+    this.root.traverse((o) => {
+      if (o.isMesh) o.material = (on ? GHOST : SOLID).get(o.material) || o.material;
+    });
   }
 
   /** Голова и шея не мешают камере от первого лица. */

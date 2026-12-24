@@ -13,6 +13,9 @@ import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
 import { Placer3D } from './Placer3D.js';
 import { Batcher } from './batcher.js';
+import { PartCache } from './PartCache.js';
+import { WarmUp } from './warmup.js';
+import { Pace } from './pace.js';
 import { HiddenObjects } from './HiddenObjects.js';
 import { Mirrors } from './mirrors.js';
 import { applyXray } from './xray.js';
@@ -37,7 +40,8 @@ export class View3D {
     this.dirty = true;
     this.framedOnce = false;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    // у ноутбука часто две видеокарты: без просьбы браузер берёт слабую встроенную
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     // на телефонах ограничиваем плотность — плавнее и экономнее
     renderer.setPixelRatio(Math.min(app.state.coarse ? 1.5 : 2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
@@ -90,7 +94,10 @@ export class View3D {
     this.hidden = new HiddenObjects(this);
     this.lamps = new Lamps(this);
     this.batcher = new Batcher();
+    this.parts = new PartCache(); // готовые части сцены: пересобирается только изменившееся
     this.mirrors = new Mirrors(this);
+    this.warm = new WarmUp(this);
+    this.pace = new Pace(() => this.resize());
     // тени пересчитываем, только когда в сцене что-то сдвинулось, а не на каждый поворот камеры
     renderer.shadowMap.autoUpdate = false;
     this.placer = new Placer3D(app, this);
@@ -107,15 +114,13 @@ export class View3D {
 
     this._bindEvents();
     const bus = app.bus;
-    // кадр перерисовывается, когда что-то меняется: камера, проект, настройки, выделение, ввод.
+    // кадр перерисовывается, когда что-то меняется: камера, проект, настройки, выделение.
+    // Движение мыши само по себе — нет: иначе 3D рисовалось без остановки, пока чертят на плане.
     // В покое — раз в полсекунды: видеокарта не греется впустую (обработка кадра тяжёлая)
     this._forceDraw = true;
-    this._wake = 0;
     this._lastDraw = 0;
     this._lastSig = '';
     for (const ev of ['project:changed', 'settings:changed', 'selection:changed', 'level:changed']) bus.on(ev, () => (this._forceDraw = true));
-    const wake = () => (this._wake = performance.now() + 1200);
-    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) window.addEventListener(ev, wake, { passive: true });
     // во время перетаскивания пересобираем реже — план остаётся отзывчивым
     bus.on('project:changed', ({ reason }) => this.invalidate(reason === 'gesture' ? 160 : 30));
     // разрез по этажу — видимость готовых групп, без пересборки
@@ -154,10 +159,7 @@ export class View3D {
    */
   applyQuality() {
     const q = this.app.state.settings.quality || 'medium';
-    const coarse = this.app.state.coarse;
-    const dpr = window.devicePixelRatio || 1;
-    const cap = q === 'low' ? 1 : q === 'high' ? (coarse ? 2 : 2.5) : coarse ? 1.5 : 2;
-    this.renderer.setPixelRatio(Math.min(cap, dpr));
+    this.pace.reset();
     this.renderer.shadowMap.type = q === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     const size = q === 'low' ? 1024 : q === 'high' ? 4096 : 2048;
     const shadow = this.sun.shadow;
@@ -176,6 +178,16 @@ export class View3D {
     this.renderer.shadowMap.needsUpdate = true;
     if (this.visible) this.resize();
     this._syncPost();
+  }
+
+  /** Плотность точек: по качеству, размеру окна и тому, успевает ли компьютер (pace.js). */
+  _ratio(w, h) {
+    const q = this.app.state.settings.quality || 'medium';
+    const { coarse } = this.app.state;
+    const cap = q === 'low' ? 1 : q === 'high' ? (coarse ? 2 : 2.5) : coarse ? 1.5 : 2;
+    // большой экран: не больше 4 млн точек (на «Высокой» — 8), дальше разницы не видно
+    const fit = Math.sqrt((q === 'high' ? 8e6 : 4e6) / (w * h));
+    return Math.min(cap, window.devicePixelRatio || 1, fit) * (q === 'medium' ? this.pace.scale : 1);
   }
 
   /**
@@ -205,7 +217,7 @@ export class View3D {
         // пока грузилось, настройки могли поменять
         const cur = this.app.state.settings;
         if ((cur.quality || 'medium') !== 'low' && (cur.ao !== false || cur.fx !== false)) {
-          this.post = new PostFX(this.renderer, this.scene, this.camera, { ao: cur.ao !== false, fx: cur.fx !== false });
+          this.post = new PostFX(this.renderer, this.scene, this.camera, { ao: cur.ao !== false, fx: cur.fx !== false, detail: cur.quality === 'high' ? 1 : 0.6 });
           this.post.setNight(this.night || 0);
           this.resize();
         }
@@ -274,20 +286,13 @@ export class View3D {
     }
   }
 
-  /**
-   * Объединить сетки (batcher.js) — чуть погодя после пересборки (время ставит rebuild):
-   * пока объект тащат по плану, сцена пересобирается несколько раз в секунду.
-   */
-  _batchLater(now) {
-    if (!this._batchAt || now < this._batchAt || this.edit.move) return;
-    this._batchAt = 0;
+  /** Объединить сетки (batcher.js) — сразу: мелкие исходные тогда вовсе не грузятся в видеокарту. */
+  _batch() {
     const moving = new Set();
     for (const parts of this.doors.nodes.values()) for (const p of parts) moving.add(p.node);
-    this.mirrors.off(); // у зеркала с отражением временный материал
     this.batcher.build(this.root, moving);
     const s = this.app.state;
     applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
-    this._forceDraw = true;
   }
 
   /** В разрезе и без крыш комнаты открыты небу: свет от окон — вполсилы. */
@@ -316,15 +321,46 @@ export class View3D {
     this.lamps?._assign();
   }
 
+  /**
+   * Сетки не дальше reach от точки — по ним камера прогулки ищет стены перед собой. Лучу не нужно
+   * каждый кадр обходить весь дом и участок.
+   */
+  near(p, reach = 11) {
+    if (!this._solid) {
+      this._solid = [];
+      this.root.updateMatrixWorld(true);
+      this.root.traverse((o) => {
+        if (!o.isMesh || o.userData.batch || o.isInstancedMesh) return;
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        // с готовой коробкой луч отсеивает сетку сразу, не перебирая её треугольники
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        this._solid.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) });
+      });
+    }
+    return this._solid.filter(({ s }) => s.center.distanceTo(p) < s.radius + reach).map((x) => x.o);
+  }
+
+  /** Снять с сеток всё временное — подсветку, прозрачность, отражения: они могут пойти в новую сцену. */
+  _unmark() {
+    for (const m of this.highlightedMeshes) m.material = m.userData.baseMaterial;
+    this.highlightedMeshes = [];
+    this.character.cam?.resetFade();
+    this.mirrors.off();
+    this.placer.showOriginal();
+    this.edit.resetMove();
+  }
+
   rebuild() {
     this._forceDraw = true;
     this.dirty = false;
     const { state, project } = this.app;
-    if (this.root) {
-      this.scene.remove(this.root);
-      disposeTree(this.root);
-    }
     const s = state.settings;
+    this._unmark();
+    this.batcher.release();
+    // «рентген» перекрашивает сами сетки: такие части назад не берём
+    if (s.mepView || this._xray) this.parts.clear();
+    this._xray = !!s.mepView;
+    const was = this.root;
     this.root = buildScene(project, {
       activeLevelId: state.activeLevelId,
       cutaway: s.cutaway || this.character.cutaway,
@@ -333,7 +369,12 @@ export class View3D {
       textures: s.textures !== false,
       layers: s,
       edges: s.edges,
-    });
+    }, this.parts);
+    // в прежней сцене осталось только то, что не пригодилось
+    if (was) {
+      this.scene.remove(was);
+      disposeTree(was);
+    }
     // «рентген» инженерных сетей — вместо обычных материалов
     if (s.mepView) applyXray(this.root, project, s.mepView, this.app.ui.mep.routes());
     else if (getQuality() !== 'low') applyDaylight(this.root, project);
@@ -355,8 +396,9 @@ export class View3D {
     this.doors.attach(this.root);
     this.hidden.apply();
     this.mirrors.collect(this.root);
-    this.batcher.clear();
-    this._batchAt = performance.now() + 140;
+    this._batch();
+    this._solid = null;
+    this.warm.schedule();
     this.character.onProjectChanged();
     this.edit.onRebuilt();
     // первый дом в пустом проекте — показать его крупно
@@ -513,6 +555,7 @@ export class View3D {
     const rect = this.container.getBoundingClientRect();
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
+    this.renderer.setPixelRatio(this._ratio(w, h));
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
@@ -545,17 +588,21 @@ export class View3D {
     this.placer.tick();
     this.ruler.tick();
     this.sky.follow(this.camera);
-    this._batchLater(now);
     const e = this.camera.matrixWorld.elements;
     const p = this.camera.projectionMatrix.elements;
     const sig = `${e[0].toFixed(5)},${e[1].toFixed(5)},${e[2].toFixed(5)},${e[8].toFixed(5)},${e[9].toFixed(5)},${e[12].toFixed(4)},${e[13].toFixed(4)},${e[14].toFixed(4)},${p[0].toFixed(5)},${p[5].toFixed(5)}`;
-    if (this._forceDraw || doorsMoving || this.walking || now < this._wake || sig !== this._lastSig || now - this._lastDraw > 500) {
-      if (this._forceDraw || doorsMoving || this.walking || this.placer.active || this.edit.move) this.renderer.shadowMap.needsUpdate = true;
+    const busy = doorsMoving || this.walking || sig !== this._lastSig;
+    if (this._forceDraw || busy || now - this._lastDraw > 500) {
+      if (this._forceDraw || doorsMoving || (this.walking && this.character.stirring) || this.placer.active || this.edit.move) this.renderer.shadowMap.needsUpdate = true;
       this._draw();
       this._forceDraw = false;
       this._lastDraw = now;
       this._lastSig = sig;
     }
+    // успевает ли компьютер — судим по камере, которая движется несколько кадров подряд
+    this.pace.tick(busy && this._busy ? now - this._tickAt : null);
+    this._busy = busy;
+    this._tickAt = now;
     requestAnimationFrame(this._loop);
   }
 

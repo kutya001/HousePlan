@@ -91,7 +91,15 @@ export class Placer3D {
   }
 
   _hideOriginal(hide) {
-    for (const m of this.view.refMeshes.get(`item:${this.editing}`) || []) m.visible = !hide;
+    if (!hide) return this.showOriginal();
+    this.hiddenMeshes = this.view.refMeshes.get(`item:${this.editing}`) || [];
+    for (const m of this.hiddenMeshes) m.visible = false;
+  }
+
+  /** Вернуть модель, спрятанную на время перемещения (сцена может взять её и дальше). */
+  showOriginal() {
+    for (const m of this.hiddenMeshes || []) m.visible = true;
+    this.hiddenMeshes = null;
   }
 
   /** Сцена пересобрана (чужая правка): предмет мог исчезнуть, а его модель — новая. */

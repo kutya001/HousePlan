@@ -24,6 +24,12 @@ const BLOOM_NIGHT = 0.6;
  * комнатных растений на стене светились белые «осколки».
  */
 class HouseGTAOPass extends GTAOPass {
+  /** Тень в углах мягкая: считать её в каждой точке экрана ни к чему, а стоит она трети кадра. */
+  setSize(w, h) {
+    const k = this.detail ?? 1;
+    super.setSize(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+  }
+
   _overrideVisibility() {
     super._overrideVisibility();
     const cache = this._visibilityCache;
@@ -76,7 +82,7 @@ void main() {
 
 export class PostFX {
   /**
-   * @param opts { ao: boolean, fx: boolean } — затенение и «киношная» обработка
+   * @param opts { ao, fx } — затенение и «киношная» обработка; detail — доля точек для затенения
    */
   constructor(renderer, scene, camera, opts = {}) {
     this.renderer = renderer;
@@ -91,6 +97,7 @@ export class PostFX {
     this.opts = { ao: !!opts.ao, fx: !!opts.fx };
     if (this.opts.ao) {
       this.gtao = new HouseGTAOPass(scene, camera, size.x, size.y);
+      this.gtao.detail = opts.detail ?? 1;
       this.gtao.output = GTAOPass.OUTPUT.Default;
       this.gtao.blendIntensity = 0.75;
       // радиус в метрах: углы комнат и стык мебели с полом, без «грязи» на больших плоскостях
@@ -116,6 +123,11 @@ export class PostFX {
     if (!this.bloom) return;
     this.bloom.strength = 0.16 + 0.3 * night;
     this.bloom.threshold = BLOOM_DAY + (BLOOM_NIGHT - BLOOM_DAY) * night;
+  }
+
+  /** Буфер, в который рисуется сцена. */
+  get target() {
+    return this.composer.renderTarget1;
   }
 
   setSize(w, h) {

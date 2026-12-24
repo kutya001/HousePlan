@@ -218,11 +218,16 @@ export class EditCard {
     if (!mv) return;
     this.move = null;
     this.view.batcher.move(mv.roots.map((r) => r.obj), false);
-    for (const r of mv.roots) {
+    this.resetMove(mv);
+    this.render();
+  }
+
+  /** Модель, которую вели за указателем, — на место: в новой сцене она встанет там, где в проекте. */
+  resetMove(mv = this.move) {
+    for (const r of mv?.roots || []) {
       r.obj.position.x = r.x;
       r.obj.position.z = r.z;
     }
-    this.render();
   }
 
   // ── Поставить из каталога ──

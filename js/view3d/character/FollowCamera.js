@@ -10,11 +10,11 @@ import { isShown } from '../SceneBuilder.js';
 
 const MIN_DIST = 1.1;
 const MAX_DIST = 9;
-const SEE_THROUGH = new Set(['wall', 'opening', 'item', 'stair']);
+export const SEE_THROUGH = new Set(['wall', 'opening', 'item', 'stair']);
 const HOLD = 0.45; // сколько секунд помнить препятствие: камера не «качается» туда-сюда
 const fadeCache = new Map();
 
-function faded(material) {
+export function faded(material) {
   if (!fadeCache.has(material.uuid)) {
     const m = material.clone();
     m.transparent = true;
@@ -96,7 +96,7 @@ export class FollowCamera {
 
   /**
    * @param head — мировая точка головы манекена; eye — глаз
-   * @param obstacles — объект сцены для проверки стен между камерой и манекеном
+   * @param obstacles — сетки сцены рядом с манекеном: стены между ним и камерой
    */
   update(dt, head, eye, obstacles) {
     const cam = this.camera;
@@ -117,7 +117,7 @@ export class FollowCamera {
     if (obstacles) {
       this._ray.set(piv, dir);
       this._ray.far = want + 0.2;
-      const hits = this._ray.intersectObject(obstacles, true);
+      const hits = this._ray.intersectObjects(obstacles, false);
       for (const h of hits) {
         const m = h.object;
         if (!m.isMesh || m.userData.character || !isShown(m)) continue;
@@ -155,7 +155,7 @@ export class FollowCamera {
         if (len < 0.2) continue;
         this._ray.set(cam.position, d.multiplyScalar(1 / len));
         this._ray.far = len - 0.15;
-        for (const h of this._ray.intersectObject(obstacles, true)) {
+        for (const h of this._ray.intersectObjects(obstacles, false)) {
           const m = h.object;
           if (!m.isMesh || !isShown(m)) continue;
           let o = m;

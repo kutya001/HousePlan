@@ -54,39 +54,66 @@ export class Batcher {
   constructor() {
     this.entries = [];
     this.byMesh = new Map();
+    this.bins = new Map(); // ключ → { mesh, list, entries } — из прошлой сборки
+    this.groups = [];
+    this.root = null;
+  }
+
+  /**
+   * Перед пересборкой сцены: всё вынутое — на место, исходные сетки — снова видны камере,
+   * общие сетки уходят из старой сцены, но остаются в памяти: неизменившиеся пригодятся.
+   */
+  release() {
+    for (const e of this.entries) {
+      if (e.off) this._put(e, false);
+      e.moved = false;
+      e.mesh.layers.set(0);
+    }
+    for (const g of this.groups) {
+      g.removeFromParent();
+      g.clear();
+    }
+    this.groups = [];
     this.root = null;
   }
 
   /**
    * Объединить сцену. @param skip — узлы, которые двигаются сами (створки дверей)
-   * @returns {{ before, after }} сколько сеток рисовалось и сколько теперь
+   * @returns {{ before, after, kept }} сколько сеток рисовалось, сколько теперь, сколько взято прежних
    */
   build(root, skip = new Set()) {
-    this.clear();
+    this.release();
     this.root = root;
     root.updateMatrixWorld(true);
     const bins = new Map();
     let before = 0;
-    const visit = (o, home) => {
+    const visit = (o, home, item) => {
       if (skip.has(o)) return;
+      // мебель и дом — в разных сетках: правка мебели не трогает стены, и наоборот
+      item ||= o.userData.ref?.kind === 'item';
       const line = o.isLineSegments && o.material === edgeMaterial;
       if (line || (o.isMesh && this._fits(o))) {
         before++;
         const m = o.material;
         const bake = !line && canBake(m);
         const key = line ? 'edges' : bake ? bakeKey(m) : m.uuid;
-        const id = [home.key, key, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.noAO].join('#');
+        const id = [home.key, item, key, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.noAO].join('#');
         if (!bins.has(id)) bins.set(id, { home, list: [], line, bake, material: line ? m : bake ? bakedMaterial(key, m) : m, sample: o });
         bins.get(id).list.push(o);
       }
-      for (const c of o.children) visit(c, home);
+      for (const c of o.children) visit(c, home, item);
     };
     for (const ch of [...root.children]) {
       const level = ch.userData.levelIndex;
-      visit(ch, { key: `${level ?? 'site'}|${!!ch.userData.isRoof}`, level, isRoof: !!ch.userData.isRoof, indoor: ch.userData.indoor });
+      visit(ch, { key: `${level ?? 'site'}|${!!ch.userData.isRoof}`, level, isRoof: !!ch.userData.isRoof }, false);
     }
+    const old = this.bins;
+    this.bins = new Map();
+    this.entries = [];
+    this.byMesh.clear();
     const groups = new Map();
-    for (const bin of bins.values()) {
+    let kept = 0;
+    for (const [id, bin] of bins) {
       if (bin.list.length < 2 && !bin.bake) continue; // одиночку объединять не с чем
       if (!groups.has(bin.home.key)) {
         const g = new THREE.Group();
@@ -94,14 +121,30 @@ export class Batcher {
         Object.assign(g.userData, { batch: true, levelIndex: bin.home.level, isRoof: bin.home.isRoof });
         groups.set(bin.home.key, g);
       }
-      groups.get(bin.home.key).add(this._merge(bin));
+      const was = old.get(id);
+      let done;
+      if (was && was.material === bin.material && same(was.list, bin.list)) {
+        done = was;
+        old.delete(id);
+        kept++;
+      } else done = { ...this._merge(bin), list: bin.list, material: bin.material };
+      this.bins.set(id, done);
+      for (const e of done.entries) {
+        this.entries.push(e);
+        this.byMesh.set(e.mesh, e);
+        e.mesh.layers.set(HIDDEN);
+      }
+      groups.get(bin.home.key).add(done.mesh);
     }
+    for (const b of old.values()) b.mesh.geometry.dispose();
     let after = before - this.entries.length;
     for (const g of groups.values()) {
       after += g.children.length;
       root.add(g);
+      this.groups.push(g);
     }
-    return { before, after };
+    root.updateMatrixWorld(true);
+    return { before, after, kept };
   }
 
   _fits(o) {
@@ -113,6 +156,7 @@ export class Batcher {
     return !o.material.vertexColors || !!a.color;
   }
 
+  /** @returns {{ mesh, entries }} */
   _merge({ list, line, bake, material, sample }) {
     let verts = 0;
     let count = 0;
@@ -128,56 +172,54 @@ export class Batcher {
     const index = new Uint32Array(count);
     const mesh = new (line ? THREE.LineSegments : THREE.Mesh)(new THREE.BufferGeometry(), material);
     const nm = new THREE.Matrix3();
+    const entries = [];
     let v = 0;
     let k = 0;
     for (const o of list) {
       const g = o.geometry;
-      const p = g.attributes.position;
-      const n = g.attributes.normal;
+      const n = g.attributes.position.count;
+      const P = floats(g.attributes.position);
       const e = o.matrixWorld.elements;
-      const flip = !line && o.matrixWorld.determinant() < 0;
       const base = v;
-      if (!line) nm.getNormalMatrix(o.matrixWorld);
-      const ne = nm.elements;
-      for (let i = 0; i < p.count; i++, v++) {
-        const x = p.getX(i);
-        const y = p.getY(i);
-        const z = p.getZ(i);
-        pos[v * 3] = e[0] * x + e[4] * y + e[8] * z + e[12];
-        pos[v * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        pos[v * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
-        if (!nor) continue;
-        const a = n.getX(i);
-        const b = n.getY(i);
-        const c = n.getZ(i);
-        const nx = ne[0] * a + ne[3] * b + ne[6] * c;
-        const ny = ne[1] * a + ne[4] * b + ne[7] * c;
-        const nz = ne[2] * a + ne[5] * b + ne[8] * c;
-        const l = Math.hypot(nx, ny, nz) || 1;
-        nor[v * 3] = nx / l;
-        nor[v * 3 + 1] = ny / l;
-        nor[v * 3 + 2] = nz / l;
-        if (uv) {
-          uv[v * 2] = g.attributes.uv.getX(i);
-          uv[v * 2 + 1] = g.attributes.uv.getY(i);
-        }
-        if (col) {
-          const src = g.attributes.color;
-          const tone = bake ? o.material.color : null;
-          const own = o.material.vertexColors; // деталь уже раскрашена по вершинам
-          col[v * 3] = (tone ? tone.r : 1) * (own ? src.getX(i) : 1);
-          col[v * 3 + 1] = (tone ? tone.g : 1) * (own ? src.getY(i) : 1);
-          col[v * 3 + 2] = (tone ? tone.b : 1) * (own ? src.getZ(i) : 1);
+      // координаты — напрямую из массивов: общих сеток десятки, вершин в них сотни тысяч
+      for (let i = 0, a = 0, b = base * 3; i < n; i++, a += 3, b += 3) {
+        const x = P[a];
+        const y = P[a + 1];
+        const z = P[a + 2];
+        pos[b] = e[0] * x + e[4] * y + e[8] * z + e[12];
+        pos[b + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+        pos[b + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      }
+      if (nor) {
+        const N = floats(g.attributes.normal);
+        const q = nm.getNormalMatrix(o.matrixWorld).elements;
+        for (let i = 0, a = 0, b = base * 3; i < n; i++, a += 3, b += 3) {
+          const x = q[0] * N[a] + q[3] * N[a + 1] + q[6] * N[a + 2];
+          const y = q[1] * N[a] + q[4] * N[a + 1] + q[7] * N[a + 2];
+          const z = q[2] * N[a] + q[5] * N[a + 1] + q[8] * N[a + 2];
+          const l = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+          nor[b] = x * l;
+          nor[b + 1] = y * l;
+          nor[b + 2] = z * l;
         }
       }
+      if (uv) uv.set(floats(g.attributes.uv), base * 2);
+      if (col) {
+        const { r, g: gr, b: bl } = bake ? o.material.color : { r: 1, g: 1, b: 1 };
+        const C = o.material.vertexColors ? floats(g.attributes.color) : null; // деталь уже раскрашена по вершинам
+        for (let i = 0, a = 0, b = base * 3; i < n; i++, a += 3, b += 3) {
+          col[b] = C ? r * C[a] : r;
+          col[b + 1] = C ? gr * C[a + 1] : gr;
+          col[b + 2] = C ? bl * C[a + 2] : bl;
+        }
+      }
+      v += n;
       const start = k;
-      const n2 = g.index ? g.index.count : p.count;
-      for (let i = 0; i < n2; i++) index[k++] = base + (g.index ? g.index.getX(i) : i);
-      if (flip) for (let i = start; i + 2 < k; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
-      const entry = { mesh: o, line, material: o.material, batch: mesh, start, count: n2, off: false, moved: false };
-      this.entries.push(entry);
-      this.byMesh.set(o, entry);
-      o.layers.set(HIDDEN);
+      const I = g.index?.array;
+      const len = I ? g.index.count : n;
+      for (let i = 0; i < len; i++) index[k++] = base + (I ? I[i] : i);
+      if (!line && o.matrixWorld.determinant() < 0) for (let i = start; i + 2 < k; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
+      entries.push({ mesh: o, line, material: o.material, batch: mesh, start, count: len, off: false, moved: false });
     }
     const geo = mesh.geometry;
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -193,7 +235,7 @@ export class Batcher {
     mesh.renderOrder = sample.renderOrder;
     mesh.matrixAutoUpdate = false;
     mesh.raycast = () => {};
-    return mesh;
+    return { mesh, entries };
   }
 
   /** Перед кадром: что изменилось — вынуть из общей сетки, что вернулось — положить обратно. */
@@ -204,16 +246,21 @@ export class Batcher {
       const host = e.line ? e.mesh.parent : e.mesh;
       const off = e.moved || !host.visible || (!e.line && e.mesh.material !== e.material);
       if (off === e.off) continue;
-      e.off = off;
       e.mesh.layers.set(off ? 0 : HIDDEN);
-      const attr = e.batch.geometry.index;
-      if (off) attr.array.fill(0, e.start, e.start + e.count);
-      else attr.array.set(e.batch.userData.full.subarray(e.start, e.start + e.count), e.start);
-      attr.addUpdateRange(e.start, e.count);
-      attr.needsUpdate = true;
+      this._put(e, off);
       changed = true;
     }
     return changed;
+  }
+
+  /** Вынуть деталь из общей сетки (off) или вернуть её туда. */
+  _put(e, off) {
+    e.off = off;
+    const attr = e.batch.geometry.index;
+    if (off) attr.array.fill(0, e.start, e.start + e.count);
+    else attr.array.set(e.batch.userData.full.subarray(e.start, e.start + e.count), e.start);
+    attr.addUpdateRange(e.start, e.count);
+    attr.needsUpdate = true;
   }
 
   /** Узлы поехали за указателем (лестница, крыша) — или вернулись на место. */
@@ -226,9 +273,22 @@ export class Batcher {
     }
   }
 
+  /** Забыть всё: сцена строится с нуля. */
   clear() {
+    this.release();
+    for (const b of this.bins.values()) b.mesh.geometry.dispose();
+    this.bins.clear();
     this.entries = [];
     this.byMesh.clear();
-    this.root = null;
   }
+}
+
+const same = (a, b) => a.length === b.length && a.every((o, i) => o === b[i]);
+
+/** Числа атрибута подряд; упакованные (normalized, со сдвигом) — распаковать. */
+function floats(attr) {
+  if (attr.array instanceof Float32Array && !attr.normalized && attr.array.length === attr.count * attr.itemSize) return attr.array;
+  const out = new Float32Array(attr.count * attr.itemSize);
+  for (let i = 0; i < attr.count; i++) for (let c = 0; c < attr.itemSize; c++) out[i * attr.itemSize + c] = attr.getComponent(i, c);
+  return out;
 }

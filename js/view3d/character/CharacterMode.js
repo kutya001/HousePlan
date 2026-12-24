@@ -100,6 +100,7 @@ export class CharacterMode {
     this._joyTouch = null;
     this._pinch = null;
     this._ghost = false;
+    this._near = null;
     this._bump = null;
     this.runToggle = false;
     this.jumpQueued = false;
@@ -257,6 +258,7 @@ export class CharacterMode {
   onProjectChanged() {
     if (!this.active) return;
     this.cam.resetFade(false); // сцена новая — старые сетки уже не в ней
+    this._near = null;
     this._doorGeomsFor = null; // стены и двери могли сдвинуться — геометрию дверей заново
     this.world = this._buildWorld();
     this.ctrl.setWorld(this.world, this._restStays());
@@ -750,7 +752,19 @@ export class CharacterMode {
     const fwd = c.forward;
     this._eye.x += fwd.x * 0.06;
     this._eye.z += fwd.z * 0.06;
-    this.cam.update(dt, this._head, this._eye, this.view.root);
+    // соседние сетки обновляем, когда отошли на метр или прошло полсекунды (дом могли поменять)
+    const now = performance.now();
+    if (!this._near || now - this._nearAt > 500 || this._nearFrom.distanceTo(this._head) > 1) {
+      this._near = this.view.near(this._head);
+      this._nearAt = now;
+      this._nearFrom = this._head.clone();
+    }
+    this.cam.update(dt, this._head, this._eye, this._near);
+    // стоит на месте — тень прежняя, пересчитывать её каждый кадр незачем (дыхание — дважды в секунду)
+    this.stirring = c.speed > 0.02 || !c.grounded || c.yaw !== this._yaw0 || st.mode !== this._mode0 || now - (this._stirAt || 0) > 500;
+    if (this.stirring) this._stirAt = now;
+    this._yaw0 = c.yaw;
+    this._mode0 = st.mode;
     // камера вплотную — манекен полупрозрачный, чтобы не загораживал вид (с запасом, без мигания)
     const ghost = !this.firstPerson && (this._ghost ? this.cam.curDist < 1.05 : this.cam.curDist < 0.85);
     if (ghost !== this._ghost) this.model.setGhost((this._ghost = ghost));
