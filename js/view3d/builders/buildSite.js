@@ -1,13 +1,19 @@
-/** Земля, газон участка, зоны ландшафта; забор — в buildFence.js. */
+/** Земля, газон участка, зоны ландшафта с бордюрами и обвязкой настила; забор — в buildFence.js. */
 import * as THREE from 'three';
 import { extrudePolygon, mergeGeometries, mesh, box, planarUV } from '../meshUtils.js';
-import { mat, TEX } from '../materials.js';
+import { mat, TEX, getQuality } from '../materials.js';
 import { ZONE_TEXTURE } from '../textures.js';
 import { COLORS, ZONE_MATERIALS } from '../../model/defaults.js';
-import { bboxOf, dist, pointInPolygon, polygonsOverlap, subtractPolygons, segmentIntersect, insetPolygon } from '../../core/geometry.js';
+import { bboxOf, dist, pointInPolygon, polygonsOverlap, subtractPolygons, segmentIntersect, insetPolygon, distToPolygonEdges } from '../../core/geometry.js';
+import { foundationOf } from '../../model/foundation.js';
+import { groundLevel, levelElevation } from '../../model/project.js';
+import { computeWallGeometry } from '../../geometry/wallGeometry.js';
+import { levelFootprints } from '../../geometry/roomDetect.js';
+import { porchSteps } from '../../geometry/porch.js';
 import { excavationPits } from '../../geometry/excavation.js';
 import { cellarEntries, RAIL_H, PIT_CURB } from '../../geometry/cellarEntry.js';
 import { buildFence } from './buildFence.js';
+import { bar } from './buildRoof.js';
 import { terrainOf } from '../../geometry/terrain.js';
 import { drapeGeometry } from '../terrainDrape.js';
 
@@ -67,17 +73,125 @@ export function buildSite(project) {
     const material = z.material === 'water' ? mat(m.color, { roughness: 0.1, metalness: 0.1 }) : mat(m.color, { roughness: 0.95, map: ZONE_TEXTURE[z.material] });
     group.add(mesh(geo, material, { kind: 'zone', id: z.id }, { cast: false }));
   }
+  if (getQuality() !== 'low') for (const m of buildZoneEdges(project, pitList.map((p) => p.poly), drape)) group.add(m);
 
   buildCellarEntries(project, group);
 
   const fence = buildFence(project);
   if (terrain) {
     fence.traverse((m) => {
-      if (m.isMesh) m.geometry = drape(m.geometry, () => 1);
+      if (m.isMesh) m.geometry = drape(m.geometry, () => 1.6); // пролёт — около двух отрезков: склон плавный
     });
   }
   group.add(fence);
   return group;
+}
+
+const CURB = '#aaa79f';
+const HARD = new Set(['paving', 'asphalt']); // покрытия с бордюром
+
+/**
+ * Края покрытий: бордюрный камень у дорожек и площадок, доски обвязки у настила.
+ * Только там, где за краем газон: у дома, крыльца, соседней дорожки и у забора края нет.
+ * Клик проходит насквозь — выделяется само покрытие.
+ */
+function buildZoneEdges(project, pits, drape) {
+  const zones = project.zones.filter((z) => z.points.length >= 3 && (HARD.has(z.material) || z.material === 'deck'));
+  if (!zones.length) return [];
+  const ground = groundLevel(project);
+  const walls = project.walls.filter((w) => w.levelId === ground.id);
+  const houses = levelFootprints(walls);
+  const blind = foundationOf(project).blind || 0;
+  const porch = porchSteps(project, ground.id, computeWallGeometry(walls), levelElevation(project, ground.id)).map((s) => s.poly);
+  const site = project.site.boundary;
+  const nearHouse = (p, d) => houses.some((h) => pointInPolygon(p, h) || distToPolygonEdges(p, h) < d);
+  const inAny = (p, list) => list.some((q) => pointInPolygon(p, q));
+  const curbs = [];
+  const boards = [];
+  for (const z of zones) {
+    const deck = z.material === 'deck';
+    const others = zones.filter((q) => q !== z && (deck ? q.material === 'deck' : true)).map((q) => q.points);
+    // out — точка за краем, on — на самом бордюре
+    const open = (out, on) =>
+      !inAny(out, others) && !inAny(on, others) && !inAny(out, porch) && !inAny(out, pits) && !nearHouse(out, deck ? 0.02 : blind + 0.02) &&
+      (deck || (pointInPolygon(out, site) && distToPolygonEdges(out, site) > 0.1));
+    for (const e of openEdges(z.points, open)) {
+      const put = (list, sec) => list.push(bar(e.a, e.b, e.outA, sec, e.outB));
+      if (deck) {
+        // лобовая доска по торцу и рамка из доски поверх настила
+        put(boards, [[-0.01, 0.012], [0.022, 0.012], [0.022, 0.116], [-0.01, 0.116]]);
+        put(boards, [[-0.115, 0.1], [0.03, 0.1], [0.03, 0.128], [-0.115, 0.128]]);
+      } else put(curbs, [[-0.08, -0.02], [0.005, -0.02], [0.005, 0.044], [-0.006, 0.052], [-0.07, 0.052], [-0.08, 0.044]]);
+    }
+  }
+  const out = [];
+  for (const [list, color, map] of [[curbs, CURB, 'concrete'], [boards, `#${new THREE.Color(ZONE_MATERIALS.deck.color).multiplyScalar(0.86).getHexString()}`, 'woodgrain']]) {
+    let geo = mergeGeometries(list);
+    if (!geo) continue;
+    if (TEX.on) geo = planarUV(geo);
+    const m = mesh(drape(geo), mat(color, { roughness: 0.9, map }));
+    m.raycast = () => {};
+    out.push(m);
+  }
+  return out;
+}
+
+/**
+ * Отрезки края многоугольника, где open(точка за краем, точка на краю) — да.
+ * outA / outB — «наружу» у концов: на углу между двумя открытыми сторонами — со скосом «на ус».
+ */
+function openEdges(poly, open) {
+  const n = poly.length;
+  const ccw = signedArea(poly) > 0;
+  const far = insetPolygon(poly, poly.map(() => -0.1));
+  const miter = (i) => ({ x: (far[i].x - poly[i].x) * 10, z: (far[i].y - poly[i].y) * 10 });
+  const sides = poly.map((a, i) => {
+    const b = poly[(i + 1) % n];
+    const L = dist(a, b);
+    if (L < 0.1) return { L, runs: [] };
+    const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    const o = ccw ? { x: d.y, y: -d.x } : { x: -d.y, y: d.x };
+    const pt = (s, u) => ({ x: a.x + d.x * s + o.x * u, y: a.y + d.y * s + o.y * u });
+    const ok = (s) => open(pt(s, 0.06), pt(s, -0.04));
+    const k = Math.max(2, Math.ceil(L / 0.1));
+    const runs = [];
+    const S = (j) => Math.min(L - 0.005, Math.max(0.005, (L * j) / k));
+    // точная граница между открытым и закрытым — делением пополам
+    const border = (p, q) => {
+      const was = ok(p);
+      for (let t = 0; t < 7; t++) {
+        const m = (p + q) / 2;
+        if (ok(m) === was) p = m;
+        else q = m;
+      }
+      return (p + q) / 2;
+    };
+    let from = ok(S(0)) ? 0 : null;
+    for (let j = 1; j <= k; j++) {
+      const now = ok(S(j));
+      if (now && from === null) from = border(S(j - 1), S(j));
+      else if (!now && from !== null) {
+        runs.push([from, border(S(j - 1), S(j))]);
+        from = null;
+      }
+    }
+    if (from !== null) runs.push([from, L]);
+    return { L, o, pt, runs: runs.filter(([p, q]) => q - p > 0.15) };
+  });
+  const out = [];
+  sides.forEach((e, i) => {
+    const prev = sides[(i + n - 1) % n];
+    const next = sides[(i + 1) % n];
+    for (const [s0, s1] of e.runs) {
+      const straight = { x: e.o.x, z: e.o.y };
+      const joinA = s0 === 0 && prev.runs.some((r) => r[1] === prev.L);
+      const joinB = s1 === e.L && next.runs.some((r) => r[0] === 0);
+      const a = e.pt(s0, 0);
+      const b = e.pt(s1, 0);
+      out.push({ a: { x: a.x, y: 0, z: a.y }, b: { x: b.x, y: 0, z: b.y }, outA: joinA ? miter(i) : straight, outB: joinB ? miter((i + 1) % n) : straight });
+    }
+  });
+  return out;
 }
 
 /** Яма целиком внутри контура и не задевает его край. */

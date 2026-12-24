@@ -72,8 +72,18 @@ export class DoorAnimator {
       const m = p.motion;
       if (m.type === 'swing') p.node.rotation.y = m.angle * e;
       else if (m.type === 'slide') p.node.position.x = p.base.x + m.dx * e;
-      else if (m.type === 'lift') p.node.position.y = p.base.y + m.dy * e;
       else if (m.type === 'roll') p.node.scale.y = 1 - m.amount * e; // рулонные ворота сматываются к коробу
+      else if (m.type === 'track') this._ride(p.node, m, e);
     }
+  }
+
+  /** Секция подъёмных ворот: вверх до h0, по дуге радиуса r и дальше под потолком. */
+  _ride(node, { from, h0, r, dir, run }, e) {
+    const way = from + run * e; // все секции проходят один путь
+    const arc = Math.max(0, way - h0) / r;
+    const a = Math.min(Math.PI / 2, arc);
+    node.position.y = Math.min(way, h0) + r * Math.sin(a);
+    node.position.z = dir * (r * (1 - Math.cos(a)) + r * Math.max(0, arc - Math.PI / 2));
+    node.rotation.x = dir * a;
   }
 }

@@ -118,6 +118,7 @@ export class Placer3D {
     const ndc = center ? new THREE.Vector2(0, view.character.locked ? 0 : -0.12) : new THREE.Vector2(((this.pointer.x - rect.left) / rect.width) * 2 - 1, -((this.pointer.y - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, view.camera);
+    ray.layers.enableAll();
     const { project } = app;
     const walking = view.walking;
     const active = project.levels.findIndex((l) => l.id === app.state.activeLevelId);

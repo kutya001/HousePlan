@@ -5,13 +5,13 @@
  */
 import * as THREE from 'three';
 import { box as plainBox, cylinder } from '../meshUtils.js';
-import { WOOD, DARK, WHITE, METAL, LINEN, box, cushion, sphere, zcyl, xcyl, lathe, tube, disc, lighten, darken } from './itemParts.js';
+import { WOOD, DARK, WHITE, METAL, LINEN, box, cushion, sphere, zcyl, xcyl, lathe, tube, disc, rod, place, ring, lighten, darken } from './itemParts.js';
+import { bookRow, bookPile, vase } from './itemsDecor.js';
 
 const BLACK = '#1e1f22';
 const SCREEN = '#0b0d10';
 const MIRROR = '#dfe7ea';
 const BRASS = '#c8a24a';
-const BOOKS = ['#7a4e3a', '#3f5d7a', '#b49a5a', '#5b7a54', '#8a3e3e', '#d8cdb8'];
 
 /** Материал предметов по их основному цвету. */
 export const HOME_KIND = {
@@ -60,44 +60,13 @@ const ceramic = { kind: 'ceramic' };
 const glass = { glass: true };
 const glow = { glow: true };
 const PAIR = [-1, 1];
-const UP = new THREE.Vector3(0, 1, 0);
 
 const corners = (w, d, inset, fn) => {
   for (const sx of PAIR) for (const sz of PAIR) fn(sx * (w / 2 - inset), sz * (d / 2 - inset), sx, sz);
 };
 
-/** Круглый стержень между точками [x, y, z]. */
-function rod(a, b, r, seg = 8, r2 = r) {
-  const A = new THREE.Vector3(...a);
-  const dir = new THREE.Vector3(...b).sub(A);
-  const len = Math.max(dir.length(), 0.001);
-  const g = new THREE.CylinderGeometry(r2, r, len, seg);
-  g.translate(0, len / 2, 0);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()));
-  g.translate(A.x, A.y, A.z);
-  return g;
-}
-
-/** Повернуть деталь, собранную у начала координат, и поставить в точку. */
-function place(g, x, y, z, { rx = 0, ry = 0, rz = 0 } = {}) {
-  if (rx) g.rotateX(rx);
-  if (rz) g.rotateZ(rz);
-  if (ry) g.rotateY(ry);
-  g.translate(x, y, z);
-  return g;
-}
-
 /** Наклонная плита: x, y, z — её центр. */
 const slab = (w, h, d, x, y, z, turn, r = null) => place(box(w, h, d, 0, -h / 2, 0, r), x, y, z, turn);
-
-/** Кольцо: axis — ось, вокруг которой оно лежит. */
-function ring(R, r, x, y, z, axis = 'y', seg = 20, radial = 6) {
-  const g = new THREE.TorusGeometry(R, r, radial, seg);
-  if (axis === 'y') g.rotateX(Math.PI / 2);
-  if (axis === 'x') g.rotateY(Math.PI / 2);
-  g.translate(x, y, z);
-  return g;
-}
 
 /** Плоское кольцо лицом вверх, растянутое в овал. */
 function flatRing(r0, r1, sx, sz, y, seg = 48) {
@@ -122,18 +91,6 @@ function facade(add, w, h, x, y, z, color, handle = 'h', side = 1) {
   add(box(w - gap, h - gap, 0.018, x, y + gap / 2, z + 0.009), color);
   if (handle === 'h') add(plainBox(Math.min(0.18, w * 0.4), 0.012, 0.016, x, y + h * 0.78, z + 0.026), METAL, chrome);
   if (handle === 'v') add(plainBox(0.012, Math.min(0.24, h * 0.4), 0.016, x + side * (w / 2 - 0.04), y + h * 0.4, z + 0.026), METAL, chrome);
-}
-
-/** Ряд книг на полке от x0 до x1; k — «зерно», чтобы ряды не повторялись. */
-function books(add, x0, x1, y, z, depth, maxH, k = 0, step = 1) {
-  let x = x0;
-  while (true) {
-    const bw = (0.034 + ((k * 13) % 5) * 0.007) * step;
-    if (x + bw > x1) return;
-    add(plainBox(bw - 0.003, maxH * (0.72 + ((k * 7) % 4) * 0.08), depth * (0.86 + (k % 3) * 0.05), x + bw / 2, y, z), BOOKS[(k * 5 + (k >> 2)) % BOOKS.length]);
-    x += bw;
-    k++;
-  }
 }
 
 /** Экран на подставке, повёрнутый к сидящему (лицо на +Z). */
@@ -1031,7 +988,7 @@ export const HOME = {
     const rows = Math.max(2, Math.round((h - cab - 0.07) / 0.34));
     const y0 = cab + 0.03;
     const sh = (h - 0.04 - y0) / rows;
-    const step = Math.max(1, w / 2.4) * Math.max(1, rows / 5) * 1.12;
+    const thick = 1.3 * Math.max(1, w / 2.4) * Math.max(1, rows / 5); // на огромном стеллаже книг не тысяча
     for (let i = 0; i < n; i++) {
       const x = -w / 2 + t / 2 + cw * (i + 0.5);
       for (const s of PAIR) facade(add, (cw - 0.006) / 2, cab - 0.075, x + (s * (cw - 0.006)) / 4, 0.07, zf, lighten(c, 0.08), 'v', -s);
@@ -1044,14 +1001,15 @@ export const HOME = {
         const maxH = Math.min(0.29, sh - 0.045);
         const kind = (i + r * 2) % 4;
         const dz = zc - 0.01;
+        const zb = d / 2 - 0.07; // корешки книг
         if (kind === 1) {
-          books(add, a + 0.01, a + (b - a) * 0.6, y, dz, bd * 0.62, maxH, seed, step);
+          bookRow(add, a + 0.01, a + (b - a) * 0.6, y, zb, bd * 0.68, maxH, seed, thick);
           const k = Math.min(1, maxH / 0.27);
-          add(lathe([[0.035, 0], [0.065, 0.05], [0.055, 0.13], [0.022, 0.19], [0.032, 0.22]].map(([q, p]) => [q * k, p * k]), a + (b - a) * 0.8, y, dz, 14), ['#c9785a', '#5d7c86', '#e6dfd0'][r % 3], ceramic);
+          vase(add, a + (b - a) * 0.8, y, dz, 0.22 * k, ['#b0694f', '#5d7c86', '#e6dfd0'][r % 3]);
         } else if (kind === 3) {
-          books(add, a + (b - a) * 0.4, b - 0.01, y, dz, bd * 0.62, maxH, seed, step);
-          for (let q = 0; q < 3; q++) add(plainBox(0.2 - q * 0.02, 0.03, bd * 0.55, a + (b - a) * 0.2, y + q * 0.031, dz), BOOKS[(seed + q) % 6]);
-        } else books(add, a + 0.01, b - 0.02 - (seed % 3) * 0.05, y, dz, bd * 0.62, maxH, seed, step);
+          bookRow(add, a + (b - a) * 0.4, b - 0.01, y, zb, bd * 0.68, maxH, seed, thick);
+          bookPile(add, a + (b - a) * 0.2, y, dz, 3, seed, { w: Math.min(0.24, (b - a) * 0.34), d: bd * 0.6, t: 0.03 });
+        } else bookRow(add, a + 0.01, b - 0.02, y, zb, bd * 0.68, maxH, seed, thick);
       }
     }
   },

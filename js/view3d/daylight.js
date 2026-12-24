@@ -44,7 +44,7 @@ const FRAG_AO = `#include <aomap_fragment>
 if (dlOn > 0.0) {
   // точка чуть перед поверхностью: у стены каждая сторона берёт свет своей комнаты
   vec3 dlN = inverseTransformDirection(normal, viewMatrix);
-  float dl = mix(1.0, daylightAt(vDl + dlN * 0.3), dlOn);
+  float dl = mix(1.0, daylightAt(vDl + dlN * 0.5), dlOn);
   vec3 dlK = mix(vec3(0.46, 0.41, 0.35), vec3(1.0), dl);
   reflectedLight.indirectDiffuse *= dlK;
   reflectedLight.indirectSpecular *= dlK * mix(0.35, 1.0, dl);
@@ -103,7 +103,7 @@ export function applyDaylight(root, project) {
   uniforms.dlOn.value = uniforms.dlMap.value ? 1 : 0;
   if (!uniforms.dlMap.value) return;
   for (const ch of root.children) {
-    if (ch.userData.levelIndex == null || (ch.userData.isRoof && !ch.userData.indoor)) continue;
+    if (ch.userData.levelIndex == null || (ch.userData.isRoof && !ch.userData.indoor) || ch.userData.outdoor) continue;
     ch.traverse((o) => {
       if (o.isMesh && !Array.isArray(o.material)) o.material = indoor(o.material);
     });

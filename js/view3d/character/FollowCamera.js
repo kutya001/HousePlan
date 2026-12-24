@@ -38,6 +38,7 @@ export class FollowCamera {
     this.pivot = new THREE.Vector3();
     this.fadedMeshes = new Set();
     this._ray = new THREE.Raycaster();
+    this._ray.layers.enableAll();
     this._tmp = new THREE.Vector3();
     this._dir = new THREE.Vector3();
     this._tmp2 = new THREE.Vector3();

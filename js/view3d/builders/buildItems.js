@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { box as plainBox, cylinder, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
 import { isDugPool, poolDepth, poolSteps, POOL_RIM, POOL_FREEBOARD } from '../../geometry/pool.js';
-import { tube, WOOD, DARK, WHITE, METAL, LINEN, STONE, setSoft, box, cushion, sphere, cone, legs, zcyl, xcyl, lighten, darken } from './itemParts.js';
+import { WOOD, DARK, WHITE, METAL, LINEN, STONE, setSoft, fine, box, sphere, cone, zcyl, xcyl, lathe, tube, place, ring, card, relief, slabFront, puff, lighten, darken } from './itemParts.js';
+import { accent, towel } from './itemsDecor.js';
 import { mat, glassMat, lampGlowMat, getQuality, TEX } from '../materials.js';
 import { crownGeometry, coniferGeometry, leafMat } from '../leaves.js';
 import { DEG } from '../../core/geometry.js';
@@ -13,8 +14,9 @@ import { railingGeos, beam } from './railing.js';
 import { modelReady, requestModel } from '../models.js';
 import { catalogItem } from '../../model/catalog.js';
 import { OUTDOOR } from './itemsOutdoor.js';
-import { INTERIOR, INTERIOR_KIND, counter } from './itemsInterior.js';
+import { INTERIOR, INTERIOR_KIND } from './itemsInterior.js';
 import { LEISURE, LEISURE_KIND } from './itemsLeisure.js';
+import { FURNITURE } from './itemsFurniture.js';
 import { HOME, HOME_KIND } from './itemsHome.js';
 import { YARD, YARD_KIND } from './itemsYard.js';
 import { buildGate } from './buildGates.js';
@@ -39,6 +41,10 @@ const KINDS = {
   mirror: { roughness: 0.05, metalness: 0.4 },
   leaf: { roughness: 0.7 },
   water: { roughness: 0.08, metalness: 0.2 },
+  // мелочь на полках и столах, фартук кухни
+  matte: { roughness: 0.82 },
+  gloss: { roughness: 0.28 },
+  tile: { roughness: 0.22, map: 'walltile' },
 };
 
 /** Основной материал предмета (его цвет из свойств). */
@@ -165,17 +171,34 @@ function fence3(add, pts, height) {
 
 /** Рамка-накладка на стене (розетки, выключатели): лицо на +Z, задняя сторона у стены. */
 function plate(add, w, h, d, c) {
-  add(box(w, h, d * 0.6, 0, 0, -d * 0.2), c);
+  const t = d * 0.32;
+  if (fine()) add(relief(w, h, [[0, 0], [0, t * 0.55], [0.0035, t], [0.0125, t], [0.0125, t - 0.004]], 0, 0, -d / 2), c);
+  else add(plainBox(w, h, t, 0, 0, -d / 2 + t / 2), c);
+  return -d / 2 + t;
 }
 
 const B = {
   // ── инженерия ──
   socket(add, w, d, h, c) {
-    plate(add, w, h, d, c);
+    // рамка, утопленные круглые гнёзда с отверстиями и заземляющими лапками
+    const z = plate(add, w, h, d, c);
     const n = Math.max(1, Math.round(w / 0.075));
+    const cw = w / n;
+    const R = Math.min(0.0205, cw / 2 - 0.0125);
+    if (!fine()) {
+      for (let i = 0; i < n; i++) add(zcyl(R, 0.006, -w / 2 + cw * (i + 0.5), h / 2, z + 0.003, 10), '#d9d9d5');
+      return;
+    }
     for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (w / n) * (i + 0.5);
-      add(zcyl(Math.min(0.026, w / n / 2 - 0.008), 0.012, x, h / 2, d * 0.1 + 0.006, 14), '#e2e2df');
+      const x = -w / 2 + cw * (i + 0.5);
+      const r = Math.min(cw, h) / 2 - 0.0135;
+      add(relief(2 * r, 2 * r, [[0, -0.003], [0, 0.002], [0.002, 0.003]], x, h / 2 - r, z), c);
+      add(place(lathe([[R, 0.0035], [R - 0.002, 0.0055], [R - 0.0035, 0.0042]], 0, 0, 0, 20), x, h / 2, z, { rx: Math.PI / 2 }), '#d9d9d5');
+      add(zcyl(R - 0.003, 0.001, x, h / 2, z + 0.0042, 20), '#c4c4bf');
+      for (const s of [-1, 1]) {
+        add(zcyl(0.0026, 0.001, x + s * 0.0095, h / 2, z + 0.0056, 8), DARK);
+        add(plainBox(0.006, 0.0045, 0.0016, x, h / 2 + s * (R - 0.0045) - 0.00225, z + 0.0055), METAL);
+      }
     }
   },
   socket_double(add, w, d, h, c) {
@@ -185,28 +208,59 @@ const B = {
     B.socket(add, w, d, h, c);
   },
   switch(add, w, d, h, c) {
-    plate(add, w, h, d, c);
-    add(box(w * 0.6, h * 0.6, 0.012, 0, h * 0.2, d * 0.1 + 0.006), '#e6e6e3');
+    // рамка и две клавиши, одна нажата: наклонены в разные стороны
+    const z = plate(add, w, h, d, c);
+    if (!fine()) {
+      add(plainBox(w * 0.66, h * 0.66, 0.006, 0, h * 0.17, z + 0.003), '#e6e6e3');
+      return;
+    }
+    const kw = w / 2 - 0.0135;
+    const kh = h - 0.027;
+    for (const s of [-1, 1]) add(place(relief(kw - 0.0008, kh, [[0, -0.004], [0, 0.002], [0.0015, 0.0035]], 0, -kh / 2, 0), s * kw * 0.5, h / 2, z + 0.0015, { rx: s * 0.045 }), c);
   },
   ceiling_light(add, w, d, h, c) {
-    add(cylinder(0.05, 0.02, 0, h - 0.02, 0, 12), c);
-    add(cylinder(0.008, h - 0.06, 0, 0.04, 0, 6), DARK);
-    add(sphere(w / 2, 0, w / 4, 0, 0.45, 2), null, { glow: true });
+    // плоский плафон на металлическом основании с кантом
+    const seg = fine() ? 36 : 18;
+    const oval = (g) => {
+      g.scale(w / 2, h, d / 2);
+      return g;
+    };
+    add(oval(lathe([[0.9, 0.78], [0.94, 0.8], [0.94, 0.98], [0, 0.98]], 0, 0, 0, seg)), c);
+    if (fine()) add(oval(lathe([[0.965, 0.66], [1, 0.68], [1, 0.8], [0.93, 0.82]], 0, 0, 0, seg)), METAL, { kind: 'chrome' });
+    add(oval(lathe([[0, 0.02], [0.35, 0.04], [0.68, 0.16], [0.88, 0.36], [0.965, 0.6], [0.965, 0.76]], 0, 0, 0, seg)), null, { glow: true });
   },
   spot_light(add, w, d, h, c) {
-    add(cylinder(w / 2, h * 0.4, 0, h * 0.6, 0, 14), c);
-    add(cylinder(w * 0.38, 0.01, 0, h * 0.55, 0, 14), null, { glow: true });
+    add(lathe([[w * 0.38, h * 0.5], [w * 0.41, h * 0.55], [w * 0.5, h * 0.72], [w * 0.5, h * 0.9], [w * 0.44, h]], 0, 0, 0, fine() ? 22 : 14), c);
+    add(cylinder(w * 0.38, 0.004, 0, h * 0.62, 0, 14), null, { glow: true });
   },
   wall_lamp(add, w, d, h, c) {
-    add(box(0.08, 0.12, 0.03, 0, h * 0.25, -d / 2 + 0.015), METAL);
-    const arm = beam({ x: 0, y: h * 0.3, z: -d / 2 + 0.03 }, { x: 0, y: h * 0.45, z: d * 0.1 }, 0.02, 0.02);
-    if (arm) add(arm, METAL);
-    add(cone(w / 2, h * 0.6, 0, h * 0.3, d * 0.12, 16), null, { glow: true });
+    // круглое основание на стене, гнутый кронштейн и открытый снизу абажур
+    const r = Math.min(w / 2 - 0.004, d * 0.85);
+    const zs = Math.max(0.005, d / 2 - r + 0.028);
+    const sh = h * 0.62;
+    add(zcyl(0.042, 0.014, 0, h * 0.3, -d / 2 + 0.007, 20), METAL, { kind: 'chrome' });
+    add(tube([[0, h * 0.3, -d / 2 + 0.012], [0, h * 0.26, -d / 2 + 0.05], [0, h * 0.34, zs - 0.004], [0, h * 0.62, zs]], 0.006, 10, 6), METAL, { kind: 'chrome' });
+    add(lathe([[r, 0], [r * 0.62, sh], [r * 0.6, sh], [r * 0.98, 0]], 0, h - sh, zs, fine() ? 26 : 14), null, { glow: true });
+    if (!fine()) return;
+    add(sphere(0.024, 0, h * 0.68, zs, 1.2, 1), null, { glow: true });
+    add(zcyl(0.007, 0.014, 0, h * 0.3 - 0.024, -d / 2 + 0.02, 8), METAL, { kind: 'chrome' });
   },
   el_panel(add, w, d, h, c) {
-    add(box(w, h, d), c);
-    add(box(w * 0.86, h * 0.86, 0.01, 0, h * 0.07, d / 2), lighten(c));
-    add(box(0.02, 0.06, 0.02, w * 0.36, h * 0.47, d / 2 + 0.01), DARK);
+    // корпус, дверца с окошком, за ним ряд автоматов; замок
+    add(plainBox(w, h, d - 0.014, 0, 0, -0.007), c);
+    const z = d / 2 - 0.014;
+    add(slabFront(w * 0.94, h * 0.94, 0, h * 0.03, z, 0.012), lighten(c));
+    const ww = w * 0.72;
+    add(plainBox(ww, h * 0.26, 0.003, 0, h * 0.56, z + 0.0125), DARK);
+    if (fine()) {
+      const n = Math.max(4, Math.round(ww / 0.024));
+      for (let i = 0; i < n; i++) {
+        const x = -ww / 2 + (ww / n) * (i + 0.5);
+        add(plainBox((ww / n) * 0.9, h * 0.17, 0.003, x, h * 0.605, z + 0.0155), '#e9e9e6');
+        add(plainBox((ww / n) * 0.42, h * 0.05, 0.004, x, h * (i % 5 === 3 ? 0.655 : 0.685), z + 0.0185), DARK);
+      }
+    }
+    add(zcyl(0.011, 0.008, w * 0.4, h * 0.45, z + 0.015, 12), METAL, { kind: 'chrome' });
   },
   water_point(add, w, d, h, c) {
     add(zcyl(0.035, 0.012, 0, h / 2, -d / 2 + 0.006), METAL);
@@ -222,23 +276,68 @@ const B = {
     for (let i = 1; i < 5; i++) add(box(0.006, 0.004, d * 0.8, -w / 2 + (w / 5) * i, 0.008, 0), DARK);
   },
   water_heater(add, w, d, h, c) {
-    add(cylinder(Math.min(w, d) / 2, h, 0, 0, 0, 20), c);
-    add(box(0.12, 0.05, 0.02, 0, h * 0.45, Math.min(w, d) / 2), '#3d6f9c');
-    for (const sx of [-1, 1]) add(cylinder(0.012, 0.12, sx * 0.07, -0.12, 0, 8), sx < 0 ? '#2f7fd1' : '#d6452f');
+    // бак с выпуклыми крышками и поясами, панель с термометром, патрубки с предохранительным клапаном
+    const r = Math.min(w, d) / 2;
+    const seg = fine() ? 32 : 18;
+    add(lathe([[0, 0], [r * 0.55, 0], [r * 0.86, 0.02], [r * 0.97, 0.05], [r, 0.09], [r, h - 0.09], [r * 0.97, h - 0.05], [r * 0.86, h - 0.02], [r * 0.55, h], [0, h]], 0, 0, 0, seg), c);
+    for (const y of [0.09, h - 0.09]) if (fine()) add(ring(r, 0.0035, 0, y, 0, 'y', seg, 4), METAL);
+    for (const sx of [-1, 1]) add(cylinder(0.011, 0.14, sx * 0.07, -0.13, 0, 8), METAL, { kind: 'chrome' });
+    add(place(slabFront(0.15, 0.09, 0, -0.045, 0, 0.012), 0, h * 0.3, r - 0.008), '#e4e6e8');
+    add(zcyl(0.026, 0.006, -0.035, h * 0.3, r + 0.0065, 20), DARK);
+    if (!fine()) return;
+    add(card(0.045, 0.02, 0.033, h * 0.3 - 0.004, r + 0.0065), '#7fd0b8', { paint: 'gloss' });
+    add(zcyl(0.021, 0.002, -0.035, h * 0.3, r + 0.0105, 18), '#f3efe6', { paint: 'matte' });
+    add(place(plainBox(0.002, 0.017, 0.001), -0.035, h * 0.3, r + 0.0122, { rz: -0.7 }), '#b5483a', { paint: 'matte' });
+    for (const [sx, col] of [[-1, '#4477a5'], [1, '#b5483a']]) {
+      add(cylinder(0.016, 0.02, sx * 0.07, -0.03, 0, 10), col, { paint: 'gloss' });
+      add(cylinder(0.015, 0.03, sx * 0.07, -0.105, 0, 8), '#b9a06a', { paint: 'gloss' });
+    }
+    add(plainBox(0.008, 0.007, 0.05, -0.07, -0.088, 0.024), '#b5483a', { paint: 'gloss' });
+    for (const y of [0.16, h - 0.18]) add(plainBox(r * 1.1, 0.03, 0.012, 0, y, -d / 2 + 0.007), METAL);
   },
   radiator(add, w, d, h, c) {
+    // литые секции с проёмами между ними, коллекторы, вентиль с термоголовкой и подводка из стены
     const n = Math.max(3, Math.round(w / 0.08));
-    const sw = w / n;
-    for (let i = 0; i < n; i++) add(box(sw * 0.78, h, d * 0.8, -w / 2 + sw * (i + 0.5), 0, 0.01, 0.006), c);
-    add(box(w, 0.04, d * 0.5, 0, h - 0.06, 0), c);
-    add(box(w, 0.04, d * 0.5, 0, 0.02, 0), c);
-    for (const sx of [-1, 1]) add(box(0.03, 0.08, 0.04, sx * (w / 2 - 0.08), h * 0.4, -d / 2 + 0.02), METAL);
+    const sw = (w - 0.05) / n; // справа место под вентиль
+    const x0 = -w / 2;
+    const soft = { r: 0.012, crown: 0, mid: 0, seg: 1, axis: 2 };
+    for (let i = 0; i < n; i++) {
+      const x = x0 + sw * (i + 0.5);
+      add(puff(sw - 0.007, h, 0.03, x, 0, d / 2 - 0.0165, soft), c);
+      if (!fine()) continue;
+      add(plainBox(sw * 0.24, h - 0.08, d * 0.52, x, 0.04, 0.0), c);
+      add(plainBox(sw - 0.01, h - 0.05, 0.004, x, 0.025, -d * 0.24), c);
+    }
+    for (const y of [0.035, h - 0.035]) add(xcyl(0.021, w - 0.062, -0.026, y, -0.004, fine() ? 10 : 6), c);
+    const xv = w / 2 - 0.025;
+    for (const y of [0.035, h - 0.035]) {
+      add(xcyl(0.012, 0.05, xv - 0.012, y, -0.004, 8), METAL, { kind: 'chrome' });
+      add(zcyl(0.009, d / 2 - 0.004, xv, y, -d / 4 - 0.002, 8), METAL, { kind: 'chrome' });
+    }
+    if (!fine()) return;
+    for (const y of [0.035, h - 0.035]) add(zcyl(0.02, 0.004, xv, y, -d / 2 + 0.003, 12), METAL, { kind: 'chrome' });
+    add(zcyl(0.017, 0.04, xv, h - 0.035, 0.022, 14), WHITE);
+    add(zcyl(0.0175, 0.006, xv, h - 0.035, 0.0155, 14), DARK);
+    add(xcyl(0.01, 0.008, x0 + 0.004, h - 0.035, -0.004, 6), METAL, { kind: 'chrome' });
+    for (const sx of [-0.32, 0.26]) add(plainBox(0.022, 0.05, d * 0.22, sx * w, h * 0.72, -d * 0.385), METAL);
   },
   towel_rail(add, w, d, h, c) {
-    for (const sx of [-1, 1]) add(cylinder(0.014, h, sx * (w / 2 - 0.02), 0, d * 0.1, 10), c);
-    const n = Math.max(3, Math.round(h / 0.16));
-    for (let i = 0; i < n; i++) add(xcyl(0.01, w - 0.04, 0, 0.06 + ((h - 0.12) * i) / (n - 1), d * 0.1, 8), c);
-    for (const sy of [0.15, 0.85]) add(box(0.03, 0.03, d * 0.6, -w / 2 + 0.02, h * sy, -d * 0.2), METAL);
+    // лесенка из труб: перекладины группами, крепления к стене, краны снизу, полотенце
+    const z = d * 0.1;
+    const xs = w / 2 - 0.016;
+    for (const sx of [-1, 1]) {
+      add(cylinder(0.0145, h - 0.01, sx * xs, 0.005, z, 10), c);
+      add(sphere(0.0145, sx * xs, h - 0.005, z, 0.5, 1), c);
+    }
+    const n = Math.max(3, Math.round(h / 0.115));
+    const rows = [];
+    for (let i = 0; i < n; i++) if (n < 6 || i % 4 !== 3) rows.push(0.07 + ((h - 0.13) * i) / (n - 1));
+    for (const y of rows) add(xcyl(0.0095, w - 0.04, 0, y, z, 8), c);
+    for (const sy of [0.12, 0.88]) for (const sx of [-1, 1]) {
+      add(zcyl(0.007, z + d / 2, sx * xs, h * sy, (z - d / 2) / 2, 8), METAL, { kind: 'chrome' });
+      if (fine()) add(zcyl(0.017, 0.005, sx * xs, h * sy, -d / 2 + 0.003, 12), METAL, { kind: 'chrome' });
+    }
+    if (fine()) towel(add, w * 0.04, rows.at(-1) + 0.0095, z, w * 0.56, h * 0.44, accent(c, 4), { back: 0.75, r: 0.0145 });
   },
 
   roof_window(add, w, d, h, c) {
@@ -297,77 +396,6 @@ const B = {
     if (roof) add(roof, '#cfe3ea', { opacity: 0.55 });
   },
 
-  sofa(add, w, d, h, c) {
-    // ножки, основание, подлокотники, спинка и отдельные подушки сиденья и спинки
-    const legH = 0.06;
-    const aw = Math.min(0.18, w * 0.18);
-    const back = Math.min(0.2, d * 0.24);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(cylinder(0.022, legH, sx * (w / 2 - 0.07), 0, sz * (d / 2 - 0.07), 10, 0.016), WOOD);
-    add(box(w, 0.18, d, 0, legH, 0, 0.03), c);
-    for (const sx of [-1, 1]) add(cushion(aw, h * 0.66 - legH, d, sx * (w / 2 - aw / 2), legH, 0), c);
-    add(cushion(w - 2 * aw + 0.02, h - legH, back, 0, legH, -d / 2 + back / 2), c);
-    const inner = w - 2 * aw;
-    const n = Math.max(1, Math.round(inner / 0.75));
-    const gap = 0.015;
-    const cw = (inner - gap * (n - 1)) / n;
-    const soft = lighten(c, 0.08);
-    for (let i = 0; i < n; i++) {
-      const x = -inner / 2 + cw / 2 + i * (cw + gap);
-      add(cushion(cw, 0.16, d - back - 0.03, x, legH + 0.18, back / 2 + 0.01), soft);
-      add(cushion(cw, Math.max(0.2, h * 0.42), 0.15, x, legH + 0.34, -d / 2 + back + 0.07), soft);
-    }
-  },
-  armchair(add, w, d, h, c) {
-    B.sofa(add, w, d, h, c);
-  },
-  coffee_table(add, w, d, h, c) {
-    add(box(w, 0.04, d, 0, h - 0.04, 0, 0.012), c);
-    add(box(w - 0.1, 0.02, d - 0.1, 0, h * 0.25, 0), c);
-    legs(add, w, d, h - 0.04, 0.02, 0.05, c);
-  },
-  tv_stand(add, w, d, h, c) {
-    add(box(w, h - 0.05, d, 0, 0.05, 0), c);
-    for (const sx of [-1, 1]) add(box(0.04, 0.05, d - 0.06, sx * (w / 2 - 0.08), 0, 0), DARK);
-    // фасады с зазорами и тонкими ручками
-    const n = Math.max(2, Math.round(w / 0.6));
-    const fw = (w - 0.02) / n;
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + 0.01 + fw * (i + 0.5);
-      add(box(fw - 0.006, h - 0.09, 0.012, x, 0.07, d / 2), lighten(c, 0.05));
-      add(box(Math.min(0.16, fw * 0.4), 0.012, 0.014, x, h - 0.07, d / 2 + 0.012), METAL);
-    }
-    const tw = w * 0.82;
-    add(box(0.25, 0.02, 0.18, 0, h, -d / 2 + 0.12), DARK);
-    add(box(0.05, 0.12, 0.03, 0, h + 0.02, -d / 2 + 0.12), DARK);
-    add(box(tw, tw * 0.56, 0.04, 0, h + 0.14, -d / 2 + 0.12, 0.006), '#16181b');
-    add(plainBox(tw - 0.02, tw * 0.56 - 0.02, 0.002, 0, h + 0.15, -d / 2 + 0.141), '#0b0d10', { kind: 'screen' });
-  },
-  bookshelf(add, w, d, h, c) {
-    add(box(0.03, h, d, -w / 2 + 0.015, 0, 0), c);
-    add(box(0.03, h, d, w / 2 - 0.015, 0, 0), c);
-    add(box(w, h, 0.02, 0, 0, -d / 2 + 0.01), c);
-    const n = Math.max(2, Math.round(h / 0.38));
-    const colors = ['#7a4e3a', '#3f5d7a', '#b49a5a', '#5b7a54', '#8a3e3e'];
-    for (let i = 0; i <= n; i++) {
-      const y = (h - 0.03) * (i / n);
-      add(box(w, 0.025, d, 0, y, 0), c);
-      if (i < n) {
-        let x = -w / 2 + 0.06;
-        let k = i;
-        while (x < w / 2 - 0.12) {
-          const bw = 0.03 + ((k * 13) % 5) * 0.008;
-          const bh = 0.22 + ((k * 7) % 4) * 0.025;
-          add(plainBox(bw, bh, d * 0.7, x + bw / 2, y + 0.025, 0.02), colors[k % colors.length]); // книги — простые бруски: их много
-          x += bw + 0.004;
-          k++;
-          if ((k * 3) % 11 === 0) x += 0.1;
-        }
-      }
-    }
-  },
-  rug(add, w, d, h, c) {
-    add(box(w, Math.max(0.008, h), d), c);
-  },
   // дымоход: кирпичный ствол (h — до верха над кровлей), оголовок и колпак
   chimney(add, w, d, h, c) {
     add(box(w, h - 0.16, d), c);
@@ -391,81 +419,6 @@ const B = {
     add(foliage(w * 0.36, 0, h * 0.62, 0, 1.15, seed), '#5e8f4e');
     add(foliage(w * 0.24, w * 0.16, h * 0.8, w * 0.06, 1, seed + 2), '#6d9e58');
     add(foliage(w * 0.22, -w * 0.15, h * 0.52, -w * 0.08, 1, seed + 5), '#4f7f42');
-  },
-  bed_double(add, w, d, h, c) {
-    bed(add, w, d, h, c, 2);
-  },
-  bed_single(add, w, d, h, c) {
-    bed(add, w, d, h, c, 1);
-  },
-  nightstand(add, w, d, h, c) {
-    add(box(w, h, d), c);
-    for (let i = 0; i < 2; i++) {
-      const y = 0.04 + i * (h - 0.06) / 2;
-      add(box(w - 0.03, (h - 0.1) / 2, 0.014, 0, y, d / 2 - 0.004), lighten(c, 0.05));
-      add(sphere(0.012, 0, y + (h - 0.1) / 4, d / 2 + 0.008, 1, 1), METAL);
-    }
-    add(cylinder(0.06, 0.03, 0, h, -0.02, 16), METAL);
-    add(cylinder(0.01, 0.25, 0, h + 0.03, -0.02, 8), METAL);
-    add(cylinder(0.11, 0.16, 0, h + 0.26, -0.02, 18, 0.07), '#f2e7cf', { kind: 'linen' });
-  },
-  wardrobe(add, w, d, h, c) {
-    // корпус, цоколь, двери с зазорами по 3 мм и вертикальные ручки
-    add(box(w, h - 0.08, d - 0.02, 0, 0.08, -0.01), c);
-    add(box(w - 0.04, 0.08, d - 0.06, 0, 0, -0.02), DARK);
-    const n = Math.max(1, Math.round(w / 0.55));
-    const dw = w / n;
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + dw * (i + 0.5);
-      add(box(dw - 0.006, h - 0.1, 0.018, x, 0.09, d / 2 - 0.009), lighten(c, 0.04));
-      const hx = x + (i % 2 ? -1 : 1) * (dw / 2 - 0.06);
-      add(cylinder(0.007, 0.3, hx, h * 0.42, d / 2 + 0.018, 8), METAL);
-    }
-  },
-  dresser(add, w, d, h, c) {
-    add(box(w, h - 0.06, d - 0.02, 0, 0.06, -0.01), c);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(box(0.04, 0.06, 0.04, sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.06)), c);
-    const rows = 3;
-    const fh = (h - 0.08) / rows;
-    for (let i = 0; i < rows; i++) {
-      const y = 0.07 + i * fh;
-      add(box(w - 0.02, fh - 0.006, 0.016, 0, y, d / 2 - 0.008), lighten(c, 0.04));
-      add(box(Math.min(0.22, w * 0.25), 0.012, 0.014, 0, y + fh / 2, d / 2 + 0.012), METAL);
-    }
-  },
-  kitchen_counter(add, w, d, h, c) {
-    counter(add, w, d, h, c);
-    // навесные шкафы с дверцами и плитка-фартук между ними и столешницей
-    const n = Math.max(1, Math.round(w / 0.6));
-    const fw = w / n;
-    add(box(w, 0.7, 0.33, 0, 1.45, -d / 2 + 0.165), c);
-    for (let i = 0; i < n; i++) {
-      const x = -w / 2 + fw * (i + 0.5);
-      add(box(fw - 0.004, 0.696, 0.018, x, 1.452, -d / 2 + 0.339), lighten(c, 0.05));
-      add(box(0.012, 0.16, 0.014, x + (i % 2 ? -1 : 1) * (fw / 2 - 0.04), 1.49, -d / 2 + 0.353), METAL);
-    }
-    add(plainBox(w - 0.004, 1.45 - h, 0.008, 0, h, -d / 2 + 0.004), lighten(STONE, 0.7), { kind: 'ceramic' });
-  },
-  dining_table(add, w, d, h, c) {
-    // столешница, царга под ней и ножки
-    add(box(w, 0.04, d, 0, h - 0.04, 0, 0.012), c);
-    add(box(w - 0.16, 0.08, d - 0.16, 0, h - 0.12, 0), c);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(box(0.055, h - 0.04, 0.055, sx * (w / 2 - 0.08), 0, sz * (d / 2 - 0.08), 0.008), c);
-  },
-  round_table(add, w, d, h, c) {
-    const g = cylinder(0.5, 0.04, 0, h - 0.04, 0, 32);
-    g.scale(w, 1, d);
-    add(g, c);
-    add(cylinder(0.05, h - 0.04, 0, 0, 0, 12), c);
-    add(cylinder(0.25, 0.03, 0, 0, 0, 16), c);
-  },
-  chair(add, w, d, h, c) {
-    // сиденье с мягкой подушкой, спинка из двух стоек и перекладины
-    add(box(w, 0.04, d * 0.9, 0, 0.42, d * 0.05), c);
-    add(cushion(w - 0.04, 0.04, d * 0.82, 0, 0.455, d * 0.07), lighten(c, 0.1), { kind: 'fabric' });
-    for (const sx of [-1, 1]) add(box(0.035, h - 0.42, 0.035, sx * (w / 2 - 0.03), 0.42, -d / 2 + 0.03), c);
-    add(box(w - 0.04, Math.min(0.2, (h - 0.5) * 0.5), 0.025, 0, h - Math.min(0.2, (h - 0.5) * 0.5) - 0.03, -d / 2 + 0.03), c);
-    legs(add, w, d, 0.42, 0.016, 0.04, c);
   },
   box(add, w, d, h, c) {
     add(box(w, h, d), c);
@@ -561,59 +514,6 @@ const B = {
     add(foliage(r * 0.5, -r * 0.38, h * 0.42, -r * 0.18, (h * 0.45) / (r * 0.5), seed + 5, 0.2, center), sunlit(base));
     add(foliage(r * 0.4, r * 0.05, h * 0.7, -r * 0.3, (h * 0.3) / (r * 0.4), seed + 8, 0.2, center), sunlit(base));
   },
-  flowerbed(add, w, d, h, c) {
-    add(box(w, h * 0.7, d), '#7d6048');
-    const colors = [c, '#f0c94d', '#efe9f5', '#c45b8a'];
-    let k = 0;
-    for (let x = -w / 2 + 0.15; x < w / 2 - 0.1; x += 0.22) {
-      for (let z = -d / 2 + 0.15; z < d / 2 - 0.1; z += 0.22) add(sphere(0.07, x, h * 0.7 + 0.1, z, 1, 0), colors[k++ % 4]);
-    }
-  },
-  garden_bed(add, w, d, h, c) {
-    add(box(w, h, 0.04, 0, 0, -d / 2 + 0.02), WOOD);
-    add(box(w, h, 0.04, 0, 0, d / 2 - 0.02), WOOD);
-    add(box(0.04, h, d, -w / 2 + 0.02, 0, 0), WOOD);
-    add(box(0.04, h, d, w / 2 - 0.02, 0, 0), WOOD);
-    add(box(w - 0.08, h * 0.85, d - 0.08), c);
-    const rows = Math.max(1, Math.round(d / 0.4));
-    for (let i = 0; i < rows; i++) {
-      const z = -d / 2 + (d / rows) * (i + 0.5);
-      for (let x = -w / 2 + 0.15; x < w / 2 - 0.1; x += 0.3) add(sphere(0.09, x, h + 0.06, z, 0.8, 0), '#6c9a4c');
-    }
-  },
-  greenhouse(add, w, d, h) {
-    const wall = h * 0.55;
-    add(box(w, wall, d), null, { glass: true });
-    const roofG = new THREE.CylinderGeometry(w / 2, w / 2, d, 16, 1, true, -Math.PI / 2, Math.PI);
-    roofG.rotateX(-Math.PI / 2);
-    roofG.scale(1, (h - wall) / (w / 2), 1);
-    roofG.translate(0, wall, 0);
-    add(roofG, null, { glass: true });
-    const step = d / Math.max(2, Math.round(d));
-    for (let z = -d / 2; z <= d / 2 + 1e-6; z += step) {
-      add(box(0.04, wall, 0.04, -w / 2, 0, z), METAL);
-      add(box(0.04, wall, 0.04, w / 2, 0, z), METAL);
-    }
-  },
-  gazebo(add, w, d, h, c) {
-    add(box(w, 0.15, d), '#b49170');
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(box(0.12, h * 0.75, 0.12, sx * (w / 2 - 0.12), 0.15, sz * (d / 2 - 0.12)), c);
-    add(box(w * 0.55, 0.04, d * 0.35, 0, 0.75, 0), c);
-    const roof = new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.3, 4, 1);
-    roof.rotateY(Math.PI / 4);
-    roof.translate(0, h * 0.75 + 0.15 + h * 0.15, 0);
-    add(roof, '#7a3e30');
-  },
-  bench(add, w, d, h, c) {
-    add(box(w, 0.05, d * 0.75, 0, 0.42, d * 0.12), c);
-    add(box(w, 0.35, 0.04, 0, 0.5, -d / 2 + 0.03), c);
-    for (const sx of [-1, 1]) add(box(0.05, 0.42, d * 0.7, sx * (w / 2 - 0.1), 0, d * 0.1), DARK);
-  },
-  bbq(add, w, d, h, c) {
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(box(0.03, h - 0.25, 0.03, sx * (w / 2 - 0.04), 0, sz * (d / 2 - 0.04)), c);
-    add(box(w, 0.25, d, 0, h - 0.25, 0), c);
-    add(box(w - 0.06, 0.01, d - 0.06, 0, h - 0.04, 0), '#d26a2e');
-  },
   pool(add, w, d, h, c, item) {
     // чаша из плитки в земле, ступени для входа, вода и поручни; на этаже — стоит сверху
     const t = POOL_RIM;
@@ -641,60 +541,7 @@ const B = {
     }
     add(plainBox(w - 2 * t, 0.01, d - 2 * t, 0, Math.max(0.02, h - POOL_FREEBOARD), 0), c, { opacity: 0.55, kind: 'water' });
   },
-  car(add, w, d, h, c) {
-    // капот — к +X (как на плане)
-    add(box(w, h * 0.45, d * 0.96, 0, 0.18, 0), c);
-    add(box(w * 0.5, h * 0.4, d * 0.86, -w * 0.05, 0.18 + h * 0.45, 0), '#2d3742');
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const wh = cylinder(0.33, 0.22, 0, 0, 0, 16);
-        wh.rotateX(Math.PI / 2);
-        wh.translate(sx * w * 0.32, 0.33, sz * (d / 2 - 0.12));
-        add(wh, '#1d1e20');
-      }
-    }
-  },
-  playground(add, w, d, h, c) {
-    add(box(w, 0.08, d), '#e8d096');
-    add(box(1.0, 1.2, 1.0, -w / 2 + 0.7, 0, -d / 2 + 0.7), c);
-    add(box(0.9, 0.1, 1.0, -w / 2 + 0.7, 1.2, -d / 2 + 0.7), '#c96a3c');
-    const slide = box(1.6, 0.05, 0.5, 0, 0, 0);
-    slide.rotateZ(-0.6);
-    slide.translate(-w / 2 + 1.8, 0.65, -d / 2 + 0.7);
-    add(slide, '#3d8fd1');
-    add(box(0.06, h, 0.06, w / 2 - 0.4, 0, d / 2 - 0.5), DARK);
-    add(box(0.06, h, 0.06, w / 2 - 1.4, 0, d / 2 - 0.5), DARK);
-    add(box(1.1, 0.06, 0.06, w / 2 - 0.9, h - 0.06, d / 2 - 0.5), DARK);
-  },
-  well(add, w, d, h, c) {
-    const ring = new THREE.CylinderGeometry(w / 2, w / 2, 0.8, 20, 1, true);
-    ring.translate(0, 0.4, 0);
-    add(ring, c);
-    add(box(0.08, h, 0.08, -w / 2 + 0.1, 0, 0), WOOD);
-    add(box(0.08, h, 0.08, w / 2 - 0.1, 0, 0), WOOD);
-    const roof = new THREE.ConeGeometry(w * 0.8, 0.5, 4);
-    roof.rotateY(Math.PI / 4);
-    roof.scale(1, 1, 0.7);
-    roof.translate(0, h + 0.2, 0);
-    add(roof, '#7a3e30');
-  },
 };
-
-function bed(add, w, d, h, c, pillows) {
-  // деревянная рама на ножках, изголовье с мягкой панелью, матрас, одеяло с запасом
-  // по бокам и подушки — всё со скруглёнными краями
-  const frame = '#a88a6a';
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(box(0.06, 0.1, 0.06, sx * (w / 2 - 0.05), 0, sz * (d / 2 - 0.05)), frame);
-  add(box(w, 0.2, d, 0, 0.1, 0, 0.015), frame);
-  add(box(w, 1.0, 0.08, 0, 0, -d / 2 + 0.04, 0.02), frame);
-  add(cushion(w - 0.12, 0.5, 0.06, 0, 0.42, -d / 2 + 0.1), c);
-  add(cushion(w - 0.06, 0.22, d - 0.12, 0, 0.3, 0.04), LINEN);
-  const pw = (w - 0.16 - (pillows - 1) * 0.06) / pillows;
-  for (let i = 0; i < pillows; i++) add(cushion(pw, 0.13, 0.36, -w / 2 + 0.08 + pw / 2 + i * (pw + 0.06), 0.51, -d / 2 + 0.33), LINEN);
-  const duvet = c === WHITE ? '#8fa3b8' : darken(c);
-  add(cushion(w + 0.02, 0.07, d * 0.64, 0, 0.5, d * 0.17), duvet, { kind: 'fabric' });
-  add(box(w + 0.02, 0.2, 0.03, 0, 0.32, d / 2 - 0.02, 0.012), duvet, { kind: 'fabric' });
-}
 
 /** Освещённая солнцем листва: теплее и чуть светлее, но не белая. */
 function sunlit(hex) {
@@ -731,8 +578,71 @@ function vary(hex, seed) {
  * @returns {THREE.Group}
  */
 // навесы, козырьки, пергола, ограждения — виды одного предмета
-Object.assign(B, OUTDOOR, INTERIOR, LEISURE, HOME, YARD);
+Object.assign(B, FURNITURE, OUTDOOR, INTERIOR, LEISURE, HOME, YARD);
 Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND, HOME_KIND, YARD_KIND);
+
+/**
+ * Материал для деталей, раскрашенных по вершинам (opts.paint): много цветов — одно обращение
+ * к видеокарте. Белая копия обычного материала, цвет даёт геометрия.
+ */
+const painted = new WeakMap();
+function paintMat(base) {
+  if (!painted.has(base)) {
+    const m = base.clone();
+    m.vertexColors = true;
+    painted.set(base, m);
+  }
+  return painted.get(base);
+}
+
+/**
+ * Куда идут волокна у деревянной детали: у ножек, стоек, дверей и боковин — снизу вверх,
+ * у брусков, вытянутых вглубь, — вдоль бруска. tall — высокий предмет (шкаф, стеллаж):
+ * у него вертикальны и широкие щиты.
+ */
+function grainOf(g, tall) {
+  g.computeBoundingBox();
+  const { x, y, z } = g.boundingBox.getSize(new THREE.Vector3());
+  const side = Math.max(x, z);
+  return { count: (g.index || g.attributes.position).count, up: y > side * (tall ? 0.7 : 1.4), deep: z > x * 1.4 };
+}
+
+/**
+ * Рисунок по осям детали. Почти горизонтальные грани берут его прямо из плана: у складок одеяла
+ * и выпуклых сидений наклон граней гуляет, и переплетение ткани поворачивалось бы на каждой.
+ * grain — волокна по деталям (grainOf) в том же порядке, в каком они склеены; у ткани его нет.
+ */
+function alignPattern(g, grain) {
+  const { position: p, uv } = g.attributes;
+  const [a, b, c, n] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  let part = 0;
+  let end = grain ? grain[0].count : Infinity;
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    while (i >= end) end += grain[++part].count;
+    a.fromBufferAttribute(p, i);
+    n.subVectors(b.fromBufferAttribute(p, i + 1), a).cross(c.fromBufferAttribute(p, i + 2).sub(a));
+    const flat = n.y * n.y >= n.lengthSq() * 0.5;
+    const turn = grain && (flat ? grain[part].deep : grain[part].up);
+    for (let k = i; k < i + 3; k++) {
+      const u = flat ? p.getX(k) : uv.getX(k);
+      const v = flat ? p.getZ(k) : uv.getY(k);
+      if (turn) uv.setXY(k, v, u);
+      else uv.setXY(k, u, v);
+    }
+  }
+}
+
+/** Цвет вершин склеенной геометрии: tints = [[цвет, число вершин], …] по порядку деталей. */
+function paintVertices(g, tints) {
+  const a = new Float32Array(g.attributes.position.count * 3);
+  const c = new THREE.Color();
+  let at = 0;
+  for (const [color, n] of tints) {
+    c.set(color);
+    for (let i = 0; i < n; i++, at += 3) a.set([c.r, c.g, c.b], at);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+}
 
 export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = null) {
   if (item.type === 'custom') return buildCustom(item, baseY, elevation);
@@ -740,21 +650,31 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
   setSoft(getQuality() !== 'low');
   const parts = new Map();
   const add = (geom, color, opts = {}) => {
-    const kind = opts.kind ?? kindOf(color, item.color, item.type);
-    const key = opts.leaf ? `leaf|${parts.size}` : opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
-    if (!parts.has(key)) parts.set(key, { geoms: [], color: color || item.color, opts: { ...opts, kind } });
+    if (!geom) return; // брус нулевой длины
+    const kind = opts.paint ?? opts.kind ?? kindOf(color, item.color, item.type);
+    const key = opts.paint ? `paint|${opts.paint}` : opts.leaf ? `leaf|${parts.size}` : opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
+    if (!parts.has(key)) parts.set(key, { geoms: [], tints: [], color: color || item.color, opts: { ...opts, kind } });
     parts.get(key).geoms.push(geom);
+    if (opts.paint) parts.get(key).tints.push([color || item.color, (geom.index || geom.attributes.position).count]);
   };
   const fn = B[item.type] || B.box;
   fn(add, item.w, item.d, item.h, item.color || '#c9c3b8', item);
   const group = new THREE.Group();
   for (const p of parts.values()) {
+    const k = KINDS[p.opts.kind];
+    const mapped = k?.map && TEX.on && !p.opts.leaf;
+    const grain = mapped && p.opts.kind === 'wood' ? p.geoms.map((x) => grainOf(x, item.h > 1.2)) : null;
     let g = mergeGeometries(p.geoms);
     if (!g) continue;
-    const k = KINDS[p.opts.kind];
     // дерево и ткань — с рисунком: UV в метрах по граням
-    if (k?.map && TEX.on && !p.opts.leaf) g = planarUV(g);
-    const material = p.opts.leaf
+    if (mapped) {
+      g = planarUV(g);
+      alignPattern(g, grain);
+    }
+    if (p.opts.paint) paintVertices(g, p.tints);
+    const material = p.opts.paint
+      ? paintMat(mat('#ffffff', { roughness: k?.roughness, metalness: k?.metalness, map: k?.map }))
+      : p.opts.leaf
       ? leafMat(p.color, p.opts.leaf)
       : p.opts.glass
       ? glassMat()

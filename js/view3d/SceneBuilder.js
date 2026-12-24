@@ -11,6 +11,7 @@ import { buildSite } from './builders/buildSite.js';
 import { buildWalls } from './builders/buildWalls.js';
 import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildCornices, buildRoomPapers, buildTopCeilings } from './builders/buildStructure.js';
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
+import { buildHouseDetails } from './builders/houseDetails.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
 import { edgeMaterial, TEX, getQuality } from './materials.js';
@@ -103,12 +104,20 @@ export function buildScene(project, opts) {
     }
   }
 
+  // то, чего нет в проекте, но есть у каждого дома: вентрешётки, фонарь у входа, отливы, аэраторы…
+  for (const { group, levelIndex: idx, isRoof } of buildHouseDetails(project)) {
+    if (isRoof && !opts.roofs) continue;
+    group.userData.levelIndex = idx;
+    group.userData.isRoof = !!isRoof;
+    root.add(group);
+  }
+
   if (opts.edges) {
     root.traverse((obj) => {
       if (obj.isMesh && (obj.userData.edges || obj.userData.edgesFrom)) {
         const src = obj.userData.edgesFrom || obj.geometry;
         const eg = new THREE.EdgesGeometry(src, 28);
-        if (obj.userData.edgesSkipY) dropFlatEdges(eg, obj.userData.edgesSkipY);
+        if (obj.userData.edgesSkipY) dropEdges(eg, obj.userData.edgesSkipY, obj.userData.edgesSkipAt || []);
         const edges = new THREE.LineSegments(eg, edgeMaterial);
         if (obj.userData.edgesFrom) {
           obj.userData.edgesFrom.dispose();
@@ -123,13 +132,14 @@ export function buildScene(project, opts) {
   return root;
 }
 
-/** Убрать горизонтальные линии на стыке этажей: фасад на всю высоту — одна поверхность. */
-function dropFlatEdges(geo, ys) {
+/** Убрать линии на стыке этажей (ys) и стен по одной прямой (joints): фасад — одна поверхность. */
+function dropEdges(geo, ys, joints) {
   const p = geo.attributes.position.array;
   const out = [];
   for (let i = 0; i < p.length; i += 6) {
     const flat = Math.abs(p[i + 1] - p[i + 4]) < 1e-3 && ys.some((y) => Math.abs(p[i + 1] - y) < 0.02);
-    if (!flat) out.push(...p.slice(i, i + 6));
+    const upright = Math.abs(p[i] - p[i + 3]) < 1e-3 && Math.abs(p[i + 2] - p[i + 5]) < 1e-3 && joints.some((j) => Math.hypot(p[i] - j.x, p[i + 2] - j.y) < j.r);
+    if (!flat && !upright) out.push(...p.slice(i, i + 6));
   }
   geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
 }

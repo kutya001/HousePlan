@@ -261,7 +261,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.75
+     "offset": 1.75,
+     "dressing": "curtains",
+     "dressingColor": "#b9c2c4"
     },
     {
      "wall": "w3",
@@ -288,7 +290,9 @@
      "width": 1.4,
      "height": 1.6,
      "sill": 0.6,
-     "offset": 3
+     "offset": 3,
+     "dressing": "roman",
+     "dressingColor": "#c9bfae"
     },
     {
      "wall": "w6",
@@ -297,7 +301,9 @@
      "width": 1.4,
      "height": 1.6,
      "sill": 0.6,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "roman",
+     "dressingColor": "#c9bfae"
     }
    ],
    "rooms": [

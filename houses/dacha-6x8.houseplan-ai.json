@@ -204,7 +204,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.75
+     "offset": 1.75,
+     "dressing": "curtains",
+     "dressingColor": "#c9bfae"
     },
     {
      "wall": "w7",
@@ -213,7 +215,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "roman",
+     "dressingColor": "#c9bfae"
     },
     {
      "wall": "w3",
@@ -231,7 +235,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 2.5
+     "offset": 2.5,
+     "dressing": "roman",
+     "dressingColor": "#a9b3a2"
     },
     {
      "wall": "w5",
@@ -240,7 +246,9 @@
      "width": 1.6,
      "height": 1.5,
      "sill": 0.8,
-     "offset": 4.5
+     "offset": 4.5,
+     "dressing": "curtains",
+     "dressingColor": "#a9b3a2"
     },
     {
      "wall": "w2",

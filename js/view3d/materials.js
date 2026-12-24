@@ -1,6 +1,6 @@
 /** Кэш материалов: один материал на цвет, отдельно — подсветка выделения. */
 import * as THREE from 'three';
-import { patternTexture } from './textures.js';
+import { patternMaps } from './textures.js';
 import './texturePack.js';
 import { keepDaylight } from './daylight.js';
 
@@ -10,10 +10,6 @@ export const TEX = { on: true };
 const cache = new Map();
 const highlightCache = new Map();
 
-/** Глубина рельефа по рисункам (bumpScale): кладка и камень — заметнее, доска и черепица — слабее. */
-const RELIEF = { brick: 2.2, stone: 2.6, blockwork: 1.6, paving: 1.8, tiles: 2, metal: 1.6, shingle: 1.2, siding: 1.4, timber: 1.6, log: 2.4, wood: 1, profsheet: 2, seam: 1.6, slate: 1.6, ondulin: 2, walltile: 0.8, panels: 0.8, gravel: 1.4, soil: 1.2, woodgrain: 0.5, fabric: 0.8, plaster: 0.5, concrete: 0.5, picket: 1.2, deck: 1.2 };
-/** Рисунки, у которых блеск меняется по поверхности (по светлоте рисунка). */
-const GLOSSY = new Set(['tiles', 'walltile', 'paving', 'metal', 'seam', 'profsheet', 'slate']);
 let quality = 'medium';
 
 /** Качество графики: на «быстром» материалы без рельефа. Меняется вместе с пересборкой сцены. */
@@ -81,15 +77,10 @@ export function mat(color, opts = {}) {
       polygonOffsetUnits: 1,
     });
     if (map) {
-      m.map = patternTexture(map);
+      // на быстрой графике — только цвет: без карт рельефа и блеска
+      const maps = patternMaps(map, quality === 'low');
+      if (maps) Object.assign(m, maps);
       if (map === 'grass' && m.map) naturalGrass(m);
-      // рельеф из того же рисунка: швы кладки и доски читаются под боковым светом
-      if (RELIEF[map] && quality !== 'low' && m.map) {
-        m.bumpMap = m.map;
-        m.bumpScale = RELIEF[map];
-      }
-      // блеск неравномерный: швы и выщербины матовее, гладкие места отражают небо
-      if (GLOSSY.has(map) && quality !== 'low' && m.map) m.roughnessMap = m.map;
     }
     if (opts.emissive) {
       m.emissive = new THREE.Color(opts.emissive);
@@ -111,6 +102,7 @@ export const lampGlowMat = new THREE.MeshStandardMaterial({
   emissiveIntensity: 0,
   side: THREE.DoubleSide,
 });
+lampGlowMat.userData.shared = true; // копия (комнатный свет) вечером не загорелась бы
 
 export function setLampGlow(k, windows = true) {
   lampGlowMat.emissiveIntensity = 1.6 * k;

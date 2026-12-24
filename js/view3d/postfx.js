@@ -18,13 +18,17 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 export const BLOOM_DAY = 2.4;
 const BLOOM_NIGHT = 0.6;
 
-/** GTAO без неба, гор, травы и прозрачного: стекло и окружение не дают затенения. */
+/**
+ * GTAO без неба, гор, травы и прозрачного: стекло и окружение не дают затенения. Листва и сетка
+ * (рисунок с дырками, alphaTest) — тоже без него: здесь они сплошные прямоугольники, и вокруг
+ * комнатных растений на стене светились белые «осколки».
+ */
 class HouseGTAOPass extends GTAOPass {
   _overrideVisibility() {
     super._overrideVisibility();
     const cache = this._visibilityCache;
     this.scene.traverse((o) => {
-      if (o.visible && o.isMesh && (o.material?.transparent || o.userData.noAO)) {
+      if (o.visible && o.isMesh && (o.material?.transparent || o.material?.alphaTest > 0 || o.userData.noAO)) {
         o.visible = false;
         cache.push(o);
       }

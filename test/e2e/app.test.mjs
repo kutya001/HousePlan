@@ -582,6 +582,59 @@ test('прогулка: мышь захвачена, M отпускает, Esc �
   await page.waitForFunction(() => !houseplan.view3d.walking);
 });
 
+test('3D: мелкие сетки объединены, выделение вынимает предмет, зеркало отражает комнату', async () => {
+  await page.evaluate(async () => {
+    const m = await import('./js/io/exchange.js');
+    houseplan.commands.loadProject(m.importProject(await (await fetch('houses/semejnyj-14x12.houseplan-ai.json')).text()).project);
+    houseplan.state.setSetting('cutaway', false);
+    houseplan.state.setSetting('quality', 'medium');
+    await houseplan.setViewMode('3d');
+  });
+  const ready = () => page.waitForFunction(() => houseplan.view3d.batcher.root === houseplan.view3d.root && !houseplan.view3d._batchAt, null, { timeout: 60000 });
+  await page.waitForTimeout(500);
+  await ready();
+  const calls = await page.evaluate(() => {
+    const v = houseplan.view3d;
+    const count = (on) => {
+      for (const e of v.batcher.entries) e.moved = !on;
+      v.batcher.sync();
+      v.renderer.info.autoReset = false;
+      v.renderer.info.reset();
+      v.renderer.render(v.scene, v.camera);
+      v.renderer.info.autoReset = true;
+      return v.renderer.info.render.calls;
+    };
+    return [count(false), count(true)];
+  });
+  assert.ok(calls[1] < calls[0] / 2, `обращений к видеокарте: было ${calls[0]}, стало ${calls[1]}`);
+
+  const off = await page.evaluate(() => {
+    const v = houseplan.view3d;
+    const it = houseplan.project.items.find((i) => i.type === 'dining_table');
+    houseplan.state.select({ kind: 'item', id: it.id });
+    v.batcher.sync();
+    const n = v.batcher.entries.filter((e) => e.off).length;
+    houseplan.state.clearSelection();
+    v.batcher.sync();
+    return [n, v.batcher.entries.filter((e) => e.off).length];
+  });
+  assert.ok(off[0] > 0 && off[1] === 0, `вынуто ${off}`);
+
+  const reflected = await page.evaluate(() => {
+    const v = houseplan.view3d;
+    const m = v.mirrors.list.reduce((a, b) => (b.area > a.area ? b : a));
+    v.camera.position.copy(m.center).addScaledVector(m.normal, 1.2);
+    v.camera.lookAt(m.center);
+    v.camera.updateMatrixWorld();
+    v.mirrors._picked = 0;
+    v.mirrors.render();
+    const on = v.mirrors.active.some((a) => a.m === m && m.mesh.material === a.slot.material);
+    v.mirrors.off();
+    return [on, m.mesh.material === m.base];
+  });
+  assert.deepEqual(reflected, [true, true]);
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(errors, []);
 });

@@ -122,5 +122,7 @@ export function wallSideFinish(w, side, ctx = {}) {
   const plinth = ctx.underground && ctx.outside ? ctx.plinthColor : null;
   const base = ctx.outside ? ctx.facadeColor : ctx.interiorColor;
   const color = ownColor || w.color || plinth || def.color || base || '#f1eee8';
-  return { finish, color, tex: def.tex, glass: t.glass || 0 };
+  // на улице штукатурка фактурная («короед»), в комнатах — гладкая
+  const tex = ctx.outside && def.tex === 'plaster' ? 'stucco' : def.tex;
+  return { finish, color, tex, glass: t.glass || 0 };
 }

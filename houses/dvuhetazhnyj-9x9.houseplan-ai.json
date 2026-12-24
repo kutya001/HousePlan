@@ -242,7 +242,9 @@
      "width": 1.6,
      "height": 1.5,
      "sill": 0.8,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "curtains",
+     "dressingColor": "#c4a99a"
     },
     {
      "wall": "w1",
@@ -251,7 +253,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 4.5
+     "offset": 4.5,
+     "dressing": "curtains",
+     "dressingColor": "#c4a99a"
     },
     {
      "wall": "w8",
@@ -260,7 +264,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 3
+     "offset": 3,
+     "dressing": "roman",
+     "dressingColor": "#c4a99a"
     },
     {
      "wall": "w6",
@@ -269,7 +275,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 4.7
+     "offset": 4.7,
+     "dressing": "roman",
+     "dressingColor": "#d9cbb4"
     },
     {
      "wall": "w7",
@@ -278,7 +286,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "roman",
+     "dressingColor": "#d9cbb4"
     },
     {
      "wall": "w4",
@@ -932,7 +942,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "curtains",
+     "dressingColor": "#b9c2c4"
     },
     {
      "wall": "w11",
@@ -941,7 +953,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 2.25
+     "offset": 2.25,
+     "dressing": "curtains",
+     "dressingColor": "#b9c2c4"
     },
     {
      "wall": "w2",
@@ -950,7 +964,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "curtains",
+     "dressingColor": "#c9bfae"
     },
     {
      "wall": "w9",
@@ -959,7 +975,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.65
+     "offset": 1.65,
+     "dressing": "curtains",
+     "dressingColor": "#a9b3a2"
     },
     {
      "wall": "w8",
@@ -968,7 +986,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.75
+     "offset": 1.75,
+     "dressing": "curtains",
+     "dressingColor": "#a9b3a2"
     },
     {
      "wall": "w7",

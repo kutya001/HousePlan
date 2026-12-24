@@ -1,22 +1,84 @@
-/** Крыша в 3D: скаты с покрытием, фронтоны, водостоки, парапет плоской крыши. */
+/**
+ * Крыша в 3D: скаты с покрытием, карнизные и торцевые планки, подшивка свеса, коньки,
+ * фронтоны, водостоки с воронками и хомутами, парапет плоской крыши с отливом.
+ */
 import * as THREE from 'three';
-import { extrudePolygon, prism3D, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
-import { mat, TEX } from '../materials.js';
+import { extrudePolygon, prism3D, mergeGeometries, mesh, planarUV, toGeometry } from '../meshUtils.js';
+import { mat, TEX, getQuality } from '../materials.js';
+import { registerPatterns } from '../textures.js';
 import { COLORS } from '../../model/defaults.js';
 import { roofGeometry, roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
 import { roofGutters, GUTTER_R, PIPE_R } from '../../geometry/roofGutters.js';
+import { computeWallGeometry } from '../../geometry/wallGeometry.js';
+import { wallSides } from '../../geometry/wallSides.js';
+import { wallSideFinish } from '../../model/wallTypes.js';
 import { roofCover } from '../../model/finishes.js';
-import { insetPolygon } from '../../core/geometry.js';
+import { insetPolygon, distToPolygonEdges } from '../../core/geometry.js';
 import { levelTop, getLevel, isAttic } from '../../model/project.js';
 
-const ROOF_T = 0.2; // толщина кровли со стропилами
+export const ROOF_T = 0.2; // толщина кровли со стропилами
 const GABLE_T = 0.3; // толщина стенки фронтона
 const PARAPET_T = 0.15;
+const FLAT_TRIM = '#5d6267'; // отливы плоской крыши — графитовый металл
+const SEAM_STEP = 0.52; // ширина картины фальцевой кровли
+const GUTTER_OUT = GUTTER_R + 0.02; // желоб висит перед карнизной планкой, а не в ней
 /**
  * Кровля приподнята на пару сантиметров: её плоскость проходит ровно по верхней кромке
  * стен, и без зазора контур стены «просвечивает» сквозь скат пунктиром.
  */
 export const ROOF_LIFT = 0.02;
+
+const shade = (hex, k) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+
+// подшивка свеса: ламели по 10 см поперёк карниза, каждая третья — с перфорацией
+registerPatterns({
+  soffit: {
+    period: [0.3, 0.3],
+    px: [192, 192],
+    tone: 0.95,
+    paint(s) {
+      s.cells([0, 100, 200].map((x) => ({ x, y: -300, w: 100, h: 900 })), { gap: 3, bevel: 3, depth: 5, joint: 0.6 });
+      for (let y = 5; y < s.h; y += 12) {
+        for (let x = 80; x < 116; x += 12) {
+          for (let k = 0; k < 9; k++) {
+            const i = (y + ((k / 3) | 0)) * s.w + x + (k % 3);
+            s.a[i] = 0.45;
+            s.z[i] = -1.2;
+          }
+        }
+      }
+    },
+  },
+});
+
+/** Цвет планок, коньков и снегозадержателей: темнее кровли, у плоской — графит. */
+export const roofTrimColor = (roof) => (roof.type === 'flat' ? FLAT_TRIM : shade(roof.color || COLORS.roof, 0.72));
+
+/** Тёмная ли кровля: у графитовой крыши и подшивка графитовая, у остальных — светлая. */
+function soffitColor(color) {
+  const c = new THREE.Color(color);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b < 0.07 ? '#565b61' : '#e3ddd1';
+}
+
+/** Отделка наружных стен этажа (преобладающая) — ей же отделаны фронтон и парапет. */
+export function facadeLook(project, levelId) {
+  const geoms = computeWallGeometry(project.walls.filter((w) => w.levelId === levelId));
+  const sides = wallSides(project, levelId, geoms);
+  const sum = new Map();
+  let best = null;
+  for (const g of geoms.values()) {
+    if (g.wall.kind !== 'exterior') continue;
+    const side = sides.get(g.wall.id)?.A.outside ? 'A' : 'B';
+    const f = wallSideFinish(g.wall, side, { outside: true, facade: project.facade || 'plaster', facadeColor: COLORS.facade });
+    if (f.glass) continue;
+    const key = `${f.finish}|${f.color}`;
+    const e = sum.get(key) || { ...f, len: 0 };
+    e.len += g.len;
+    sum.set(key, e);
+    if (!best || e.len > best.len) best = e;
+  }
+  return best || { finish: project.facade || 'plaster', color: COLORS.facade, tex: project.facade || 'plaster' };
+}
 
 export function buildRoof(project, roof) {
   const group = new THREE.Group();
@@ -25,25 +87,51 @@ export function buildRoof(project, roof) {
   const ref = { kind: 'roof', id: roof.id };
   const color = roof.color || COLORS.roof;
   const cover = roofCover(roof);
-
-  const surf = [];
-  for (const s of geo.surfaces) {
-    if (s.flat) surf.push(extrudePolygon(s.poly.map((p) => ({ x: p.x, y: p.z })), H, H + s.thickness));
-    else surf.push(prism3D(s.poly, { x: 0, y: -ROOF_T, z: 0 }));
-  }
-  let sg = mergeGeometries(surf);
-  if (sg) {
-    if (TEX.on && cover !== 'plain') sg = planarUV(sg);
-    const m = mesh(sg, mat(color, { roughness: cover === 'seam' || cover === 'profsheet' || cover === 'metal' ? 0.55 : 0.8, metalness: cover === 'seam' || cover === 'profsheet' ? 0.25 : 0, map: cover === 'plain' ? null : cover }), ref);
-    m.userData.edges = true;
+  const flat = roof.type === 'flat';
+  const fine = getQuality() !== 'low';
+  const trims = []; // планки, коньки, фальцы — один материал
+  const add = (geos, material, { uv = false, edges = false, lift = 0, skipY = null } = {}) => {
+    let g = mergeGeometries(geos.filter(Boolean));
+    if (!g) return;
+    if (uv && TEX.on) g = planarUV(g);
+    // рисунок фасада продолжает рисунок стены, хотя крыша приподнята
+    if (uv && lift && g.attributes.uv) for (let i = 0; i < g.attributes.uv.count; i++) g.attributes.uv.setY(i, g.attributes.uv.getY(i) + lift);
+    const m = mesh(g, material, ref);
+    if (edges) m.userData.edges = true;
+    if (skipY != null) m.userData.edgesSkipY = [skipY];
     group.add(m);
+  };
+
+  // фальцы — настоящие рёбра: нарисованный шов с рельефом вдали рассыпался в белые точки
+  const ribs = cover === 'seam' && fine;
+  const steel = cover === 'seam' || cover === 'profsheet';
+  const surfMat = mat(color, { roughness: steel || cover === 'metal' ? 0.55 : 0.8, metalness: steel ? 0.25 : 0, map: cover === 'plain' || ribs ? null : cover });
+  const walls = [];
+  const soffit = [];
+  if (flat) flatRoof({ geo, H, roof, walls, trims, add, surfMat, uv: cover !== 'plain' });
+  else {
+    const outline = geo.plan.outline;
+    const tops = [];
+    for (const { poly } of geo.surfaces) {
+      tops.push(sheet(poly, 0));
+      soffit.push(sheet(poly, -ROOF_T));
+      if (ribs) trims.push(...seamRibs(poly));
+      // карнизные и торцевые планки — только по краю крыши (коньки и рёбра — ниже)
+      poly.forEach((a, i) => {
+        const b = poly[(i + 1) % poly.length];
+        const mid = { x: (a.x + b.x) / 2, y: (a.z + b.z) / 2 };
+        if (distToPolygonEdges(mid, outline) > 1e-3) return;
+        trims.push(...edgeTrim(a, b, roof));
+      });
+    }
+    add(tops, surfMat, { uv: cover !== 'plain', edges: true });
   }
 
-  const facade = mat(COLORS.facade, { map: project.facade || 'plaster' });
-  const walls = [];
   // у мансарды фронтоны — это её стены (срезанные скатами), отдельные стенки не нужны
   const gables = isAttic(getLevel(project, roof.levelId)) ? [] : geo.gables;
-  for (const poly of gables) {
+  for (const src of gables) {
+    // низ — ровно на стене: крыша приподнята, и под фронтоном оставалась щель
+    const poly = src.map((p, i) => (i < 2 ? { ...p, y: p.y - ROOF_LIFT } : p));
     // стенка по линии стен дома, толщиной внутрь
     const dx = poly[1].x - poly[0].x;
     const dz = poly[1].z - poly[0].z;
@@ -55,26 +143,22 @@ export function buildRoof(project, roof) {
       nz = -nz;
     }
     walls.push(prism3D(poly, { x: nx * GABLE_T, y: 0, z: nz * GABLE_T }));
+    if (!fine) continue;
+    // планка под скатом закрывает стык фронтона с подшивкой
+    for (let i = 1; i < src.length; i++) {
+      const a = src[i];
+      const b = src[(i + 1) % src.length];
+      if (Math.hypot(b.x - a.x, b.z - a.z) > 0.1) soffit.push(bar(a, b, { x: -nx, z: -nz }, [[-0.02, -0.03], [0.02, -0.03], [0.02, 0.045], [-0.02, 0.045]]));
+    }
   }
-  // парапет плоской крыши — бортик по краю
-  if (roof.type === 'flat' && roof.parapet > 0.02) {
-    const outer = geo.plan.outline;
-    const inner = insetPolygon(outer, outer.map(() => PARAPET_T));
-    const top = H + geo.surfaces[0].thickness;
-    walls.push(extrudePolygon(outer, top, top + roof.parapet, [inner]));
-  }
-  let wg = mergeGeometries(walls);
-  if (wg) {
-    if (TEX.on) wg = planarUV(wg);
-    const m = mesh(wg, facade, ref);
-    m.userData.edges = true;
-    group.add(m);
-  }
+  add(soffit, mat(soffitColor(color), { roughness: 0.75, map: fine ? 'soffit' : null }), { uv: true });
+  const face = facadeLook(project, roof.levelId);
+  add(walls, mat(face.color, { map: face.tex || undefined }), { uv: true, edges: true, lift: ROOF_LIFT, skipY: H - ROOF_LIFT }); // на стыке со стеной линии нет
 
   // коньки и рёбра: планка по стыку скатов (у перелома ломаной крыши стык без планки)
-  if (roof.type !== 'flat') {
+  if (!flat) {
     const rp = roofPlanes(roof, H);
-    const caps = [];
+    const folded = cover === 'seam' || cover === 'profsheet' || cover === 'plain';
     for (const [a, b] of geo.plan.lines) {
       const ha = roofHeightAt(rp, a);
       const hb = roofHeightAt(rp, b);
@@ -83,26 +167,171 @@ export function buildRoof(project, roof) {
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
       const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      const nx = (-(b.y - a.y) / L) * 0.3;
-      const ny = ((b.x - a.x) / L) * 0.3;
+      const n = { x: -(b.y - a.y) / L, z: (b.x - a.x) / L };
       const mid = (ha + hb) / 2;
-      const side = (roofHeightAt(rp, { x: mx + nx, y: my + ny }) + roofHeightAt(rp, { x: mx - nx, y: my - ny })) / 2;
-      if (!(side < mid - 0.02)) continue;
-      caps.push(rod({ x: a.x, y: ha + 0.02, z: a.y }, { x: b.x, y: hb + 0.02, z: b.y }, 0.07, 8));
+      const drop = (s) => (mid - roofHeightAt(rp, { x: mx + n.x * s, y: my + n.z * s })) / 0.3; // уклон в сторону s
+      const dp = drop(0.3);
+      const dm = drop(-0.3);
+      if (!((dp + dm) * 0.15 > 0.02)) continue;
+      const A = { x: a.x, y: ha, z: a.y };
+      const B = { x: b.x, y: hb, z: b.y };
+      // ребро вальмы не доходит до угла карниза — там желоба
+      const cut = Math.min(0.2, 0.05 / L);
+      if (hb < ha - 0.02) for (const k of ['x', 'y', 'z']) B[k] += (A[k] - B[k]) * cut;
+      if (ha < hb - 0.02) for (const k of ['x', 'y', 'z']) A[k] += (B[k] - A[k]) * cut;
+      if (fine && Number.isFinite(dp) && Number.isFinite(dm)) {
+        // крылья планки лежат на скатах (под ними — щель вентиляции), сверху — гнутый верх или валик
+        const w = 0.14;
+        const up = folded ? 0.06 : 0.03;
+        for (const [s, d] of [[1, dp], [-1, dm]]) trims.push(bar(A, B, n, [[0, up], [s * w, up - 0.012 - w * d], [s * w, up - 0.026 - w * d], [0, up - 0.014]]));
+      }
+      if (!folded || !fine) trims.push(rod({ ...A, y: A.y + 0.015 }, { ...B, y: B.y + 0.015 }, 0.06, 10));
     }
-    const cg = mergeGeometries(caps.filter(Boolean).map((g) => (g.index ? g.toNonIndexed() : g)));
-    if (cg) group.add(mesh(cg, mat(`#${new THREE.Color(color).multiplyScalar(0.72).getHexString()}`, { roughness: 0.6 }), ref));
   }
+  add(trims, mat(roofTrimColor(roof), { roughness: 0.55, metalness: 0.1 }));
 
-  const gut = buildGutters(project, roof, color);
+  const gut = buildGutters(project, roof, color, fine);
   if (gut) group.add(gut);
   group.position.y = ROOF_LIFT;
   group.userData.ref = ref;
   return group;
 }
 
+/** Плоская крыша: фасад без перерыва доходит до верха парапета, кровля внутри, по краям — отливы. */
+function flatRoof({ geo, H, roof, walls, trims, add, surfMat, uv }) {
+  const outer = geo.plan.outline;
+  const ring = (d) => insetPolygon(outer, outer.map(() => d));
+  const top = H + geo.surfaces[0].thickness;
+  const y0 = H - ROOF_LIFT; // вплотную к стене: группа крыши приподнята
+  const hasParapet = roof.parapet > 0.02;
+  if (hasParapet) {
+    const crown = top + roof.parapet;
+    walls.push(extrudePolygon(outer, y0, crown, [ring(PARAPET_T)]), extrudePolygon(ring(PARAPET_T), y0, top - 0.012));
+    // крышка парапета с загнутыми вниз кромками
+    trims.push(extrudePolygon(ring(-0.03), crown - 0.002, crown + 0.022, [ring(PARAPET_T + 0.03)]));
+    trims.push(extrudePolygon(ring(-0.03), crown - 0.055, crown, [ring(-0.02)]), extrudePolygon(ring(PARAPET_T + 0.02), crown - 0.055, crown, [ring(PARAPET_T + 0.03)]));
+  } else {
+    walls.push(extrudePolygon(outer, y0, top - 0.012));
+    // без парапета — капельник по краю кровли
+    trims.push(extrudePolygon(ring(-0.015), top - 0.09, top + 0.012, [ring(0.1)]));
+  }
+  // тонкий капельник по низу свеса: вода не затекает на стену
+  trims.push(extrudePolygon(ring(-0.012), y0 - 0.006, y0 + 0.028, [ring(0.03)]));
+  add([extrudePolygon(ring(hasParapet ? PARAPET_T - 0.01 : 0.05), top - 0.02, top)], surfMat, { uv });
+}
+
+/** Лист по плоскому многоугольнику, сдвинутый по высоте на dy. */
+function sheet(poly, dy) {
+  const pos = [];
+  const v = (p) => [p.x, p.y + dy, p.z];
+  for (let i = 1; i < poly.length - 1; i++) {
+    const [a, b, c] = [poly[0], poly[i], poly[i + 1]];
+    // верх смотрит вверх, подшивка — вниз
+    const up = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z) > 0;
+    if (up === (dy >= 0)) pos.push(...v(a), ...v(b), ...v(c));
+    else pos.push(...v(a), ...v(c), ...v(b));
+  }
+  return toGeometry(pos);
+}
+
+/**
+ * Тело между двумя одинаковыми сечениями A и B (выпуклые 3D-многоугольники с равным числом
+ * вершин): планка, отлив, пояс — в том числе со скошенными «на ус» торцами.
+ */
+export function loft(A, B) {
+  const n = A.length;
+  const all = [...A, ...B];
+  const c = all.reduce((s, p) => ({ x: s.x + p.x / (2 * n), y: s.y + p.y / (2 * n), z: s.z + p.z / (2 * n) }), { x: 0, y: 0, z: 0 });
+  const pos = [];
+  const tri = (p, q, r) => {
+    const ux = q.x - p.x, uy = q.y - p.y, uz = q.z - p.z;
+    const vx = r.x - p.x, vy = r.y - p.y, vz = r.z - p.z;
+    const out = (uy * vz - uz * vy) * ((p.x + q.x + r.x) / 3 - c.x) + (uz * vx - ux * vz) * ((p.y + q.y + r.y) / 3 - c.y) + (ux * vy - uy * vx) * ((p.z + q.z + r.z) / 3 - c.z);
+    for (const t of out < 0 ? [p, r, q] : [p, q, r]) pos.push(t.x, t.y, t.z);
+  };
+  for (let i = 1; i < n - 1; i++) {
+    tri(A[0], A[i], A[i + 1]);
+    tri(B[0], B[i], B[i + 1]);
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    tri(A[i], A[j], B[j]);
+    tri(A[i], B[j], B[i]);
+  }
+  return toGeometry(pos);
+}
+
+/**
+ * Планка от a до b: section — выпуклое сечение [[от линии наружу, вверх], …].
+ * @param outA, outB — горизонтальные векторы «наружу» у концов (разные — скос «на ус»)
+ */
+export function bar(a, b, outA, section, outB = outA) {
+  const at = (p, o) => section.map(([u, v]) => ({ x: p.x + o.x * u, y: p.y + v, z: p.z + o.z * u }));
+  return loft(at(a, outA), at(b, outB));
+}
+
+/** Горизонтальная нормаль отрезка, смотрящая от середины крыши наружу. */
+function outward(a, b, roof) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  let n = { x: -(b.z - a.z) / L, z: (b.x - a.x) / L };
+  if (n.x * ((a.x + b.x) / 2 - roof.x) + n.z * ((a.z + b.z) / 2 - roof.y) < 0) n = { x: -n.x, z: -n.z };
+  return n;
+}
+
+/** Край ската: лобовая доска, а на торце (наклонном) ещё и отгиб поверх кровли. */
+function edgeTrim(a, b, roof) {
+  const L = Math.hypot(b.x - a.x, b.z - a.z);
+  if (L < 0.05) return [];
+  const n = outward(a, b, roof);
+  const sec = [[-0.02, -ROOF_T - 0.012], [0.012, -ROOF_T - 0.012], [0.012, 0.003], [-0.02, 0.003]];
+  if (Math.abs(a.y - b.y) < 1e-3) {
+    // карнизная доска чуть длиннее — закрывает торцы боковых на углах
+    const e = { x: ((b.x - a.x) / L) * 0.012, z: ((b.z - a.z) / L) * 0.012 };
+    return [bar({ ...a, x: a.x - e.x, z: a.z - e.z }, { ...b, x: b.x + e.x, z: b.z + e.z }, n, sec)];
+  }
+  return [bar(a, b, n, sec), bar(a, b, n, [[-0.1, -0.004], [0.012, -0.004], [0.012, 0.018], [-0.1, 0.012]])];
+}
+
+/** Стоячие фальцы: тонкие рёбра вверх по скату через равный шаг. */
+function seamRibs(poly) {
+  // оси ската: t — вдоль карниза (горизонталь), s — вверх по скату
+  const o = poly[0];
+  const u = new THREE.Vector3().subVectors(poly[1], o);
+  const n = new THREE.Vector3().subVectors(poly[2], o).cross(u).normalize();
+  if (n.y < 0) n.negate();
+  if (n.y > 0.9999) return [];
+  const t = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+  const s = new THREE.Vector3().crossVectors(n, t);
+  if (s.y < 0) s.negate();
+  const pts = poly.map((p) => {
+    const v = new THREE.Vector3(p.x - o.x, p.y - o.y, p.z - o.z);
+    return [v.dot(t), v.dot(s)];
+  });
+  const min = Math.min(...pts.map((p) => p[0]));
+  const max = Math.max(...pts.map((p) => p[0]));
+  const count = Math.max(2, Math.round((max - min) / SEAM_STEP));
+  const out = [];
+  for (let k = 1; k < count; k++) {
+    const x = min + ((max - min) * k) / count;
+    // где линия шва пересекает край ската
+    const ys = [];
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length];
+      if (p[0] > x !== q[0] > x) ys.push(p[1] + ((q[1] - p[1]) * (x - p[0])) / (q[0] - p[0]));
+    });
+    if (ys.length < 2) continue;
+    const y0 = Math.min(...ys) + 0.015;
+    const y1 = Math.max(...ys) - 0.1; // верх шва — под коньковой планкой
+    if (y1 - y0 < 0.1) continue;
+    const at = (dx, y, h) => ({ x: o.x + t.x * (x + dx) + s.x * y + n.x * h, y: o.y + t.y * (x + dx) + s.y * y + n.y * h, z: o.z + t.z * (x + dx) + s.z * y + n.z * h });
+    const cut = (y) => [at(-0.009, y, -0.004), at(0.009, y, -0.004), at(0.007, y, 0.027), at(-0.007, y, 0.027)];
+    out.push(loft(cut(y0), cut(y1)));
+  }
+  return out;
+}
+
 /** Круглый пруток между двумя точками (водосточная труба, колено). */
-function rod(p, q, r, seg = 10) {
+export function rod(p, q, r, seg = 10) {
   const v = new THREE.Vector3(q.x - p.x, q.y - p.y, q.z - p.z);
   const L = v.length();
   if (L < 1e-3) return null;
@@ -112,34 +341,106 @@ function rod(p, q, r, seg = 10) {
   return g;
 }
 
-/** Желоб: открытая сверху половина трубы вдоль карниза. */
-function trough(a, b) {
+/**
+ * Желоб: открытая сверху половина трубы вдоль карниза a → b; ось — в GUTTER_OUT от кромки.
+ * joinA / joinB — на этом конце угол вальмы: желоба соседних карнизов сходятся «на ус».
+ */
+function trough(a, b, n, fine, joinA, joinB) {
   const L = Math.hypot(b.x - a.x, b.z - a.z);
-  if (L < 1e-3) return null;
-  const g = new THREE.CylinderGeometry(GUTTER_R, GUTTER_R, L, 10, 1, true, Math.PI, Math.PI);
-  g.rotateZ(Math.PI / 2); // ось — вдоль X, открытая сторона — вверх
-  g.rotateY(-Math.atan2(b.z - a.z, b.x - a.x));
-  g.translate((a.x + b.x) / 2, a.y - 0.02, (a.z + b.z) / 2);
-  return g;
+  if (L < 1e-3) return [];
+  const t = { x: (b.x - a.x) / L, z: (b.z - a.z) / L };
+  const y = a.y - 0.02;
+  const N = 10;
+  const pos = [];
+  const nor = [];
+  const pt = (end, k) => {
+    const ang = Math.PI + (Math.PI * k) / N;
+    const u = GUTTER_OUT + Math.cos(ang) * GUTTER_R;
+    const [p, s] = end ? [b, joinB ? u : 0] : [a, joinA ? -u : 0];
+    pos.push(p.x + n.x * u + t.x * s, y + Math.sin(ang) * GUTTER_R, p.z + n.z * u + t.z * s);
+    nor.push(n.x * Math.cos(ang), Math.sin(ang), n.z * Math.cos(ang));
+  };
+  for (let k = 0; k < N; k++) for (const [end, q] of [[0, k], [1, k], [1, k + 1], [0, k], [1, k + 1], [0, k + 1]]) pt(end, q);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const parts = [g];
+  if (!fine) return parts;
+  // торцы — там, где желоб кончается, и валик по наружному краю
+  const lip = GUTTER_OUT + GUTTER_R;
+  for (const [p, join, s] of [[a, joinA, -1], [b, joinB, 1]]) {
+    if (join) continue;
+    const cap = new THREE.CircleGeometry(GUTTER_R, 8, Math.PI, Math.PI).rotateY(-Math.atan2(n.z, n.x));
+    parts.push(cap.translate(p.x + n.x * GUTTER_OUT - t.x * s * 0.002, y, p.z + n.z * GUTTER_OUT - t.z * s * 0.002));
+  }
+  const edge = (p, join, s) => ({ x: p.x + n.x * lip + (join ? t.x * s * lip : 0), y, z: p.z + n.z * lip + (join ? t.z * s * lip : 0) });
+  parts.push(rod(edge(a, joinA, -1), edge(b, joinB, 1), 0.008, 5));
+  // крюки держат желоб через 70 см
+  const count = Math.max(1, Math.round(L / 0.7));
+  for (let k = 0; k <= count; k++) {
+    const s = Math.min(L - 0.06, Math.max(0.06, (L * k) / count));
+    const at = (d) => ({ x: a.x + t.x * (s + d), y, z: a.z + t.z * (s + d) });
+    parts.push(bar(at(-0.011), at(0.011), n, [[0, 0.001], [lip + 0.012, 0.001], [lip + 0.012, 0.007], [0, 0.007]]));
+  }
+  return parts;
 }
 
-/** Водостоки крыши: желоба и трубы — темнее кровли, чтобы читались на фасаде. */
-function buildGutters(project, roof, color) {
+/** Водостоки крыши: желоба с крюками, воронки, трубы с хомутами — темнее кровли, чтобы читались на фасаде. */
+function buildGutters(project, roof, color, fine) {
   const { gutters, pipes } = roofGutters(project, roof);
   if (!gutters.length) return null;
-  const parts = gutters.map(([a, b]) => trough(a, b));
+  const parts = [];
+  // угол, где сходятся желоба двух карнизов
+  const joined = (p, own) => gutters.some((g) => g !== own && g.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.02 && Math.abs(q.y - p.y) < 0.02));
+  for (const g of gutters) parts.push(...trough(g[0], g[1], outward(g[0], g[1], roof), fine, joined(g[0], g), joined(g[1], g)));
   for (const p of pipes) {
-    parts.push(rod(p.from, p.top, PIPE_R), rod(p.top, p.bottom, PIPE_R));
-    // отвод внизу — от стены
+    // от стены наружу: туда смотрит отвод внизу и сдвинут желоб
     const dx = p.from.x - p.top.x;
     const dz = p.from.z - p.top.z;
     const d = Math.hypot(dx, dz);
-    const out = d > 0.05 ? { x: p.bottom.x + (dx / d) * 0.18, y: p.bottom.y - 0.12, z: p.bottom.z + (dz / d) * 0.18 } : null;
-    if (out) parts.push(rod(p.bottom, out, PIPE_R));
+    const n = d > 0.05 ? { x: dx / d, z: dz / d } : outwardAt(gutters, p.from, roof);
+    const out = (q, k) => ({ x: q.x + n.x * k, y: q.y, z: q.z + n.z * k });
+    const from = out(p.from, GUTTER_OUT);
+    from.y -= 0.02;
+    // без свеса труба идёт прямо под желобом, а не по самой стене
+    const gap = d > 0.05 ? 0 : GUTTER_OUT;
+    const top = out(p.top, gap);
+    if (gap) top.y = from.y - 0.1;
+    const bottom = out(p.bottom, gap);
+    if (fine) {
+      // воронка под желобом
+      const cone = new THREE.CylinderGeometry(GUTTER_R * 0.95, PIPE_R + 0.004, 0.1, 12, 1, true);
+      cone.translate(from.x, from.y - 0.02, from.z);
+      parts.push(cone);
+      from.y -= 0.07;
+    }
+    parts.push(rod(from, top, PIPE_R), rod(top, bottom, PIPE_R));
+    // отвод внизу — от стены
+    parts.push(rod(bottom, { ...out(bottom, 0.18), y: bottom.y - 0.12 }, PIPE_R));
+    if (!fine) continue;
+    for (const q of [from, top, bottom]) parts.push(new THREE.SphereGeometry(PIPE_R * 1.03, 10, 6).translate(q.x, q.y, q.z));
+    // хомуты: кольцо и упор в стену
+    const run = top.y - bottom.y;
+    const count = Math.max(2, Math.ceil(run / 1.8));
+    for (let k = 0; k < count; k++) {
+      const y = top.y - 0.15 - ((run - 0.35) * k) / (count - 1);
+      const side = (e) => ({ x: top.x - n.z * e, y, z: top.z + n.x * e });
+      parts.push(new THREE.CylinderGeometry(PIPE_R + 0.006, PIPE_R + 0.006, 0.03, 12).translate(top.x, y, top.z));
+      parts.push(bar(side(-0.01), side(0.01), n, [[-0.095, -0.01], [0, -0.01], [0, 0.01], [-0.095, 0.01]]));
+    }
   }
   const geo = mergeGeometries(parts.filter(Boolean).map((g) => (g.index ? g.toNonIndexed() : g)));
   if (!geo) return null;
-  const dark = new THREE.Color(color).multiplyScalar(0.6);
-  const m = mesh(geo, mat(`#${dark.getHexString()}`, { roughness: 0.5, metalness: 0.3 }), { kind: 'roof', id: roof.id });
-  return m;
+  return mesh(geo, mat(shade(color, 0.6), { roughness: 0.5, metalness: 0.3 }), { kind: 'roof', id: roof.id });
+}
+
+/** Наружу от того желоба, на котором стоит труба (у крыши без свеса труба прямо под ним). */
+function outwardAt(gutters, p, roof) {
+  let best = null;
+  let bd = Infinity;
+  for (const [a, b] of gutters) {
+    const d = distToPolygonEdges({ x: p.x, y: p.z }, [{ x: a.x, y: a.z }, { x: b.x, y: b.z }], false);
+    if (d < bd) [bd, best] = [d, [a, b]];
+  }
+  return outward(best[0], best[1], roof);
 }

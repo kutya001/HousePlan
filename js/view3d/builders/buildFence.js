@@ -1,17 +1,32 @@
 /**
  * Забор участка в 3D: пролёты между воротами по видам (model/fence.js) —
  * профнастил, дерево, штакетник, сетка, ковка, кирпичные столбы, бетонные панели.
+ * У сплошных заборов и штакетника полотно — снаружи, а столбы и лаги — со стороны участка.
  */
 import * as THREE from 'three';
 import { box, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
-import { mat, TEX } from '../materials.js';
+import { mat, TEX, getQuality } from '../materials.js';
 import { fenceRuns } from '../../geometry/fence.js';
 import { FENCE_TYPES } from '../../model/fence.js';
+import { polygonSignedArea } from '../../core/geometry.js';
 
 const POST = '#55504a';
+const GAP = 0.06; // просвет под полотном: вода и снег не держатся у забора
+const SHEET_Z = -0.02; // полотно — наружу от линии забора
+const POST_Z = 0.05; // столб — внутрь участка, лага между ними
+
+/** Колпак столба: пластина и пирамидка — вода стекает, труба закрыта. */
+export function postCap(w, x, y, z = 0) {
+  const top = new THREE.CylinderGeometry(0.004, (w / 2) * Math.SQRT2, w * 0.32, 4).rotateY(Math.PI / 4);
+  return [box(w, 0.012, w, x, y, z), top.translate(x, y + 0.012 + w * 0.16, z)];
+}
 
 export function buildFence(project) {
   const group = new THREE.Group();
+  const fine = getQuality() !== 'low';
+  const corners = project.site?.boundary || [];
+  // куда смотрит участок: в осях пролёта (z) — в плюс или в минус
+  const inward = corners.length > 2 && polygonSignedArea(corners) < 0 ? -1 : 1;
   // геометрии по материалам: ключ → { geoms, material, uv }
   const bins = new Map();
   const bin = (key, make, uv = false) => {
@@ -41,21 +56,44 @@ export function buildFence(project) {
       for (let k = 0; k <= n; k++) {
         brick.push(place(box(0.38, h + 0.12, 0.38, postAt(k), 0, 0)));
         base.push(place(box(0.46, 0.05, 0.46, postAt(k), h + 0.12, 0)));
+        // скат крышки столба
+        if (fine) base.push(place(new THREE.CylinderGeometry(0.02, 0.21 * Math.SQRT2, 0.07, 4).rotateY(Math.PI / 4).translate(postAt(k), h + 0.204, 0)));
       }
       base.push(place(box(L, 0.3, 0.2, 0, 0, 0)));
       panel(t.tex).push(place(box(L - 0.38, h - 0.4, 0.025, 0, 0.3, 0)));
       continue;
     }
-    const ps = type === 'concrete' ? 0.14 : 0.08;
+    const ps = type === 'concrete' ? 0.14 : 0.07;
+    // полотно на лагах: столбы отступают внутрь участка, у ворот столб — сам столб ворот
+    const hung = type === 'profsheet' || type === 'wood' || type === 'picket';
+    const isCorner = (p) => corners.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < 0.02);
+    const ends = [isCorner(a), isCorner(b)];
+    const pz = hung ? inward * POST_Z : 0;
     for (let k = 0; k <= n; k++) {
-      posts.push(place(box(ps, h + 0.1, ps, postAt(k), 0, 0)));
-      // заглушка-шляпка на столбе: верх не обрывается срезом трубы
-      posts.push(place(box(ps + 0.03, 0.025, ps + 0.03, postAt(k), h + 0.1, 0)));
+      let x = postAt(k);
+      if (hung && (k === 0 || k === n)) {
+        if (!ends[k ? 1 : 0]) continue;
+        // на углу участка столб один на две стороны
+        x += (k ? -1 : 1) * POST_Z;
+      }
+      posts.push(place(box(ps, h + 0.05, ps, x, 0, pz)));
+      if (fine) posts.push(...postCap(ps + 0.02, x, h + 0.05, pz).map(place));
+      else posts.push(place(box(ps + 0.03, 0.025, ps + 0.03, x, h + 0.05, pz)));
     }
+    // полотно закрывает угол снаружи
+    const e0 = hung && ends[0] ? 0.026 : 0;
+    const e1 = hung && ends[1] ? 0.026 : 0;
+    const wide = L + e0 + e1;
+    const mid = (e1 - e0) / 2;
+    /** Лаги — прямоугольная труба 40×20 между столбами и полотном. */
+    const lags = (list, ys, t = 0.022) => {
+      for (const y of ys) list.push(place(box(L, 0.04, t, 0, y, inward * 0.0015)));
+    };
     if (type === 'picket' || type === 'forged') {
       const rails = type === 'forged' ? bin(`rail|${color}`, () => mat(color, { roughness: 0.5, metalness: 0.5 })) : panel('');
       const bars = rails;
-      for (const y of type === 'forged' ? [0.15, h - 0.14] : [0.3, h - 0.35]) rails.push(place(box(L, type === 'forged' ? 0.025 : 0.06, type === 'forged' ? 0.025 : 0.035, 0, y, 0)));
+      if (type === 'forged') for (const y of [0.15, h - 0.14]) rails.push(place(box(L, 0.025, 0.025, 0, y, 0)));
+      else lags(posts, [0.28, h - 0.35]);
       const step = type === 'forged' ? 0.13 : 0.15;
       const bw = type === 'forged' ? 0.016 : 0.095;
       const count = Math.max(1, Math.floor(L / step));
@@ -63,15 +101,22 @@ export function buildFence(project) {
         const x = -L / 2 + (L * (k + 0.5)) / count;
         // у кованого каждая вторая пика выше, у штакетника доски ровные
         const top = type === 'forged' ? h - 0.05 + (k % 2 ? 0.1 : 0) : h - 0.05;
-        bars.push(place(box(bw, top - 0.08, type === 'forged' ? 0.016 : 0.02, x, 0.08, type === 'forged' ? 0 : 0.028)));
+        if (type === 'forged') bars.push(place(box(bw, top - 0.08, 0.016, x, 0.08, 0)));
+        else bars.push(place(box(bw, top - GAP, 0.018, x, GAP, inward * SHEET_Z)));
       }
     } else if (type === 'mesh') {
       const wire = bin(`rail|${color}`, () => mat(color, { roughness: 0.5, metalness: 0.4 }));
       for (const y of [0.08, h - 0.04, h * 0.5]) wire.push(place(box(L, 0.02, 0.02, 0, y, 0)));
       panel('', { opacity: 0.28 }).push(place(box(L, h - 0.1, 0.006, 0, 0.08, 0)));
     } else {
-      // сплошные: профнастил, доска, бетон
-      panel(t.tex).push(place(box(L, h - 0.15, type === 'concrete' ? 0.06 : 0.025, 0, 0.1, 0)));
+      // сплошные: бетонные плиты между столбами; профнастил и доска — на лагах, сверху планка
+      if (type === 'concrete') {
+        panel(t.tex).push(place(box(L, h - 0.06, 0.06, 0, 0.03, 0)));
+        continue;
+      }
+      panel(t.tex).push(place(box(wide, h - GAP, 0.012, mid, GAP, inward * SHEET_Z)));
+      lags(posts, h > 2.2 ? [0.28, h * 0.5, h - 0.32] : [0.28, h - 0.32]);
+      if (fine) posts.push(place(box(wide, 0.03, 0.024, mid, h - 0.02, inward * SHEET_Z)));
     }
   }
   for (const { geoms, material, uv } of bins.values()) {

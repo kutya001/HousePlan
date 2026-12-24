@@ -29,7 +29,7 @@ export const PLINTH_FINISHES = {
   brick: { name: 'Клинкерный кирпич', tex: 'brick', color: '#8a5646' },
   tile: { name: 'Плитка', tex: 'walltile', color: '#a8a29a' },
   panels: { name: 'Цокольные панели', tex: 'panels', color: '#9a938a' },
-  plaster: { name: 'Штукатурка', tex: 'plaster', color: '#b7b2a9' },
+  plaster: { name: 'Штукатурка', tex: 'stucco', color: '#b7b2a9' },
   concrete: { name: 'Бетон без отделки', tex: 'concrete', color: '#b1afaa' },
 };
 

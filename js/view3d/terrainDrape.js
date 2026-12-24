@@ -88,7 +88,7 @@ export function drapeGeometry(geo, at, limit) {
   const ni = names.indexOf('normal');
   const e = 0.05;
   for (let i = 0; i < out.length; i++) {
-    const v = out[i];
+    const v = out[i].slice(); // вершина бывает общей у соседних треугольников — высоту прибавляем один раз
     const x = v[0];
     const z = v[2];
     v[1] += at(x, z);

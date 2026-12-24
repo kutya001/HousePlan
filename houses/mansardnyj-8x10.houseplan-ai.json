@@ -290,7 +290,9 @@
      "width": 1.6,
      "height": 1.5,
      "sill": 0.8,
-     "offset": 2.5
+     "offset": 2.5,
+     "dressing": "roman",
+     "dressingColor": "#a9b3a2"
     },
     {
      "wall": "w9",
@@ -299,7 +301,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 3
+     "offset": 3,
+     "dressing": "roman",
+     "dressingColor": "#a9b3a2"
     },
     {
      "wall": "w8",
@@ -308,7 +312,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 3.2
+     "offset": 3.2,
+     "dressing": "roman",
+     "dressingColor": "#c4a99a"
     },
     {
      "wall": "w7",
@@ -317,7 +323,9 @@
      "width": 1.4,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 2.5
+     "offset": 2.5,
+     "dressing": "roman",
+     "dressingColor": "#c4a99a"
     },
     {
      "wall": "w2",
@@ -326,7 +334,8 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.5
+     "offset": 1.5,
+     "dressing": "blinds"
     },
     {
      "wall": "w3",
@@ -335,7 +344,8 @@
      "width": 1,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 1.25
+     "offset": 1.25,
+     "dressing": "blinds"
     },
     {
      "wall": "w5",
@@ -966,7 +976,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 2.5
+     "offset": 2.5,
+     "dressing": "roman",
+     "dressingColor": "#d9cbb4"
     },
     {
      "wall": "w8",
@@ -975,7 +987,9 @@
      "width": 1.2,
      "height": 1.4,
      "sill": 0.85,
-     "offset": 2.5
+     "offset": 2.5,
+     "dressing": "roman",
+     "dressingColor": "#b9c2c4"
     },
     {
      "wall": "w5",
@@ -1140,9 +1154,9 @@
     },
     {
      "type": "shower",
-     "x": 3.25,
-     "y": 4.35,
-     "rotation": 180
+     "x": 1.02,
+     "y": 2.02,
+     "rotation": 0
     },
     {
      "type": "washbasin",
@@ -1242,9 +1256,9 @@
     },
     {
      "type": "bath_cabinet",
-     "x": 2.25,
-     "y": 4.625,
-     "rotation": 180
+     "x": 0.735,
+     "y": 3.05,
+     "rotation": 270
     }
    ],
    "roofs": [

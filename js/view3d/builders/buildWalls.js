@@ -18,6 +18,33 @@ import { wallSides } from '../../geometry/wallSides.js';
 import { wallType, wallSideFinish } from '../../model/wallTypes.js';
 import { foundationOf } from '../../model/foundation.js';
 
+/** Концы стены, где её продолжает другая по прямой: вертикальной линии на фасаде там быть не должно. */
+function straightJoints(g, walls) {
+  const w = g.wall;
+  const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1;
+  const ux = (w.x2 - w.x1) / L;
+  const uy = (w.y2 - w.y1) / L;
+  return [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }]
+    .filter((p) =>
+      walls.some((o) => {
+        if (o === w || Math.abs(o.thickness - w.thickness) > 0.02) return false;
+        const M = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1;
+        if (Math.abs(((o.x2 - o.x1) * uy - (o.y2 - o.y1) * ux) / M) > 0.02) return false;
+        return Math.min(Math.hypot(o.x1 - p.x, o.y1 - p.y), Math.hypot(o.x2 - p.x, o.y2 - p.y)) < 0.05;
+      }),
+    )
+    .map((p) => ({ ...p, r: w.thickness / 2 + 0.03 }));
+}
+
+/** Точки, где стену мансарды делит конёк: куски — одна плоскость, вертикальной линии между ними нет. */
+function ridgeCuts(g, planes, top) {
+  if (!planes.length) return [];
+  return splitByLowestPlane(g.poly, top, planes)
+    .flatMap((pt) => pt.poly)
+    .filter((p) => g.poly.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 0.02))
+    .map((p) => ({ x: p.x, y: p.y, r: 0.015 }));
+}
+
 /**
  * @param opts { porch — крыльцо у наружных дверей (первый надземный этаж) }
  * Цоколь и фундамент под стенами — в buildFoundation.js.
@@ -84,6 +111,7 @@ export function buildWalls(project, levelId, base, { porch = false } = {}) {
       const host = first || group.children[group.children.length - 1];
       if (host) {
         host.userData.edgesFrom = piece(g.poly, base, base + h);
+        host.userData.edgesSkipAt = [...straightJoints(g, walls), ...ridgeCuts(g, coveringPlanes(roofs, roofBase, polygonCentroid(g.poly)), base + h)];
         host.userData.edgesSkipY = [base, ...(project.levels[project.levels.indexOf(level) + 1] ? [base + h] : [])];
       }
     }

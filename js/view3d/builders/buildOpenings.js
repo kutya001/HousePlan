@@ -4,17 +4,28 @@
  * Створки дверей — отдельные узлы (петля, рельс, подъём, рулон), чтобы их можно было
  * открывать в режиме прогулки: описание движений — в group.userData.door.
  * Что именно строить (полотно, фрамуга, боковое остекление, арка) — model/openings.js.
+ *
+ * Здесь — сборка и простые модели для «быстрой» графики; подробные (филёнки, штапики,
+ * ручки, наличники, складки штор) — в openingDetails.js.
  */
 import * as THREE from 'three';
 import { box, mergeGeometries, mesh, prism3D, planarUV } from '../meshUtils.js';
-import { mat, windowGlassMat, TEX } from '../materials.js';
+import { mat, windowGlassMat, TEX, getQuality } from '../materials.js';
 import { pointOnWall } from '../../geometry/wallGeometry.js';
-import { openingLook, archRise, doorArchRise } from '../../model/openings.js';
-
-const FW = 0.06; // толщина бруска коробки и рамы
-const LEAF_T = 0.045; // толщина полотна
+import { openingLook, archRise } from '../../model/openings.js';
+import { wallType } from '../../model/wallTypes.js';
+import { METAL } from './itemParts.js';
+import { FW, LEAF_T, windowDetails, doorDetails, archDetails, gateDetails, gateTrack, dressingDetails, grainUV, doorLayout, foldChain, swingLeaves, swingMotion, threadMat } from './openingDetails.js';
 
 const shade = (hex, k) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+
+/** Цвет дерева (от светлого дуба до венге) — на полотне видны волокна; крашеное — гладкое. */
+function isWoody(hex) {
+  const c = new THREE.Color(hex).getHSL({}, THREE.SRGBColorSpace);
+  return c.h > 0.03 && c.h < 0.13 && c.s > 0.15 && c.l > 0.1 && c.l < 0.78;
+}
+/** Число из id проёма: у каждой двери свой рисунок дерева, у каждой шторы свои складки. */
+const seedOf = (id) => [...String(id)].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) % 9973, 7);
 
 /**
  * @param wallMats { a, b } — материалы сторон стены (+Z и −Z): ими закрыты углы над аркой
@@ -29,35 +40,53 @@ export function buildOpening(g, o, base, wallH, wallMats = null, { inside = 1 } 
   const look = openingLook(o);
   const size = { w: o.width, H: Math.min(o.height, wallH - o.sill), T: g.half * 2, y0: o.kind === 'window' ? o.sill : 0 };
   // статичные части по материалам и подвижные створки
-  const parts = { frame: [], glass: [], leaf: [], trim: [], metal: [], wallA: [], wallB: [], moving: [] };
+  const parts = { frame: [], glass: [], leaf: [], trim: [], metal: [], seal: [], groove: [], wallA: [], wallB: [], moving: [] };
+  const detailed = getQuality() !== 'low';
+  const exterior = g.wall?.kind === 'exterior';
+  const glassWall = !!(g.wall && wallType(g.wall).glass);
+  // наличник на фасаде: не на стекле и не под землёй (окна подвала)
+  const facade = exterior && !glassWall && (o.kind !== 'window' || base + size.y0 > 0.02);
+  const ctx = { inside, exterior, glassWall, facade, wallH };
+  const build = detailed ? { window: windowDetails, gate: gateDetails, door: doorDetails, arch: archDetails } : { window: windowParts, gate: gateParts, door: doorParts, arch: archParts };
+  build[look.gate ? 'gate' : build[o.kind] ? o.kind : 'arch'](parts, o, look, size, ctx);
 
-  if (o.kind === 'window') windowParts(parts, o, look, size);
-  else if (o.kind === 'door') (look.gate ? gateParts : doorParts)(parts, o, look, size);
-  else archParts(parts, o, look, size);
-
+  const seed = seedOf(o.id);
+  const grain = detailed && look.leaf !== 'metal' && isWoody(look.leafColor);
   const mats = {
     frame: mat(look.frameColor, { roughness: 0.5 }),
-    leaf: mat(look.leafColor, { roughness: look.leaf === 'metal' || look.gate ? 0.45 : 0.6, metalness: look.leaf === 'metal' ? 0.3 : 0 }),
+    leaf: mat(look.leafColor, { roughness: look.leaf === 'metal' || look.gate ? 0.45 : 0.6, metalness: look.leaf === 'metal' ? 0.3 : 0, map: grain ? 'woodgrain' : undefined }),
     trim: mat(shade(look.leafColor, 0.82), { roughness: 0.6 }),
-    metal: mat('#9aa1a8', { roughness: 0.35, metalness: 0.6 }),
+    metal: detailed ? mat(METAL, { roughness: 0.32, metalness: 0.6 }) : mat('#9aa1a8', { roughness: 0.35, metalness: 0.6 }),
+    seal: threadMat('#26282b', look.frameColor), // резиновый уплотнитель
+    groove: threadMat(shade(look.leafColor, 0.55), shade(look.leafColor, grain ? 0.85 : 1)), // дно пазов полотна
     glass: windowGlassMat(),
   };
   const add = (host, list, material, cast = true) => {
-    const geo = mergeGeometries(list.filter(Boolean));
-    if (geo) host.add(mesh(geo, material, ref, { cast }));
+    let geo = mergeGeometries(list.filter(Boolean));
+    if (!geo) return;
+    if (TEX.on && material.map) geo = grainUV(geo, seed);
+    host.add(mesh(geo, material, ref, { cast }));
   };
   const fill = (host, p) => {
     add(host, p.frame || [], mats.frame);
     add(host, p.leaf || [], mats.leaf);
     add(host, p.trim || [], mats.trim);
     add(host, p.metal || [], mats.metal);
+    add(host, p.seal || [], mats.seal, false);
+    add(host, p.groove || [], mats.groove, false);
     add(host, p.glass || [], mats.glass, false);
   };
-  fill(group, parts);
   if (o.kind === 'window' && look.dressing !== 'none') {
-    const d = windowDressing(look, size, inside);
-    if (d) group.add(mesh(TEX.on ? planarUV(d.geo) : d.geo, d.material, ref, { cast: true }));
+    if (detailed) {
+      const d = dressingDetails(look, size, ctx, seed);
+      parts.metal.push(...d.metal);
+      group.add(mesh(d.geo, mat(look.dressingColor, d.fabric ? { roughness: 0.95, map: 'fabric' } : { roughness: 0.5 }), ref));
+    } else {
+      const d = windowDressing(look, size, inside);
+      if (d) group.add(mesh(TEX.on ? planarUV(d.geo) : d.geo, d.material, ref, { cast: true }));
+    }
   }
+  fill(group, parts);
   // углы над аркой — продолжение стены: с каждой стороны своя отделка
   for (const [list, material] of [
     [parts.wallA, wallMats?.a || mats.frame],
@@ -128,7 +157,7 @@ function archTop(parts, { w, T }, top, rise, { casing = FW, depth = T + 0.02 } =
 // ── Окно ─────────────────────────────────────────────────────────────────
 
 /**
- * Шторы со стороны комнаты: шторы с волнистыми складками на карнизе (раздвинуты по
+ * Шторы со стороны комнаты (простые): шторы с волнистыми складками на карнизе (раздвинуты по
  * сторонам окна, до пола), жалюзи из ламелей в проёме или римская штора — сложенная
  * гармошкой ткань в верхней трети окна.
  */
@@ -215,9 +244,10 @@ function windowParts(parts, o, look, { w, H, T, y0 }) {
       if (half > 0.1) frame.push(box(half * 2, bar, 0.03, 0, y - bar / 2, 0));
     }
   }
-  // подоконник с двух сторон
+  // подоконник с двух сторон; у окна в пол — порожек: иначе под рамой виден срез стены (утеплитель, кладка)
   // верх доски на 4 мм выше низа проёма — иначе совпадает с верхом стены под окном и мерцает
   if (o.sill > 0.2) frame.push(box(w + 0.08, 0.034, T + 0.1, 0, y0 - 0.03, 0));
+  else if (o.sill > 0.005) frame.push(box(w + 0.02, 0.018, T + 0.03, 0, y0 - 0.014, 0));
 }
 
 // ── Полотно двери ────────────────────────────────────────────────────────
@@ -268,23 +298,20 @@ function leafGeoms(kind, lw, lh, dir, { handle = 'lever' } = {}) {
 
 // ── Дверь ────────────────────────────────────────────────────────────────
 
-function doorParts(parts, o, look, { w, H, T }) {
+/** Порог наружной двери и ворот: закрывает срез фундамента от полотна до края стены. */
+const threshold = (w, T, out) => box(w - 0.01, 0.008, T / 2 + 0.012, 0, 0.001, (out * (T / 2 + 0.012)) / 2);
+
+function doorParts(parts, o, look, size, { inside, exterior }) {
   const { frame, glass, moving } = parts;
-  const fd = Math.min(0.12, T * 0.8);
-  const sgn = o.flipSide ? -1 : 1;
+  const { w, H, T } = size;
+  const lay = doorLayout(o, look, size);
+  const { rise, side, transom, fd, sgn, dl, dr, cx, iw, ih } = lay;
   // коробка по всему проёму
   // арочный верх: полотно прямое, над ним — полукруглая фрамуга со стеклом
-  const rise = look.arched ? doorArchRise(w, H) : 0;
   frame.push(box(FW, H - rise, fd, -w / 2 + FW / 2, 0, 0));
   frame.push(box(FW, H - rise, fd, w / 2 - FW / 2, 0, 0));
   if (look.arched) archTop(parts, { w, T }, H, rise, { depth: fd });
   else frame.push(box(w, FW, fd, 0, H - FW, 0));
-  // дверь занимает проём без бокового остекления и фрамуги
-  const { side } = look;
-  const transom = Math.max(look.transom, rise);
-  const dl = -w / 2 + FW + side.left;
-  const dr = w / 2 - FW - side.right;
-  const ih = H - FW - transom;
   if (transom > 0) {
     frame.push(box(w - 2 * FW, FW, fd, 0, ih, 0));
     if (transom > FW + 0.05) glass.push(box(w - 2 * FW, transom - FW + (rise ? FW / 2 : 0), 0.012, 0, ih + FW, 0));
@@ -298,8 +325,7 @@ function doorParts(parts, o, look, { w, H, T }) {
     glass.push(box(sw - FW, ih - 0.12, 0.012, edge + (dirX * (sw - FW)) / 2, 0.12, 0));
     frame.push(box(sw - FW, 0.12, fd * 0.8, edge + (dirX * (sw - FW)) / 2, 0, 0)); // глухой низ
   }
-  const cx = (dl + dr) / 2;
-  const iw = dr - dl;
+  if (exterior) parts.metal.push(threshold(w, T, -inside));
   const zOff = sgn * (fd / 2 - 0.025);
   const leaf = look.leaf;
 
@@ -307,55 +333,25 @@ function doorParts(parts, o, look, { w, H, T }) {
     // одна половина стоит, вторая едет вдоль неё
     const pw = iw / 2 + 0.05;
     const fixed = leafGeoms(leaf, pw, ih - 0.02, 1, { handle: null });
-    const still = { pivot: { x: cx - 0.025, y: 0, z: -0.02 } };
-    for (const k of ['leaf', 'trim', 'glass', 'metal']) for (const geo of fixed[k]) parts[k].push(geo.translate(still.pivot.x, 0, still.pivot.z));
+    for (const k of ['leaf', 'trim', 'glass', 'metal']) for (const geo of fixed[k]) parts[k].push(geo.translate(cx - 0.025, 0, -0.02));
     moving.push({ ...leafGeoms(leaf, pw, ih - 0.02, 1, { handle: 'pull' }), pivot: { x: cx - iw / 2, y: 0, z: 0.02 }, motion: { type: 'slide', dx: iw / 2 - 0.02 } });
     frame.push(box(iw, 0.02, 0.08, cx, 0, 0)); // направляющая в полу
     return;
   }
   if (o.style === 'fold') {
-    // гармошка: панели на петлях друг за другом, складываются к косяку
-    const n = iw > 1.5 ? 4 : 2;
-    const pw = iw / n;
-    const dir = o.flipHinge ? -1 : 1;
-    const A = -sgn * dir * (Math.PI / 2) * 0.93;
-    let chain = null;
-    for (let i = n - 1; i >= 0; i--) {
-      const panel = {
-        ...leafGeoms(leaf, pw - 0.006, ih - 0.01, dir, { handle: i === n - 1 ? 'pull' : null }),
-        pivot: i === 0 ? { x: cx - dir * (iw / 2), y: 0, z: zOff } : { x: dir * pw, y: 0, z: 0 },
-        // соседние панели поворачиваются навстречу: первая на A, остальные — на ∓2A от предыдущей
-        motion: { type: 'swing', angle: i === 0 ? A : (i % 2 ? -2 : 2) * A },
-        children: chain ? [chain] : [],
-      };
-      chain = panel;
-    }
-    moving.push(chain);
+    moving.push(foldChain(o, lay, zOff, (pw, dir, last) => leafGeoms(leaf, pw, ih - 0.01, dir, { handle: last ? 'pull' : null })));
     return;
   }
-  // створки на петлях: петля у края, полотно — от петли вдоль X
-  const leaves =
-    o.style === 'double'
-      ? [
-          { hinge: cx - iw / 2, dir: 1, width: iw / 2 - 0.005 },
-          { hinge: cx + iw / 2, dir: -1, width: iw / 2 - 0.005 },
-        ]
-      : [{ hinge: cx + (o.flipHinge ? 1 : -1) * (iw / 2), dir: o.flipHinge ? -1 : 1, width: iw - 0.01 }];
-  for (const lf of leaves) {
-    moving.push({
-      ...leafGeoms(leaf, lf.width, ih - 0.01, lf.dir, { handle: o.style === 'double' ? 'pull' : 'lever' }),
-      pivot: { x: lf.hinge, y: 0, z: zOff },
-      // полотно уходит в сторону открывания (как дуга на плане)
-      motion: { type: 'swing', angle: -sgn * lf.dir * (Math.PI / 2) * 0.96 },
-    });
-  }
+  for (const lf of swingLeaves(o, lay))
+    moving.push({ ...leafGeoms(leaf, lf.width, ih - 0.01, lf.dir, { handle: o.style === 'double' ? 'pull' : 'lever' }), pivot: { x: lf.hinge, y: 0, z: zOff }, motion: swingMotion(sgn, lf.dir) });
 }
 
 // ── Ворота ───────────────────────────────────────────────────────────────
 
-function gateParts(parts, o, look, { w, H, T }) {
+function gateParts(parts, o, look, { w, H, T }, { inside, exterior, wallH }) {
   const { moving, frame } = parts;
   const sgn = o.flipSide ? -1 : 1;
+  if (exterior) parts.metal.push(threshold(w, T, -inside));
   if (o.style === 'garage_swing') {
     // две створки на петлях: обвязка, доски и накладные петли
     for (const dir of [1, -1]) {
@@ -381,9 +377,9 @@ function gateParts(parts, o, look, { w, H, T }) {
     for (const x of [-w / 2 + 0.02, w / 2 - 0.02]) frame.push(box(0.04, H, 0.06, x, 0, 0)); // направляющие
     return;
   }
-  // секционные: полотно уходит вверх
-  const part = { leaf: [box(w, H, 0.05, 0, 0, 0)], trim: [], metal: [], glass: [], pivot: { x: 0, y: 0, z: 0 }, motion: { type: 'lift', dy: H * 0.92 } };
-  for (let y = 0.45; y < H - 0.1; y += 0.5) part.metal.push(box(w - 0.02, 0.015, 0.06, 0, y, 0));
+  // подъёмное полотно: вверх и под потолок гаража
+  const part = { leaf: [box(w, H, 0.05, 0, -H / 2, 0)], trim: [], metal: [], glass: [], pivot: { x: 0, y: H / 2, z: 0 }, motion: { ...gateTrack(H, wallH, H / 2, exterior ? inside : -sgn), from: H / 2 } };
+  for (let y = 0.45; y < H - 0.1; y += 0.5) part.metal.push(box(w - 0.02, 0.015, 0.06, 0, y - H / 2, 0));
   moving.push(part);
 }
 

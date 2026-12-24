@@ -12,6 +12,8 @@ import { highlighted } from './materials.js';
 import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
 import { Placer3D } from './Placer3D.js';
+import { Batcher } from './batcher.js';
+import { Mirrors } from './mirrors.js';
 import { applyXray } from './xray.js';
 import { Ruler3D } from './Ruler3D.js';
 import { onPhotoLoaded, forgetPhotos, setPhotoAnisotropy } from './photoMaterial.js';
@@ -85,6 +87,10 @@ export class View3D {
     this.doors = new DoorAnimator();
     this.character = new CharacterMode(this);
     this.lamps = new Lamps(this);
+    this.batcher = new Batcher();
+    this.mirrors = new Mirrors(this);
+    // тени пересчитываем, только когда в сцене что-то сдвинулось, а не на каждый поворот камеры
+    renderer.shadowMap.autoUpdate = false;
     this.placer = new Placer3D(app, this);
     this.edit = new EditCard(app, this);
     this.ruler = new Ruler3D(app, this);
@@ -216,6 +222,10 @@ export class View3D {
   /** Кадр: через обработку, если она есть, иначе — обычный рендер. */
   _draw() {
     this.sky.setPost(!!this.post);
+    this.batcher.sync();
+    if (getQuality() !== 'low' && !this.app.state.coarse) this.mirrors.render();
+    else if (this.mirrors.active.length) this.mirrors.off();
+    this.batcher.sync(); // у зеркала мог смениться материал
     if (this.post) {
       try {
         this.post.render();
@@ -260,6 +270,22 @@ export class View3D {
       clearTimeout(this._rebuildTimer);
       this._rebuildTimer = setTimeout(() => this.rebuild(), delay);
     }
+  }
+
+  /**
+   * Объединить сетки (batcher.js) — чуть погодя после пересборки (время ставит rebuild):
+   * пока объект тащат по плану, сцена пересобирается несколько раз в секунду.
+   */
+  _batchLater(now) {
+    if (!this._batchAt || now < this._batchAt || this.edit.move) return;
+    this._batchAt = 0;
+    const moving = new Set();
+    for (const parts of this.doors.nodes.values()) for (const p of parts) moving.add(p.node);
+    this.mirrors.off(); // у зеркала с отражением временный материал
+    this.batcher.build(this.root, moving);
+    const s = this.app.state;
+    applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
+    this._forceDraw = true;
   }
 
   /** В разрезе и без крыш комнаты открыты небу: свет от окон — вполсилы. */
@@ -325,6 +351,9 @@ export class View3D {
     this.applySun(); // и тени подгоняет под дом
     this._applyHighlight();
     this.doors.attach(this.root);
+    this.mirrors.collect(this.root);
+    this.batcher.clear();
+    this._batchAt = performance.now() + 140;
     this.character.onProjectChanged();
     this.edit.onRebuilt();
     // первый дом в пустом проекте — показать его крупно
@@ -353,7 +382,7 @@ export class View3D {
     // габариты построек без участка: плоскость земли (160 м и больше) растягивала тень
     // на всю карту — она выходила размытой и «лесенкой»
     const box = new THREE.Box3();
-    for (const ch of this.root.children) if (ch.name !== 'site') box.expandByObject(ch);
+    for (const ch of this.root.children) if (ch.name !== 'site' && !ch.userData.batch) box.expandByObject(ch);
     if (box.isEmpty()) box.setFromObject(this.root);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
@@ -367,6 +396,8 @@ export class View3D {
     cam.near = 1;
     cam.far = 260;
     cam.updateProjectionMatrix();
+    // отступ тени — с точку карты: на «Быстро» карта грубее, и стены покрывались косой штриховкой
+    this.sun.shadow.normalBias = Math.min(0.08, Math.max(0.02, ((2 * r) / this.sun.shadow.mapSize.x) * 1.2));
     // низкое солнце даёт длинные тени — свет ставим по направлению на солнце
     const d = this._sunDir.clone();
     if (d.y < 0.08) d.y = 0.08;
@@ -511,10 +542,12 @@ export class View3D {
     this.placer.tick();
     this.ruler.tick();
     this.sky.follow(this.camera);
+    this._batchLater(now);
     const e = this.camera.matrixWorld.elements;
     const p = this.camera.projectionMatrix.elements;
     const sig = `${e[0].toFixed(5)},${e[1].toFixed(5)},${e[2].toFixed(5)},${e[8].toFixed(5)},${e[9].toFixed(5)},${e[12].toFixed(4)},${e[13].toFixed(4)},${e[14].toFixed(4)},${p[0].toFixed(5)},${p[5].toFixed(5)}`;
     if (this._forceDraw || doorsMoving || this.walking || now < this._wake || sig !== this._lastSig || now - this._lastDraw > 500) {
+      if (this._forceDraw || doorsMoving || this.walking || this.placer.active || this.edit.move) this.renderer.shadowMap.needsUpdate = true;
       this._draw();
       this._forceDraw = false;
       this._lastDraw = now;
@@ -675,6 +708,7 @@ export class View3D {
     const ndc = new THREE.Vector2(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
+    ray.layers.enableAll();
     for (const h of ray.intersectObject(this.root, true)) {
       if (!isShown(h.object) || (!refOnly && !h.object.isMesh)) continue;
       // стена, которую камера прогулки сделала прозрачной, клик не перехватывает
@@ -735,6 +769,7 @@ export class View3D {
    */
   screenshot({ scale = 1 } = {}) {
     const r = this.renderer;
+    r.shadowMap.needsUpdate = true;
     if (scale <= 1) {
       this._draw();
       return r.domElement.toDataURL('image/png');
@@ -751,6 +786,7 @@ export class View3D {
       shadow.mapSize.set(4096, 4096);
       shadow.map?.dispose();
       shadow.map = null;
+      r.shadowMap.needsUpdate = true;
       this._draw();
       return r.domElement.toDataURL('image/png');
     } finally {
@@ -760,6 +796,7 @@ export class View3D {
       shadow.map?.dispose();
       shadow.map = null;
       this.post?.setSize(size.x, size.y);
+      r.shadowMap.needsUpdate = true;
       this._draw();
     }
   }

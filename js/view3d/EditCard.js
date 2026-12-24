@@ -140,6 +140,7 @@ export class EditCard {
       for (let o = m.parent; o; o = o.parent) if (o.userData.ref?.kind === ref.kind && o.userData.ref.id === ref.id) top = o;
       roots.add(top);
     }
+    this.view.batcher.move(roots, true);
     this.move = { ref, orig: { x: e.x, y: e.y }, y: this._floorY(ref, e), dx: 0, dz: 0, roots: [...roots].map((obj) => ({ obj, x: obj.position.x, z: obj.position.z })) };
     this.render();
   }
@@ -198,6 +199,7 @@ export class EditCard {
     const mv = this.move;
     if (!mv) return;
     this.move = null;
+    this.view.batcher.move(mv.roots.map((r) => r.obj), false);
     for (const r of mv.roots) {
       r.obj.position.x = r.x;
       r.obj.position.z = r.z;
