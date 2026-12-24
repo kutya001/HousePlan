@@ -36,6 +36,12 @@ export class View3DBar {
         btn('top', 'Сверху', () => app.view3d?.topView()),
         h('div', { class: 'v3-split' }, this.walkBtn, this.spawnBtn),
       ),
+      h(
+        'div',
+        { class: 'v3-group' },
+        btn('sofa', 'Обставить', () => app.furnish3D(), 'Поставить мебель прямо в 3D: выберите в каталоге или перетащите в комнату'),
+        (this.mepBtn = btn('xray', 'Рентген', () => app.ui.mep.menu(this.mepBtn), 'Электрика, вода, отопление сквозь стены')),
+      ),
       h('div', { class: 'v3-group' }, this.toggles),
       h(
         'div',
@@ -58,7 +64,9 @@ export class View3DBar {
     app.bus.on('walk:changed', ({ walking }) => {
       this.walkHint.textContent = app.state.coarse
         ? 'Джойстик — идти (до края — бегом), палец по экрану — оглядеться, касание — выбрать объект'
-        : 'Тяните мышью — осмотреться, клик — выбрать объект и править его. Двери открываются сами, если в них упереться';
+        : app.state.settings.walkLock
+          ? 'Кликните по 3D — мышь станет взглядом. Клик — выбрать предмет, B — каталог, Esc или M — вернуть курсор'
+          : 'Тяните мышью — осмотреться, клик — выбрать объект и править его. Двери открываются сами, если в них упереться';
       this.walkHint.hidden = !walking;
       document.body.classList.toggle('walking', walking);
       this.walkBtn.classList.toggle('active', walking);
@@ -103,6 +111,7 @@ export class View3DBar {
   }
 
   sync() {
+    this.mepBtn.classList.toggle('active', !!this.app.state.settings.mepView);
     for (const b of this.toggles) b.setAttribute('aria-pressed', String(!!this.app.state.settings[b.dataset.key]));
   }
 }

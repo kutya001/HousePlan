@@ -189,7 +189,7 @@
 .ctx-check {
   display: inline-flex;
   margin-left: auto;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .ctx-toggle:not(.active) .ctx-check {
   visibility: hidden;
@@ -444,13 +444,18 @@ input[type='checkbox'].switch:checked::after {
   }
 }
 .walk-btn {
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--surface-float);
   border-color: transparent;
+  color: var(--ink);
   box-shadow: var(--shadow-float);
 }
-.walk-btn.active {
+.walk-btn:hover {
+  background: var(--surface-3);
+}
+.walk-btn.active,
+.walk-btn.active:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 .walk-btn:disabled {
   opacity: 0.45;
@@ -502,10 +507,10 @@ input[type='checkbox'].switch:checked::after {
   gap: 4px 12px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(20, 27, 33, 0.6);
-  color: rgba(255, 255, 255, 0.9);
+  background: rgba(20, 27, 33, 0.8);
+  color: #fff;
   font-size: 11.5px;
-  opacity: 0.55;
+  opacity: 0.92;
   transition: opacity 0.2s;
 }
 .walk-keys:hover {

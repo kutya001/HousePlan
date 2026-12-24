@@ -6,7 +6,7 @@ import { openMaterials } from './MaterialsDialog.js';
 import { ARRANGE } from '../model/arrange.js';
 import { openAbout } from './AboutDialog.js';
 import { APP_VERSION } from '../version.js';
-import { LAYERS } from '../model/layers.js';
+import { LAYERS, MEP_VIEWS } from '../model/layers.js';
 import { h, icon, clear } from './dom.js';
 import { openModal } from './feedback.js';
 import { TOOL_META } from './Toolbar.js';
@@ -50,6 +50,9 @@ export class CommandPalette {
     cmd('Прогулка: появляться в доме, на активном этаже', 'room', () => app.state.setSetting('walkSpawn', 'inside'), '3D');
     cmd('Проверить проект: пересечения, предметы в стенах, двери', 'shield', () => app.checks.open(), 'Проверка');
     cmd('Исправить ошибки автоматически', 'wand', () => app.checks.fixAll(), 'Проверка');
+    for (const [id, v] of Object.entries(MEP_VIEWS)) cmd(`Просмотр сетей: ${v.name.toLowerCase()}`, v.icon, () => app.ui.mep.set(id), 'Сети');
+    if (app.ui.mep.view) cmd('Просмотр сетей: обычный вид', 'close', () => app.ui.mep.set(''), 'Сети');
+    cmd('Поставить мебель прямо в 3D', 'sofa', () => app.furnish3D(), '3D');
     for (const [k, l, ic] of LAYERS) {
       const on = app.state.settings[`layer_${k}`] !== false;
       cmd(`${on ? 'Скрыть' : 'Показать'} слой: ${l}`, ic, () => app.state.setSetting(`layer_${k}`, !on), 'Слои');

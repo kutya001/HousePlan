@@ -68,7 +68,7 @@ export class SidePanel {
       this.tabBtns.checks.setAttribute('aria-label', issues.length ? `Проверка: ${app.checks.summary}` : 'Проверка: ошибок нет');
     });
     app.bus.on('selection:changed', ({ selection }) => {
-      if (selection.length && app.state.toolId !== 'item' && this.tab === 'catalog') this.showTab('properties');
+      if (selection.length && app.state.toolId !== 'item' && !app.keepCatalog && this.tab === 'catalog') this.showTab('properties');
     });
     app.bus.on('layout:changed', () => this.close());
     this._bindDrag();

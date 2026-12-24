@@ -9,6 +9,9 @@
  * Внешний вид в 2D задаётся в editor/render/symbols2d.js, в 3D — в view3d/builders/buildItems.js.
  */
 
+import { CATALOG_HOME } from './catalogHome.js';
+import { CATALOG_YARD } from './catalogYard.js';
+
 export const CATEGORIES = [
   { id: 'living', name: 'Гостиная' },
   { id: 'bedroom', name: 'Спальня' },
@@ -178,6 +181,10 @@ export const CATALOG = [
   { type: 'playground', name: 'Детская площадка', category: 'outdoor', w: 3, d: 2.5, h: 2.4, color: '#e2a446', outdoor: true },
   { type: 'height_mark', name: 'Отметка высоты земли', category: 'outdoor', w: 0.9, d: 0.9, h: 0.01, color: '#b4532a', outdoor: true, heightMark: true },
   { type: 'well', name: 'Колодец', category: 'outdoor', w: 1.2, d: 1.2, h: 1.6, color: '#9b938a', outdoor: true },
+
+  // большие наборы — в своих файлах, вместе с ценами и знаками на плане
+  ...CATALOG_HOME,
+  ...CATALOG_YARD,
 ];
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));

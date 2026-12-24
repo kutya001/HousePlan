@@ -15,6 +15,8 @@ import { catalogItem } from '../../model/catalog.js';
 import { OUTDOOR } from './itemsOutdoor.js';
 import { INTERIOR, INTERIOR_KIND, counter } from './itemsInterior.js';
 import { LEISURE, LEISURE_KIND } from './itemsLeisure.js';
+import { HOME, HOME_KIND } from './itemsHome.js';
+import { YARD, YARD_KIND } from './itemsYard.js';
 import { buildGate } from './buildGates.js';
 
 /**
@@ -729,8 +731,8 @@ function vary(hex, seed) {
  * @returns {THREE.Group}
  */
 // навесы, козырьки, пергола, ограждения — виды одного предмета
-Object.assign(B, OUTDOOR, INTERIOR, LEISURE);
-Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND);
+Object.assign(B, OUTDOOR, INTERIOR, LEISURE, HOME, YARD);
+Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND, HOME_KIND, YARD_KIND);
 
 export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = null) {
   if (item.type === 'custom') return buildCustom(item, baseY, elevation);

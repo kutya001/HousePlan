@@ -145,7 +145,7 @@
 }
 .empty-action .icon {
   grid-row: span 2;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .empty-action:hover {
   border-color: var(--accent);

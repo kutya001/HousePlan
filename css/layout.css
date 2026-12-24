@@ -146,7 +146,7 @@ textarea {
 /* панель справа видна — кнопка «нажата» */
 .side-toggle[aria-pressed='true'] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 /* ── Инструменты ────────────────────────────────────────────────────── */

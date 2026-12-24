@@ -3,6 +3,7 @@
  * Локальные координаты: центр (0,0), ширина по X, «спина» к стене — сторона −Y.
  * Мелкие значки рисуются не меньше нескольких пикселей (planRect).
  */
+import { MEP_SYMBOLS_YARD } from '../../model/catalogYard.js';
 import { THEME } from './theme.js';
 import { LAYER_COLORS, itemLayer, planRect } from '../../model/layers.js';
 
@@ -193,6 +194,8 @@ export const MEP_SYMBOLS = {
     ctx.stroke();
   },
 };
+
+for (const [type, fn] of Object.entries(MEP_SYMBOLS_YARD)) MEP_SYMBOLS[type] = (ctx, w, d) => fn(ctx, w, d, letter);
 
 /**
  * @param px метров в пикселе — для минимального размера значка (null — настоящий размер)

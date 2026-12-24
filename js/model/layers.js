@@ -15,6 +15,14 @@ export const LAYERS = [
 
 export const LAYER_COLORS = { electric: '#d39a12', plumbing: '#2f7fd1', heating: '#d6452f' };
 
+/** Просмотр сетей (план с трассами и «рентген» в 3D): что показывать — виды трасс из geometry/mepRoutes.js. */
+export const MEP_VIEWS = {
+  all: { name: 'Все сети', short: 'Все', icon: 'layers', kinds: ['cable', 'cold', 'hot', 'sewer', 'supply', 'return', 'floor'] },
+  electric: { name: 'Электрика', short: 'Электрика', icon: 'bolt', kinds: ['cable'] },
+  plumbing: { name: 'Вода и канализация', short: 'Вода', icon: 'drop', kinds: ['cold', 'hot', 'sewer'] },
+  heating: { name: 'Отопление и тёплый пол', short: 'Тепло', icon: 'flame', kinds: ['supply', 'return', 'floor'] },
+};
+
 export function itemLayer(it) {
   const c = catalogItem(it.type);
   // балкон, козырёк, навес, мансардное окно — часть здания, не прячутся со слоем мебели
@@ -23,6 +31,8 @@ export function itemLayer(it) {
 }
 
 export function layerVisible(settings, layer) {
+  // в просмотре сетей инженерия видна по его выбору, а не по переключателям слоёв
+  if (settings?.mepView && LAYER_COLORS[layer]) return settings.mepView === 'all' || settings.mepView === layer;
   return settings?.[`layer_${layer}`] !== false;
 }
 

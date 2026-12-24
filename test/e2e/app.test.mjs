@@ -513,6 +513,73 @@ test('телефон: панель действий с выделенным не
   await page.setViewportSize({ width: 1280, height: 820 });
 });
 
+test('просмотр сетей: панель с метражом, рентген в 3D и возврат к обычному виду', async () => {
+  await loadPreset('house2');
+  await page.evaluate(() => houseplan.setViewMode('split'));
+  await page.click('[data-mep-toggle]');
+  await page.locator('.ctx-menu button', { hasText: 'Вода и канализация' }).click();
+  await page.waitForFunction(() => houseplan.view3d?.root?.children.some((c) => c.name.startsWith('mep-') && c.children.length));
+  assert.match(await page.locator('.mep-legend').innerText(), /Холодная вода/);
+  await page.click('[data-mep="heating"]');
+  assert.equal(await page.evaluate(() => houseplan.state.settings.mepView), 'heating');
+  await page.click('.mep-close');
+  await page.waitForFunction(() => !houseplan.view3d.root.children.some((c) => c.name.startsWith('mep-')));
+  assert.equal(await page.locator('.mep-view').isVisible(), false);
+});
+
+test('мебель в 3D: каталог → клик по сцене ставит, Esc отменяет, выделенное тянется мышью', async () => {
+  await page.evaluate(async () => {
+    await houseplan.setViewMode('3d');
+    houseplan.state.setSetting('cutaway', true);
+    houseplan.furnish3D();
+    const v = houseplan.view3d;
+    const r = houseplan.project.rooms[0].points;
+    const c = { x: r.reduce((s, p) => s + p.x, 0) / r.length, y: r.reduce((s, p) => s + p.y, 0) / r.length };
+    v.camera.position.set(c.x, 12, c.y + 3);
+    v.controls.target.set(c.x, 0, c.y);
+    v.controls.update();
+    document.querySelector('.chips [data-cat="living"]').click();
+  });
+  const count = () => page.evaluate(() => houseplan.project.items.length);
+  const n = await count();
+  const box = await page.locator('.view3d-canvas').boundingBox();
+  const at = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.click('.catalog-card[data-type="side_table"]');
+  await page.mouse.move(at[0] - 5, at[1]);
+  await page.waitForFunction(() => houseplan.view3d.placer.node?.visible);
+  await page.keyboard.press('Escape');
+  assert.equal(await count(), n);
+  await page.click('.catalog-card[data-type="side_table"]');
+  await page.mouse.move(...at);
+  await page.waitForFunction(() => houseplan.view3d.placer.node?.visible);
+  await page.mouse.click(...at);
+  assert.equal(await count(), n + 1);
+  await page.waitForFunction(() => houseplan.view3d.refMeshes.has(`item:${houseplan.project.items.at(-1).id}`));
+  const x = () => page.evaluate(() => houseplan.project.items.at(-1).x);
+  const x0 = await x();
+  await page.mouse.move(...at);
+  await page.mouse.down();
+  await page.mouse.move(at[0] + 70, at[1], { steps: 4 });
+  await page.waitForTimeout(500);
+  await page.mouse.up();
+  assert.ok((await x()) > x0 + 0.2, 'предмет не поехал за мышью');
+  await page.evaluate(() => houseplan.commands.undo());
+  assert.equal(await x(), x0, 'перемещение — один шаг истории');
+});
+
+test('прогулка: мышь захвачена, M отпускает, Esc выходит', async () => {
+  await page.evaluate(() => houseplan.state.clearSelection());
+  await page.evaluate(() => houseplan.walk());
+  const locked = (v) => page.waitForFunction((x) => houseplan.view3d.character.locked === x, v);
+  await locked(true);
+  assert.equal(await page.locator('.walk-cross').isVisible(), true);
+  await page.keyboard.press('m');
+  await locked(false);
+  await page.waitForTimeout(600);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !houseplan.view3d.walking);
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(errors, []);
 });

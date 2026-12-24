@@ -9,6 +9,13 @@ import { catalogItem } from '../../model/catalog.js';
 // h — высота сиденья (null — по высоте предмета), z — где сидеть по глубине, inset — запас от краёв по ширине
 const SIT = {
   chair: { h: 0.46, z: 0.03 },
+  rocking_chair: { h: 0.44, z: 0.02 },
+  bean_bag: { h: 0.33, z: 0.08 },
+  daybed: { h: 0.42, z: 0.05, inset: 0.4 },
+  corner_bench: { h: 0.47, z: null, inset: 0.4 },
+  garden_swing: { h: 0.48, z: 0, inset: 0.4 },
+  sunbed: { h: 0.37, z: 0.2 },
+  garden_table: { h: 0.45, z: 'edge', inset: 0.35 },
   office_chair: { h: 0.5, z: 0.02 },
   armchair: { h: 0.44, z: 0.1, inset: 0.42 },
   sofa: { h: 0.45, z: 0.1, inset: 0.45 },
@@ -33,6 +40,8 @@ const LIE = {
   bed_single: { along: 'y', top: null, inset: 0.4 },
   bunk_bed: { along: 'y', top: 0.48, inset: 0.4 },
   sofa: { along: 'x', top: 0.47 },
+  daybed: { along: 'x', top: 0.44 },
+  sunbed: { along: 'y', top: 0.37, inset: 0.3 },
   sofa_corner: { along: 'x', top: 0.47 },
   bench: { along: 'x', top: 0.45 },
 };

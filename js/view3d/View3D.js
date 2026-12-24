@@ -11,6 +11,8 @@ import { siteGeo, solarPosition, azimuthVector } from '../geometry/sun.js';
 import { highlighted } from './materials.js';
 import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
+import { Placer3D } from './Placer3D.js';
+import { applyXray } from './xray.js';
 import { Ruler3D } from './Ruler3D.js';
 import { onPhotoLoaded, forgetPhotos, setPhotoAnisotropy } from './photoMaterial.js';
 import { Sky } from './sky.js';
@@ -83,6 +85,7 @@ export class View3D {
     this.doors = new DoorAnimator();
     this.character = new CharacterMode(this);
     this.lamps = new Lamps(this);
+    this.placer = new Placer3D(app, this);
     this.edit = new EditCard(app, this);
     this.ruler = new Ruler3D(app, this);
     onPhotoLoaded(() => (this._forceDraw = true));
@@ -112,6 +115,10 @@ export class View3D {
     bus.on('settings:changed', ({ key }) => {
       if (key.startsWith('sun') || key === 'windowGlow') this.applySun();
       if (key === 'cutaway') this.applyCutaway();
+      if (key === 'mepView') {
+        this.applySun();
+        this.invalidate();
+      }
       if (['roofs3d', 'edges', 'furniture3d', 'textures'].includes(key) || key.startsWith('layer_')) this.invalidate();
       if (key === 'shadows') {
         this.renderer.shadowMap.enabled = !!app.state.settings.shadows;
@@ -263,7 +270,7 @@ export class View3D {
 
   /** «Глаз» привыкает к комнате: внутри кадр плавно светлеет, на улице возвращается. */
   _adaptEye(dt) {
-    const want = EXPOSURE * (getQuality() === 'low' ? 1 : 1 + 0.95 * (1 - daylightAtPoint(this.camera.position)) * (1 - this.night));
+    const want = EXPOSURE * (getQuality() === 'low' ? 1 : 1 + (this.character.cutaway ? 0.25 : 0.95) * (1 - daylightAtPoint(this.camera.position)) * (1 - this.night));
     const cur = this.renderer.toneMappingExposure;
     if (Math.abs(want - cur) < 0.004) return;
     this.renderer.toneMappingExposure = cur + (want - cur) * Math.min(1, dt * 3);
@@ -299,7 +306,9 @@ export class View3D {
       layers: s,
       edges: s.edges,
     });
-    if (getQuality() !== 'low') applyDaylight(this.root, project);
+    // «рентген» инженерных сетей — вместо обычных материалов
+    if (s.mepView) applyXray(this.root, project, s.mepView, this.app.ui.mep.routes());
+    else if (getQuality() !== 'low') applyDaylight(this.root, project);
     this._syncDaylight();
     this.scene.add(this.root);
     this.refMeshes.clear();
@@ -403,7 +412,7 @@ export class View3D {
     }
     this.sun.intensity = sunI;
     this.sun.color.copy(sunC);
-    this.sun.castShadow = sunI > 0.05 && !!st.shadows;
+    this.sun.castShadow = sunI > 0.05 && !!st.shadows && !st.mepView;
     this.hemi.intensity = hemiI;
     this.hemi.groundColor.copy(ground);
     this.hemi.color.lerpColors(new THREE.Color('#8fa6d6'), new THREE.Color('#f4f8fc'), 1 - this.night);
@@ -499,6 +508,7 @@ export class View3D {
     this._adaptEye(dt);
     this.lamps.tick();
     this.edit.tick();
+    this.placer.tick();
     this.ruler.tick();
     this.sky.follow(this.camera);
     const e = this.camera.matrixWorld.elements;
@@ -529,6 +539,7 @@ export class View3D {
 
   /** Манекен ушёл: орбитальная камера смотрит туда, где он стоял. */
   onWalkEnd() {
+    this.placer.cancel(true);
     this.controls.enabled = true;
     const c = this.character.ctrl;
     if (c) this.controls.target.set(c.pos.x, c.pos.y + 1, c.pos.z);
@@ -547,6 +558,13 @@ export class View3D {
       this.ruler.toggle(false);
       return true;
     }
+    if (this.placer.active && !ev.ctrlKey && !ev.metaKey) {
+      const act = { Escape: () => this.placer.cancel(), KeyR: () => this.placer.rotate(ev.shiftKey ? -90 : 90), KeyQ: () => this.placer.rotate(-15), KeyE: () => this.placer.rotate(15), Enter: () => this.placer.confirm(ev.shiftKey) }[ev.code];
+      if (act) {
+        act();
+        return true;
+      }
+    }
     if (ev.code === 'Escape' && this.edit.move) {
       this.edit.cancelMove();
       return true;
@@ -562,6 +580,69 @@ export class View3D {
 
   _bindEvents() {
     const el = this.renderer.domElement;
+    const { placer, app } = this;
+    const track = (ev) => (placer.pointer = { x: ev.clientX, y: ev.clientY });
+    // выделенный предмет тянут мышью или пальцем: камера в это время стоит.
+    // Слушаем контейнер на погружении — раньше, чем управление камерой
+    this.container.addEventListener(
+      'pointerdown',
+      (ev) => {
+        if (ev.target !== el || ev.button !== 0 || placer.active || this.ruler.active || this.character.locked) return;
+        const sel = app.state.selection;
+        if (sel.length !== 1 || sel[0].kind !== 'item') return;
+        const hit = this.pickHit(ev, true);
+        if (hit?.ref?.kind !== 'item' || hit.ref.id !== sel[0].id) return;
+        const e = getEntity(app.project, 'item', sel[0].id);
+        this._dragItem = { id: sel[0].id, x: ev.clientX, y: ev.clientY, pointer: ev.pointerId, grab: { x: hit.point.x - e.x, y: hit.point.z - e.y } };
+        this.controls.enabled = false;
+        if (this.walking) ev.stopPropagation();
+      },
+      true,
+    );
+    window.addEventListener('pointermove', (ev) => {
+      const d = this._dragItem;
+      if (!d || d.pointer !== ev.pointerId) return;
+      track(ev);
+      if (!d.on && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 6) d.on = placer.startMove(d.id, { origin: 'drag', grab: d.grab });
+    });
+    const drop = (ev) => {
+      const d = this._dragItem;
+      if (!d || d.pointer !== ev.pointerId) return;
+      this._dragItem = null;
+      this.controls.enabled = !this.walking;
+      if (!d.on) return;
+      this._down = null;
+      if (ev.type === 'pointerup') placer.confirm();
+      else placer.cancel();
+    };
+    window.addEventListener('pointerup', drop, true);
+    window.addEventListener('pointercancel', drop, true);
+    el.addEventListener('pointermove', (ev) => {
+      if (ev.pointerType === 'touch') return;
+      track(ev);
+      // «План и 3D»: предмет, выбранный для плана, можно поставить и в 3D
+      const tool = app.editor.tool;
+      if (!placer.active && !this._dragItem && !ev.buttons && tool?.id === 'item' && !this.character.locked) placer.start(tool.settings.type, { origin: 'tool' });
+    });
+    el.addEventListener('pointerleave', () => {
+      if (!this._dragItem) placer.pointer = null;
+      if (placer.origin === 'tool') placer.cancel();
+    });
+    // перетаскивание карточки из каталога
+    el.addEventListener('dragover', (ev) => {
+      if (!app.dragType) return;
+      ev.preventDefault();
+      track(ev);
+      if (!placer.active) placer.start(app.dragType, { origin: 'dnd' });
+    });
+    el.addEventListener('dragleave', () => placer.origin === 'dnd' && placer.cancel());
+    el.addEventListener('drop', (ev) => {
+      if (placer.origin !== 'dnd') return;
+      ev.preventDefault();
+      track(ev);
+      if (!placer.confirm()) placer.cancel();
+    });
+    app.bus.on('tool:changed', () => placer.origin === 'tool' && app.editor.tool?.id !== 'item' && placer.cancel());
     el.addEventListener('pointerdown', (ev) => {
       this._down = { x: ev.clientX, y: ev.clientY };
     });
@@ -609,6 +690,9 @@ export class View3D {
     if (!this.root) return;
     if (this.ruler.active) return this.ruler.click(ev);
     // объект «в руке»: клик ставит его на место
+    // пальцем: касание переносит предмет, ставит кнопка «Поставить» — палец закрывает место
+    if (this.placer.active && ev.pointerType === 'touch') return void (this.placer.pointer = { x: ev.clientX, y: ev.clientY });
+    if (this.placer.active) return void this.placer.confirm(ev.shiftKey || this.placer.origin === 'tool');
     if (this.edit.move) return this.edit.confirmMove();
     const { state, project } = this.app;
     const ref = this.pickRef(ev);

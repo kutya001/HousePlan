@@ -11,11 +11,8 @@ import { h, icon, clear } from '../ui/dom.js';
 import { renderForm } from '../ui/Form.js';
 import { SCHEMAS } from '../model/schemas.js';
 import { contextTitle } from '../app/contextActions.js';
-import { getEntity, levelElevation, levelTop, SITE_LEVEL, groundLevel, isRoofTerrace } from '../model/project.js';
+import { getEntity, levelElevation, levelTop, SITE_LEVEL } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
-import { createItem } from '../model/factories.js';
-import { pointInPolygon } from '../core/geometry.js';
-import { snapToFence } from '../geometry/fence.js';
 import { terrainOf } from '../geometry/terrain.js';
 
 const MOVABLE = new Set(['item', 'stair', 'roof']);
@@ -52,6 +49,7 @@ export class EditCard {
   /** Карточка нужна там, где панели свойств нет под рукой: в 3D на весь экран и в прогулке. */
   get shown() {
     const s = this.app.state;
+    if (this.view.placer?.active) return this.view.visible;
     return this.view.visible && s.selection.length > 0 && s.selection[0].kind !== 'site' && (this.view.walking || s.viewMode === '3d');
   }
 
@@ -76,6 +74,15 @@ export class EditCard {
     const c = app.commands;
     const btn = (ic, label, fn, cls = '') => h('button', { class: `edit3d-btn ${cls}`, 'aria-label': label, 'data-tip': label, onclick: fn }, icon(ic, 18), h('span', {}, label));
 
+    if (this.view.placer.active) {
+      const pl = this.view.placer;
+      const name = catalogItem(pl.item.type)?.name || 'Предмет';
+      this.el.append(
+        h('div', { class: 'edit3d-head' }, h('strong', {}, name), h('span', { class: 'muted small' }, app.state.coarse ? 'коснитесь места, затем «Поставить»' : `клик — поставить, R — повернуть${pl.editing ? '' : ', Shift + клик — ещё один'}`)),
+        h('div', { class: 'edit3d-row' }, btn('check', 'Поставить', () => pl.confirm(), 'primary'), btn('rotate', '90°', () => pl.rotate(90)), btn('close', 'Отмена', () => pl.cancel())),
+      );
+      return;
+    }
     if (this.move) {
       this.el.append(
         h('div', { class: 'edit3d-head' }, h('strong', {}, 'Перемещение'), h('span', { class: 'muted small' }, app.state.coarse ? 'поверните вид — объект встанет в центр' : 'ведите мышью, клик — поставить')),
@@ -125,6 +132,7 @@ export class EditCard {
   startMove(ref) {
     const e = getEntity(this.app.project, ref.kind, ref.id);
     if (!e || !MOVABLE.has(ref.kind)) return;
+    if (ref.kind === 'item') return void this.view.placer.startMove(ref.id);
     // двигаем верхние узлы модели объекта: группу предмета или отдельные сетки лестницы / крыши
     const roots = new Set();
     for (const m of this.view.refMeshes.get(`${ref.kind}:${ref.id}`) || []) {
@@ -181,11 +189,6 @@ export class EditCard {
         if (!e) return;
         e.x = snap(mv.orig.x + mv.dx);
         e.y = snap(mv.orig.y + mv.dz);
-        // ворота и калитка — в линию забора
-        if (mv.ref.kind === 'item' && catalogItem(e.type)?.fenceGate) {
-          const sn = snapToFence(p, e, e.w);
-          if (sn) Object.assign(e, { x: sn.x, y: sn.y, rotation: sn.rotation });
-        }
       });
     }
     this.render();
@@ -204,41 +207,18 @@ export class EditCard {
 
   // ── Поставить из каталога ──
 
-  /**
-   * Новый предмет в 3D: в прогулке — перед манекеном на его этаже, в обзоре — в центре
-   * вида на активном этаже. Сразу выделяется и едет за указателем, пока не кликнуть.
-   */
+  /** Новый предмет в 3D: едет за указателем (в прогулке — за взглядом), клик — поставить. */
   place(type) {
-    const { app, view } = this;
-    const c = catalogItem(type);
-    if (!c) return;
-    const project = app.project;
-    let levelId = app.state.activeLevelId;
-    let at;
-    let rotation = 0;
-    if (view.walking) {
-      const { ctrl, levelId: under } = view.character;
-      const f = ctrl.forward;
-      levelId = under || levelId;
-      at = { x: ctrl.pos.x + f.x * 1.8, y: ctrl.pos.z + f.z * 1.8 };
-      // лицом к манекену
-      rotation = Math.round((Math.atan2(f.x, -f.z) * 180) / Math.PI / 15) * 15;
-    } else {
-      at = { x: view.controls.target.x, y: view.controls.target.z };
+    const { view, app } = this;
+    view.placer.pointer = null;
+    if (!view.placer.start(type)) return;
+    // после клика по каталогу мышь снова становится взглядом
+    if (view.walking) view.character.lock();
+    // в обзоре крыша и верхние этажи закрывают комнаты — включаем разрез
+    else if (!app.state.settings.cutaway && !catalogItem(type)?.outdoor && !catalogItem(type)?.roofMount) {
+      app.state.setSetting('cutaway', true);
+      if (!app.state.coarse) app.toast('Включён «Разрез»: видно комнаты активного этажа');
     }
-    at = { x: snap(at.x), y: snap(at.y) };
-    const inRoom = project.rooms.some((r) => r.levelId === levelId && pointInPolygon(at, r.points));
-    // объект участка вне комнат — на земле (как на плане)
-    if (c.outdoor && !inRoom && !isRoofTerrace(project, levelId)) levelId = groundLevel(project).id;
-    // манекен на улице: стул или стол встаёт на землю, а не висит на высоте пола дома
-    const ch = view.walking ? view.character : null;
-    if (ch && !inRoom && ch.world.outsideAt(ch.ctrl.pos.x, ch.ctrl.pos.z, ch.ctrl.pos.y)) levelId = SITE_LEVEL;
-    const item = createItem(levelId, type, at.x, at.y, { rotation, onLevel: inRoom || isRoofTerrace(project, levelId) });
-    app.store.commit((p) => p.items.push(item));
-    app.state.select({ kind: 'item', id: item.id });
-    app.toast(`${c.name}: ведите указателем и кликните, чтобы поставить`);
-    // сцена пересоберётся — после этого берём модель в руку
-    this._grab = item.id;
   }
 
   /** После пересборки сцены: взять только что поставленный предмет. */
@@ -249,10 +229,6 @@ export class EditCard {
       this.move = null;
       if (getEntity(this.app.project, ref.kind, ref.id)) this.startMove(ref);
     }
-    if (this._grab) {
-      const id = this._grab;
-      this._grab = null;
-      if (getEntity(this.app.project, 'item', id)) this.startMove({ kind: 'item', id });
-    }
+    this.view.placer.onRebuilt();
   }
 }

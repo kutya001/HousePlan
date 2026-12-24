@@ -110,7 +110,7 @@
   border: 0;
   background: none;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-ink);
   cursor: pointer;
   font-size: var(--fs-s);
 }
@@ -910,7 +910,7 @@ kbd {
   filter: brightness(1.6);
 }
 :root[data-theme='dark'] .toast-action button {
-  color: var(--accent);
+  color: var(--accent-ink);
   filter: none;
 }
 .toast-action button:hover {
@@ -1279,7 +1279,7 @@ kbd {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -1479,7 +1479,7 @@ kbd {
   background: var(--accent-soft);
 }
 .var-compare th.var-cur {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .var-compare td.var-best {
   color: var(--snap);
@@ -1504,7 +1504,7 @@ kbd {
   white-space: nowrap;
 }
 .side-tab .icon {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .side-body.ai-body {
   display: flex;
@@ -1575,7 +1575,7 @@ kbd {
   font-size: var(--fs-m);
 }
 .ai-card h3 .icon {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .ai-card p {
   margin: 0;
@@ -1777,7 +1777,7 @@ kbd {
 }
 .ai-scope > .icon {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .ai-scope-label {
   flex: 1;
@@ -1804,7 +1804,7 @@ kbd {
   color: var(--ink);
 }
 .ai-scope-btn.active {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .ai-steps {
   display: flex;
@@ -2068,7 +2068,7 @@ kbd {
 .edit3d-btn.primary,
 .edit3d-btn.active {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .edit3d-btn.danger {
   color: var(--danger);
@@ -2241,4 +2241,153 @@ body.walking .edit3d {
   .ruler3d-bar .btn {
     min-height: 40px;
   }
+}
+
+/* ── Просмотр сетей: панель поверх плана и 3D ── */
+.mep-view {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 14;
+  width: max-content;
+  max-width: min(350px, calc(100% - 24px));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface-float);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+.mep-view[hidden] {
+  display: none;
+}
+.mep-tabs {
+  display: flex;
+  gap: 2px;
+}
+.mep-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  cursor: pointer;
+}
+.mep-tab:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.mep-tab.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.mep-close {
+  margin-left: auto;
+}
+.mep-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-s);
+}
+.mep-legend li {
+  display: grid;
+  grid-template-columns: 20px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.mep-legend i {
+  height: 4px;
+  border-radius: 2px;
+}
+.mep-note {
+  margin: 0;
+  padding: 0 6px 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+body.walking .stage[data-view='3d'] .mep-view {
+  bottom: 86px;
+}
+@media (pointer: coarse) {
+  .mep-tab {
+    min-height: 40px;
+  }
+}
+@media (max-width: 720px) {
+  .mep-view {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-width: none;
+  }
+  .mep-legend {
+    grid-template-columns: 1fr 1fr;
+  }
+  body.has-selection .mep-view {
+    bottom: calc(100px + var(--safe-bottom));
+  }
+  body.walking .stage .mep-view {
+    top: 58px;
+    bottom: auto;
+  }
+  body.walking .mep-legend,
+  body.walking .mep-note {
+    display: none;
+  }
+}
+/* перекрестье при захвате мыши */
+.walk-cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  pointer-events: none;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55), inset 0 0 0 1.5px rgba(0, 0, 0, 0.35);
+}
+.walk-cross::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border-radius: 50%;
+  background: #fff;
+}
+.walk-cross[hidden] {
+  display: none;
+}
+
+/* Тёмная тема: выбранная категория и уведомления — без белых пятен */
+:root[data-theme='dark'] .chip.active {
+  background: var(--accent-soft-2);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+/* карточка предмета и подсказка по клавишам не делят один угол */
+body.has-selection .walk-keys {
+  display: none;
+}
+.edit3d-head {
+  flex-wrap: wrap;
+}
+.edit3d-head strong {
+  flex: 1 1 auto;
+  max-width: 100%;
 }

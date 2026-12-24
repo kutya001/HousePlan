@@ -67,7 +67,7 @@ export class CatalogPanel {
       icon('cube', 16),
       'Своя 3D-модель (.glb)',
     );
-    this.root.append(search, this.chips, this.grid, own, h('p', { class: 'muted small' }, 'Кликните предмет и поставьте на план, или перетащите его мышью. R — повернуть.'));
+    this.root.append(search, this.chips, this.grid, own, h('p', { class: 'muted small' }, 'Кликните предмет и поставьте на план, или перетащите мышью — и на план, и прямо в 3D. R — повернуть.'));
     this._renderGrid();
   }
 
@@ -93,8 +93,10 @@ export class CatalogPanel {
           onclick: () => this._pick(c.type),
           ondragstart: (e) => {
             e.dataTransfer.setData('text/x-houseplan-item', c.type);
+            this.app.dragType = c.type; // над 3D содержимое переноса ещё недоступно
             e.dataTransfer.effectAllowed = 'copy';
           },
+          ondragend: () => (this.app.dragType = null),
         },
         itemThumb(c),
         h('span', { class: 'catalog-name' }, c.name),
@@ -122,7 +124,7 @@ export class CatalogPanel {
     // на телефоне убираем шторку, чтобы было видно, куда ставить
     if (this.app.state.isPhone) {
       this.app.ui.side.close();
-      this.app.bus.emit('hint:show', { text: 'Коснитесь плана и отпустите — предмет встанет туда' });
+      if (!v?.placer?.active) this.app.bus.emit('hint:show', { text: 'Коснитесь плана и отпустите — предмет встанет туда' });
     }
   }
 

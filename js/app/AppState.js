@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
   textures: true, // процедурные текстуры стен, полов, кровли
   quality: 'medium', // графика 3D: low — быстро, medium, high — чётче тени и разрешение
   theme: 'system', // light | dark | system
+  walkLock: true, // в прогулке мышь захвачена: взгляд без зажатой кнопки
   walkSpawn: 'entrance', // где появляется манекен: entrance | inside | point
   sunReal: false, // солнце по дате и времени (иначе — удобный постоянный свет)
   sunMonth: 6,
@@ -35,6 +36,7 @@ const DEFAULT_SETTINGS = {
   layer_electric: true,
   layer_plumbing: true,
   layer_heating: true,
+  mepView: '', // просмотр сетей: '' | all | electric | plumbing | heating
 };
 
 export class AppState {
@@ -49,7 +51,7 @@ export class AppState {
     this.layout = currentLayout();
     this.coarse = isCoarse();
     // на телефонах тени по умолчанию выключены — бережём батарею
-    this.settings = { ...DEFAULT_SETTINGS, shadows: !this.coarse, ...loadSettings() };
+    this.settings = { ...DEFAULT_SETTINGS, shadows: !this.coarse, ...loadSettings(), mepView: '' };
     bus.on('project:changed', () => this._validate());
     watchLayout((layout, coarse) => {
       const changed = layout !== this.layout || coarse !== this.coarse;

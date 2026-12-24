@@ -288,11 +288,11 @@ test('прогулка: «Пройтись отсюда» снаружи дом�
 
 function mode({ selection = [], project = createEmptyProject() } = {}) {
   const calls = [];
-  const m = new CharacterMode({ app: { state: { selection, coarse: false, settings: {} }, project, toast: (t) => calls.push(t) } });
+  const m = new CharacterMode({ placer: { active: false }, app: { state: { selection, coarse: false, settings: {} }, project, toast: (t) => calls.push(t) } });
   m.active = true;
   m.keyFocus = true;
   m.cam = new FollowCamera(new THREE.PerspectiveCamera());
-  for (const k of ['action', 'sit', 'lie', 'toggleCamera', 'respawn', 'stop']) m[k] = () => calls.push(k);
+  for (const k of ['action', 'sit', 'lie', 'toggleCamera', 'respawn', 'stop', 'openCatalog', 'toggleLock']) m[k] = () => calls.push(k);
   return { m, calls };
 }
 const key = (code, more = {}) => ({ code, ...more });
@@ -320,6 +320,8 @@ test('прогулка: клавиши действий; удержание не
   const { m, calls } = mode();
   for (const c of ['KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'Escape']) m.keyDown(key(c));
   assert.deepEqual(calls, ['action', 'sit', 'lie', 'toggleCamera', 'respawn', 'stop']);
+  for (const c of ['KeyM', 'KeyB']) m.keyDown(key(c));
+  assert.deepEqual(calls.splice(6), ['toggleLock', 'openCatalog']);
   m.keyDown(key('KeyE', { repeat: true }));
   assert.equal(calls.length, 6, 'удержание E дёргает дверь');
   m.keyDown(key('Space'));

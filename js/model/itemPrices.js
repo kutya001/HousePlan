@@ -3,6 +3,9 @@
  * Считаются отдельным разделом и в стоимость стройки не входят.
  * Цены за обычный размер; правятся в окне «Смета» и запоминаются в браузере.
  */
+import { PRICES_HOME } from './catalogHome.js';
+import { PRICES_YARD } from './catalogYard.js';
+
 export const ITEM_PRICES = {
   // гостиная
   sofa: 42000, sofa_corner: 65000, armchair: 18000, coffee_table: 9000, tv_stand: 55000, bookshelf: 14000, rug: 9000, fireplace: 85000, plant: 2500,
@@ -23,6 +26,8 @@ export const ITEM_PRICES = {
   piano: 120000, treadmill: 58000, billiard: 160000, ping_pong: 32000, exercise_bike: 35000, weight_bench: 26000, dumbbell_rack: 24000, punching_bag: 9000, wall_bars: 14000,
   // участок
   bench: 9000, bbq: 14000, gazebo: 95000, greenhouse: 42000, playground: 48000, pool: 420000, well: 85000,
+  ...PRICES_HOME,
+  ...PRICES_YARD,
 };
 
 /** Предметы, которые считаются в разделе «Мебель и техника». */

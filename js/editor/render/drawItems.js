@@ -1,3 +1,4 @@
+import { isFixture } from '../../geometry/mepRoutes.js';
 import { drawItemSymbol } from './symbols2d.js';
 import { itemVisible, isMarker } from '../../model/layers.js';
 import { catalogItem } from '../../model/catalog.js';
@@ -9,6 +10,12 @@ export function drawItems(ctx, r) {
   const items = r.project.items.filter((i) => i.levelId === r.levelId && !isMep(i) && itemVisible(r.settings, i));
   items.sort((a, b) => a.elevation + a.h - (b.elevation + b.h));
   for (const it of items) drawItemSymbol(ctx, it, r.px(1.1));
+}
+
+/** Просмотр сетей: приборы, к которым подведена вода, — в полный цвет поверх приглушённого дома. */
+export function drawFixtures(ctx, r) {
+  if (!['all', 'plumbing'].includes(r.settings.mepView)) return;
+  for (const it of r.project.items) if (it.levelId === r.levelId && !isMep(it) && isFixture(it.type)) drawItemSymbol(ctx, it, r.px(1.1));
 }
 
 /** Слои инженерии: розетки, светильники, выводы труб, радиаторы — поверх стен и проёмов. */

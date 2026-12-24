@@ -15,6 +15,8 @@ export const ICONS = {
   zone: '<path d="M6 18c-1-6 3-11 13-12-1 9-5 13-11 12"/><path d="M6 18l7-7"/>',
   tree: '<circle cx="12" cy="9" r="5.5"/><path d="M12 14.5V21"/>',
   measure: '<path d="M3 15l12-12 6 6L9 21z"/><path d="M7 11l2 2M10 8l1.5 1.5M13 5l2 2M8.5 15.5l1.5 1.5"/>',
+  xray: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 9h4v6h6M11 9h3"/><circle cx="17" cy="9" r="1.6"/>',
+  mouse: '<rect x="6.5" y="3" width="11" height="18" rx="5.5"/><path d="M12 3v7M6.5 10h11"/>',
   // выравнивание предметов
   'al-left': '<path d="M4 3v18M7 6h12v4H7zM7 14h7v4H7z"/>',
   'al-centerX': '<path d="M12 3v3M12 10v4M12 18v3M5 6h14v4H5zM8 14h8v4H8z"/>',

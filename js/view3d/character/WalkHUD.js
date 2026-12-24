@@ -17,9 +17,11 @@ export class WalkHUD {
     this.ceilBtn = h('button', { class: 'btn walk-btn', onclick: () => hd.toggleCeiling(), 'aria-label': 'Этажи выше', 'data-tip': 'Показать или скрыть этажи выше манекена' }, icon('cut', 16), h('span', {}, 'Этажи выше'));
     const exit = h('button', { class: 'btn walk-btn walk-exit', onclick: () => hd.exit(), 'aria-label': 'Выйти из прогулки', 'data-tip': 'Выйти из прогулки (Esc)' }, icon('close', 16), h('span', {}, 'Выйти'));
     const home = h('button', { class: 'btn walk-btn walk-home', onclick: () => hd.respawn(), 'aria-label': 'В точку появления', 'data-tip': 'Вернуться в точку появления (R)' }, icon('pin', 16), h('span', {}, 'В начало'));
+    this.lockBtn = touch ? null : h('button', { class: 'btn walk-btn walk-lock', onclick: () => hd.lock(), 'aria-label': 'Захват мыши', 'data-tip': 'Захват мыши: смотреть без зажатой кнопки (M)' }, icon('mouse', 16), h('span', {}, 'Мышь'));
+    const add = h('button', { class: 'btn walk-btn', onclick: () => hd.catalog(), 'aria-label': 'Поставить предмет', 'data-tip': 'Поставить предмет из каталога (B)' }, icon('sofa', 16), h('span', {}, 'Предмет'));
     this.prompt = h('button', { class: 'walk-prompt', hidden: true, onclick: () => hd.action() });
     this.status = h('div', { class: 'walk-status' });
-    const children = [h('div', { class: 'walk-top' }, this.status, h('div', { class: 'walk-top-btns' }, home, this.ceilBtn, this.camBtn, exit)), this.prompt];
+    const children = [h('div', { class: 'walk-top' }, this.status, h('div', { class: 'walk-top-btns' }, home, add, this.lockBtn, this.ceilBtn, this.camBtn, exit)), this.prompt];
     if (touch) {
       children.push(this._joystick());
       const ab = (name, ic, label, fn, cls = '') => h('button', { class: `walk-act ${cls}`, 'data-act': name, 'aria-label': label, onpointerdown: (e) => (e.stopPropagation(), fn()) }, icon(ic, 22), h('span', {}, label));
@@ -51,12 +53,16 @@ export class WalkHUD {
         ['Z', 'лечь'],
         ['V', 'вид из глаз'],
         ['R', 'в точку появления'],
-        ['мышь', 'тянуть — осмотреться, клик — выбрать и править'],
+        ['M', 'захват мыши'],
+        ['клик', 'выбрать предмет'],
+        ['G', 'взять выбранное'],
+        ['B', 'каталог'],
         ['колесо', 'ближе / дальше'],
-        ['Esc', 'выйти'],
+        ['Esc', 'курсор, ещё раз — выйти'],
       ];
       this.keysEl = h('div', { class: 'walk-keys', title: 'Управление' }, ...keys.map(([k, t]) => h('span', { class: 'walk-key' }, h('kbd', {}, k), t)));
-      children.push(this.keysEl);
+      this.cross = h('div', { class: 'walk-cross', hidden: true, 'aria-hidden': 'true' });
+      children.push(this.keysEl, this.cross);
       this._keysTimer = setTimeout(() => this.keysEl.classList.add('collapsed'), 12000);
     }
     this.el = h('div', { class: `walk-overlay ${touch ? 'touch' : ''}` }, children);
@@ -114,6 +120,12 @@ export class WalkHUD {
 
   setStatus(text) {
     if (text !== this._status) this.status.textContent = this._status = text;
+  }
+
+  setLocked(on) {
+    if (this.cross) this.cross.hidden = !on;
+    this.lockBtn?.classList.toggle('active', on);
+    this.lockBtn?.setAttribute('aria-pressed', String(on));
   }
 
   setCamera(firstPerson) {

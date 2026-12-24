@@ -28,12 +28,12 @@ import { NEAR } from '../geometry/fence.js';
 const OPENING_LABEL = { door: 'Дверь', window: 'Окно', arch: 'Проём', opening: 'Проём' };
 
 const TOL = 0.03; // допуск: на 3 см можно «касаться» — так ставят мебель вплотную
-const TRUNK = new Set(['tree', 'conifer', 'fruit_tree']);
+const TRUNK = new Set(['tree', 'conifer', 'fruit_tree', 'sun_umbrella']);
 const POSTS = new Set(['gazebo', 'greenhouse', 'playground', 'carport']);
 const isAttached = (it) => !!catalogItem(it.type)?.attached; // балкон, козырёк — снаружи у стены
-const SOFT = new Set(['bush', 'rug']); // крона куста и ковёр никому не мешают
-const SEATS = new Set(['chair', 'office_chair', 'bench', 'armchair', 'bar_stool', 'pouf']);
-const TABLES = new Set(['dining_table', 'round_table', 'desk', 'kitchen_island', 'coffee_table', 'dressing_table', 'console_table', 'executive_desk', 'meeting_table']);
+const SOFT = new Set(['bush', 'rug', 'round_rug', 'yoga_mat']); // крона куста и ковёр никому не мешают
+const SEATS = new Set(['chair', 'office_chair', 'bench', 'armchair', 'bar_stool', 'pouf', 'high_chair']);
+const TABLES = new Set(['dining_table', 'round_table', 'desk', 'kitchen_island', 'coffee_table', 'dressing_table', 'console_table', 'executive_desk', 'meeting_table', 'gaming_desk', 'bar_counter', 'side_table']);
 const LOW = 1.0; // предмет выше этой отметки (котёл на стене) проходу в дверь не мешает
 
 const itemName = (it) => catalogItem(it.type)?.name || 'Предмет';

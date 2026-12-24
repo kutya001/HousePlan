@@ -135,6 +135,7 @@ export class TopBar {
         ...this._fileItems(),
         { separator: true },
         app.pwa?.canInstall ? { label: 'Установить на телефон', icon: 'download', onClick: () => app.pwa.install() } : null,
+        { label: 'Просмотр сетей: план и рентген 3D', icon: 'xray', onClick: () => setTimeout(() => app.ui.mep.menu(), 0) },
         { label: 'Слои: электрика, сантехника…', icon: 'layers', onClick: () => setTimeout(() => openLayersMenu(app), 0) },
         { label: 'Настройки', icon: 'settings', onClick: () => app.ui.settings.open() },
         { label: 'Как пользоваться', icon: 'help', onClick: () => app.ui.help.open() },

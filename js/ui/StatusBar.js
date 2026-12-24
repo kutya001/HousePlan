@@ -39,8 +39,14 @@ export class StatusBar {
       icon('layers', 16),
       h('span', {}, 'Слои'),
     );
+    this.mepBtn = h(
+      'button',
+      { class: 'toggle', dataset: { mepToggle: '1' }, 'data-tip': 'Просмотр сетей: электрика, вода, отопление — схемой на плане и рентгеном в 3D', 'aria-haspopup': 'menu', onclick: (e) => app.ui.mep.menu(e.currentTarget) },
+      icon('xray', 16),
+      h('span', {}, 'Сети'),
+    );
     const version = h('button', { class: 'toggle status-version', 'data-tip': 'О программе: что нового в этой версии', onclick: () => openAbout(app) }, `v${APP_VERSION}`);
-    root.append(this.hint, h('div', { class: 'status-right' }, this.checks, this.coords, ...this.toggles, this.layersBtn, this.saved, version));
+    root.append(this.hint, h('div', { class: 'status-right' }, this.checks, this.coords, ...this.toggles, this.layersBtn, this.mepBtn, this.saved, version));
 
     this.zoomLabel = h('button', { class: 'zoom-label', 'data-tip': 'Показать весь дом · Home', onclick: () => app.editor.fitToContent() }, '100%');
     zoomRoot.append(
@@ -82,8 +88,9 @@ export class StatusBar {
   _syncToggles() {
     const st = this.app.state.settings;
     for (const b of this.toggles) b.setAttribute('aria-pressed', String(!!st[b.dataset.key]));
+    this.mepBtn.setAttribute('aria-pressed', String(!!st.mepView));
     // «Слои» подсвечены, если что-то скрыто
-    this.layersBtn.setAttribute('aria-pressed', String(LAYERS.some(([k]) => !layerVisible(st, k))));
+    this.layersBtn.setAttribute('aria-pressed', String(LAYERS.some(([k]) => !layerVisible({ ...st, mepView: '' }, k))));
   }
 
   _syncZoom() {

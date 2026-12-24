@@ -2,6 +2,7 @@
  * Корень приложения: создаёт хранилище, состояние, редактор, 3D-вид и интерфейс
  * и связывает их через шину событий. 3D загружается лениво — при первом показе.
  */
+import { MepView } from '../ui/MepView.js';
 import { openFromLink } from '../ui/ShareDialog.js';
 import { EventBus } from '../core/EventBus.js';
 import { Store } from '../core/Store.js';
@@ -67,6 +68,7 @@ export class App {
   start() {
     this.applyTheme();
     this._syncLayoutAttr();
+    this.ui.mep = new MepView(this, $('stage'));
     this.editor = new Editor2D(this, $('plan-host'));
     this.ui.presets = new PresetsDialog(this);
     this.ui.exchange = new ExchangeDialog(this);
@@ -186,6 +188,12 @@ export class App {
       items,
       sheet: this.state.isPhone || (touch && this.state.compact),
     });
+  }
+
+  /** Каталог сбоку, предметы ставятся прямо в 3D. */
+  async furnish3D() {
+    if (this.state.viewMode === 'plan') await this.setViewMode('3d');
+    this.ui.side.open('catalog');
   }
 
   /**

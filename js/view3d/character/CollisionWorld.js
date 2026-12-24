@@ -27,11 +27,14 @@ import { stairRails, RAIL_HEIGHT, GUARD_HEIGHT, stairFootprintsAbove, stairFootp
 import { stairRise3D, wallPolys } from '../builders/buildStructure.js';
 
 /** Предметы, сквозь которые можно пройти, — только опора (ковёр) или вовсе ничего. */
-const FLAT = new Set(['rug']);
+const FLAT = new Set(['rug', 'round_rug', 'yoga_mat']);
 const POSTS = new Set(['gazebo', 'greenhouse', 'playground']);
+const SOLID_MEP = new Set(['water_heater', 'el_panel', 'heat_pump', 'pump_station']);
+const SIDES = new Set(['garden_arch', 'clothesline']);
 /** Сквозь это нельзя ни сесть, ни залезть на предмет с другой стороны. */
 const BARRIER = new Set(['wall', 'glass', 'door', 'fence']);
-const TRUNK = new Set(['tree', 'conifer', 'fruit_tree']);
+const TRUNK = new Set(['tree', 'conifer', 'fruit_tree', 'sun_umbrella']); // мешает только ствол или стойка
+
 
 export class CollisionWorld {
   constructor(project, { doorPassable = () => false } = {}) {
@@ -215,7 +218,7 @@ export class CollisionWorld {
 
   _addItem(it, base) {
     // розетки, светильники, выводы труб — сквозь них манекен проходит
-    if (catalogItem(it.type)?.category === 'mep' && it.type !== 'water_heater' && it.type !== 'el_panel') return;
+    if (catalogItem(it.type)?.category === 'mep' && !SOLID_MEP.has(it.type)) return;
     if (catalogItem(it.type)?.decor) return; // картина, зеркало, вешалка — на стене, пройти не мешают
     if (catalogItem(it.type)?.roofMount) return; // мансардное окно — в кровле
     const y0 = base + (it.elevation || 0);
@@ -240,6 +243,19 @@ export class CollisionWorld {
       const corners = rectCorners(it.x, it.y, it.w - 0.2, it.d - 0.2, it.rotation || 0);
       for (const c of corners) this._add(circlePolygon(c.x, c.y, 0.08, 6), y0, y0 + it.h, { kind: 'item', ref });
       this._add(rectCorners(it.x, it.y, it.w, it.d, it.rotation || 0), y0 + it.h - 0.3, y0 + it.h, { kind: 'item', ref });
+      return;
+    }
+    // арка, сушилка: две стойки по краям, между ними проход; у кольца — тумба сзади
+    if (SIDES.has(it.type)) {
+      for (const s of [-1, 1]) {
+        const p = toWorld({ x: s * (it.w / 2 - 0.05), y: 0 }, it.x, it.y, it.rotation || 0);
+        this._add(rectCorners(p.x, p.y, 0.1, it.type === 'garden_arch' ? it.d : 0.1, it.rotation || 0), y0, y0 + it.h, { kind: 'item', ref });
+      }
+      return;
+    }
+    if (it.type === 'basketball_hoop') {
+      const p = toWorld({ x: 0, y: -it.d / 2 + 0.375 }, it.x, it.y, it.rotation || 0);
+      this._add(rectCorners(p.x, p.y, 0.9, 0.75, it.rotation || 0), y0, y0 + it.h, { kind: 'item', ref });
       return;
     }
     if (POSTS.has(it.type)) {

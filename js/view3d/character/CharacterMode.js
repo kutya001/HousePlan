@@ -36,6 +36,40 @@ export class CharacterMode {
     this._bind();
   }
 
+  /** Мышь захвачена: курсора нет, движение мыши — взгляд, выбирает перекрестье в центре. */
+  get locked() {
+    const el = this.view.renderer?.domElement;
+    return this.active && !!el && document.pointerLockElement === el;
+  }
+
+  lock() {
+    const { app } = this;
+    if (!this.active || this.locked || app.state.coarse || !app.state.settings.walkLock || app.modalOpen) return;
+    try {
+      // сразу после Esc браузер откажет — не страшно, следующий клик захватит
+      this.view.renderer.domElement.requestPointerLock()?.catch?.(() => {});
+    } catch {
+      /* браузер не умеет — взгляд остаётся на перетаскивании */
+    }
+  }
+
+  unlock() {
+    if (this.locked) document.exitPointerLock();
+  }
+
+  /** Кнопка «Мышь» и клавиша M: захвачена — отпустить, свободна — захватить. */
+  toggleLock() {
+    if (this.locked) return this.unlock();
+    if (!this.app.state.settings.walkLock) this.app.state.setSetting('walkLock', true);
+    this.lock();
+  }
+
+  /** Точка, на которую смотрит перекрестье, — для выбора и установки предметов. */
+  _centerEvent(e = {}) {
+    const r = this.view.renderer.domElement.getBoundingClientRect();
+    return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, shiftKey: !!e.shiftKey, button: 0 };
+  }
+
   get firstPerson() {
     return !!this.cam?.firstPerson;
   }
@@ -85,6 +119,8 @@ export class CharacterMode {
         respawn: () => this.respawn(),
         run: (on) => (this.runToggle = on),
         move: (x, y) => (this.joy = { x, y }),
+        lock: () => this.toggleLock(),
+        catalog: () => this.openCatalog(),
       },
     });
     this.hud.setCamera(false);
@@ -97,6 +133,7 @@ export class CharacterMode {
     el.addEventListener('wheel', this._onWheel, { passive: false });
     el.addEventListener('dblclick', this._onDbl);
     el.addEventListener('contextmenu', this._onMenu);
+    document.addEventListener('pointerlockchange', this._onLock);
     el.classList.add('walking');
     // клавиши — у той панели, где последний раз кликнули: план рядом остаётся рабочим
     this.keyFocus = true;
@@ -104,10 +141,13 @@ export class CharacterMode {
     this.active = true;
     this.view.applyCutaway();
     this._emitPosition(true);
+    this.lock();
   }
 
   stop(silent = false) {
     if (!this.active) return;
+    this.unlock();
+    document.removeEventListener('pointerlockchange', this._onLock);
     this.active = false;
     const el = this.view.renderer.domElement;
     el.removeEventListener('pointerdown', this._onDown);
@@ -218,7 +258,23 @@ export class CharacterMode {
         /* нет захвата — не страшно */
       }
     };
+    this._onLock = () => {
+      const on = this.locked;
+      if (!on) {
+        this._unlockedAt = performance.now();
+        this.keys.clear();
+      }
+      this._drag = null;
+      this.hud?.setLocked(on);
+      this.view.placer.pointer = null;
+      if (on) this.keyFocus = true;
+    };
     this._onMove = (e) => {
+      if (this.locked) {
+        // редкие скачки на сотни пикселей — сбой драйвера, а не поворот головы
+        if (Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) this.cam.rotate(e.movementX * 0.0024, e.movementY * 0.0024);
+        return;
+      }
       const d = this._drag;
       if (!d || d.id !== e.pointerId) return;
       const dx = e.clientX - d.x;
@@ -235,7 +291,12 @@ export class CharacterMode {
       const d = this._drag;
       if (!d || d.id !== e.pointerId) return;
       this._drag = null;
-      if (!d.moved && d.button === 0 && e.type === 'pointerup') this.view._pick(e);
+      if (d.moved || d.button !== 0 || e.type !== 'pointerup') return;
+      if (this.locked) return this.view._pick(this._centerEvent(e));
+      const busy = this.view.placer.active || this.view.edit.move || this.view.ruler.active;
+      // первый клик по 3D захватывает мышь, дальше клики выбирают то, что под перекрестьем
+      if (!busy && e.pointerType === 'mouse' && this.app.state.settings.walkLock) this.lock();
+      else this.view._pick(e);
     };
     this._onWheel = (e) => {
       e.preventDefault();
@@ -245,7 +306,7 @@ export class CharacterMode {
     // правая кнопка тоже крутит камеру — меню браузера поверх 3D не нужно
     this._onMenu = (e) => e.preventDefault();
     this._onDbl = (e) => {
-      const ref = this.view.pickRef(e);
+      const ref = this.view.pickRef(this.locked ? this._centerEvent() : e);
       if (ref?.kind === 'opening' && this.view.doors.nodes.has(ref.id)) this.view.doors.toggle(ref.id);
     };
   }
@@ -257,9 +318,15 @@ export class CharacterMode {
       this.keys.add(c);
       return true;
     }
+    // выделенный предмет: G — взять в руки
+    if (c === 'KeyG' && !this.view.placer.active) {
+      const sel = this.app.state.selection;
+      if (sel.length === 1) this.view.edit.startMove(sel[0]);
+      return true;
+    }
     // выделен объект — R поворачивает его (как обещает справка), а не уносит в начало
     if (c === 'KeyR' && this.app.state.selection.length) return false;
-    if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR'].includes(c)) return true;
+    if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'KeyM', 'KeyB'].includes(c)) return true;
     switch (c) {
       case 'Space':
         this.jumpQueued = true;
@@ -279,8 +346,16 @@ export class CharacterMode {
       case 'KeyR':
         this.respawn();
         return true;
+      case 'KeyM':
+        this.toggleLock();
+        return true;
+      case 'KeyB':
+        this.openCatalog();
+        return true;
       case 'Escape':
-        this.stop();
+        // первый Esc отдаёт курсор, второй — выходит из прогулки
+        if (this.locked) this.unlock();
+        else if (performance.now() - (this._unlockedAt ?? -1e4) > 250) this.stop();
         return true;
       default:
         // буквы инструментов плана (F, B, G…) в прогулке ничего не включают
@@ -292,6 +367,12 @@ export class CharacterMode {
     // на Mac, пока зажат Cmd, отпускание букв не приходит — отпускаем всё вместе с ним
     if (ev.code === 'MetaLeft' || ev.code === 'MetaRight') this.keys.clear();
     this.keys.delete(ev.code);
+  }
+
+  /** Каталог сбоку: курсор свободен, выбранный предмет окажется в руках. */
+  openCatalog() {
+    this.unlock();
+    this.app.ui.side.open('catalog');
   }
 
   /** Окно потеряло фокус: отпустить клавиши и камеру — «отпускание» уже не придёт. */

@@ -3,6 +3,8 @@
  * Каждое обозначение рисуется в локальных координатах объекта:
  * центр в (0,0), ширина по X, глубина по Y, «спинка» — сторона −Y.
  */
+import { SYMBOLS_HOME } from '../../model/catalogHome.js';
+import { SYMBOLS_YARD } from '../../model/catalogYard.js';
 import { catalogItem } from '../../model/catalog.js';
 import { THEME, tint, shade, itemFill } from './theme.js';
 import { MEP_SYMBOLS, drawMepSymbol } from './symbolsMep.js';
@@ -1042,6 +1044,8 @@ Object.assign(SYMBOLS, {
     fs(ctx);
   },
 });
+
+Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD);
 
 function bed(ctx, w, d, pillows) {
   ctx.beginPath();

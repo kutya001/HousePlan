@@ -116,6 +116,12 @@ test('мышь крутит камеру, правая кнопка не отк�
     window.__menu = null;
     window.addEventListener('contextmenu', (e) => (window.__menu = e.defaultPrevented), { once: true });
   });
+  // захват выключен (настройка) — взгляд на перетаскивании, как раньше
+  await page.evaluate(() => {
+    houseplan.state.setSetting('walkLock', false);
+    houseplan.view3d.character.unlock();
+  });
+  await until(() => !houseplan.view3d.character.locked);
   await page.mouse.move(cx, cy);
   await page.mouse.down({ button: 'right' });
   await page.mouse.move(cx + 120, cy, { steps: 4 });
@@ -149,14 +155,21 @@ test('R с выделенным предметом поворачивает ег
 test('стул из каталога на улице встаёт на землю, а не висит на высоте пола', async () => {
   await page.keyboard.press('KeyR'); // у входа, снаружи
   await until(() => houseplan.view3d.character.ctrl.pos.y < 0.3);
-  const it = await page.evaluate(() => {
-    houseplan.view3d.edit.place('chair');
-    return houseplan.project.items.at(-1);
+  const n = await page.evaluate(() => {
+    const v = houseplan.view3d;
+    v.character.cam.pitch = 0.9; // смотрим под ноги
+    v.edit.place('chair');
+    return houseplan.project.items.length;
   });
+  await until(() => houseplan.view3d.placer.node?.visible);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => houseplan.view3d.placer.active || houseplan.project.items.length), n, 'Esc не отменил установку');
+  await page.evaluate(() => houseplan.view3d.edit.place('chair'));
+  await until(() => houseplan.view3d.placer.node?.visible);
+  await page.keyboard.press('Enter');
+  const it = await page.evaluate(() => houseplan.project.items.at(-1));
   assert.equal(it.type, 'chair');
   assert.equal(it.levelId, 'site');
-  await until(() => houseplan.view3d.edit.move);
-  await page.keyboard.press('Escape');
   await page.evaluate(() => {
     houseplan.store.undo();
     houseplan.state.clearSelection();
@@ -169,6 +182,15 @@ test('бег с кнопки не остаётся включённым в сл�
   await until(() => !houseplan.view3d.walking);
   await startWalk();
   assert.equal(await page.evaluate(() => houseplan.view3d.character.runToggle), false);
+  // с захватом мыши первый Esc отдаёт курсор, второй выходит
+  await page.evaluate(() => {
+    houseplan.state.setSetting('walkLock', true);
+    houseplan.view3d.character.lock();
+  });
+  await until(() => houseplan.view3d.character.locked);
+  await page.keyboard.press('Escape');
+  await until(() => !houseplan.view3d.character.locked);
+  assert.equal(await page.evaluate(() => houseplan.view3d.walking), true);
 });
 
 test('телефон: джойстик ведёт, отпустили — стоит; кнопка «Прыжок» работает', async () => {

@@ -12,7 +12,8 @@ import { drawRooms, drawRoomLabels } from './drawRooms.js';
 import { drawWalls, drawLowerLevel } from './drawWalls.js';
 import { drawOpenings } from './drawOpenings.js';
 import { drawStairs, drawStairwellsFromBelow } from './drawStairs.js';
-import { drawItems, drawMepItems } from './drawItems.js';
+import { drawItems, drawMepItems, drawFixtures } from './drawItems.js';
+import { drawMepVeil, drawMepRoutes } from './drawMepRoutes.js';
 import { drawRoofs } from './drawRoofs.js';
 import { drawDimensions } from './drawDimensions.js';
 import { drawSelection } from './drawSelection.js';
@@ -83,10 +84,16 @@ export class Renderer2D {
     drawItems(ctx, this);
     drawWalls(ctx, this);
     drawOpenings(ctx, this);
+    const mep = this.settings.mepView;
+    if (mep) {
+      drawMepVeil(ctx, this);
+      drawFixtures(ctx, this);
+      drawMepRoutes(ctx, this, this.editor.app.ui.mep.routes());
+    }
     drawMepItems(ctx, this);
-    if (this.settings.roofs2d) drawRoofs(ctx, this);
+    if (this.settings.roofs2d && !mep) drawRoofs(ctx, this);
     drawRoomLabels(ctx, this);
-    if (this.settings.dims) drawDimensions(ctx, this);
+    if (this.settings.dims && !mep) drawDimensions(ctx, this);
     drawIssues(ctx, this);
     // чертежи для печати: марки проёмов, номера помещений, линия разреза
     this.printExtras?.(ctx, this);

@@ -105,6 +105,38 @@
   color-scheme: dark;
 }
 
+/* Листы чертежей — белая бумага в любой теме: внутри них всегда светлые цвета */
+:root[data-theme='dark'] .print-root .sheet {
+  --paper: #edf1f3; /* фон чертежа */
+  --surface: #fbfcfc; /* панели */
+  --surface-2: #f2f5f7; /* поля ввода, наведение */
+  --surface-3: #e7ecef; /* нажатое */
+  --surface-float: rgba(251, 252, 252, 0.96); /* плавающие панели над планом */
+  --line: #dde3e7;
+  --line-strong: #c4cdd3;
+  --ink: #1c2329;
+  --ink-2: #444f59;
+  --ink-3: #5f6b75; /* второстепенный текст, контраст ≥ 4.5:1 */
+  --accent: #2456d6;
+  --accent-hover: #1b46b5;
+  --accent-soft: #e5ecfb;
+  --accent-soft-2: #d7e2fa;
+  --accent-ink: #183d9a;
+  --on-accent: #ffffff;
+  --snap: #0e9f6e;
+  --guide: #d6336c;
+  --danger: #c9372c;
+  --danger-soft: #fbeae8;
+  --danger-line: #f0c4be;
+  --warn: #8a5100;
+  --warn-soft: #fff3df;
+  --warn-line: #f1d29e;
+  --overlay: rgba(20, 28, 36, 0.38);
+  --view3d-bg: #dde7ee;
+  color: var(--ink);
+  color-scheme: light;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

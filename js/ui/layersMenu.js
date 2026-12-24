@@ -8,7 +8,7 @@ export function layerItems(app) {
     label,
     icon: ic,
     toggle: true,
-    active: layerVisible(st.settings, key),
+    active: layerVisible({ ...st.settings, mepView: '' }, key),
     onClick: (on) => st.setSetting(`layer_${key}`, on),
   }));
 }

@@ -88,7 +88,7 @@ export function renderPlanImage(app, levelId, { scale, center, widthMm, heightMm
     st.activeLevelId = levelId;
     st.selection = [];
     st.hover = null;
-    st.settings = { ...saved.settings, dims: true, lowerLevel: false, checks: false, compass: true, roofs2d: true, ...settings };
+    st.settings = { ...saved.settings, dims: true, lowerLevel: false, checks: false, compass: true, roofs2d: true, mepView: '', ...settings };
     r.printExtras = extras;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(W * dpr);
