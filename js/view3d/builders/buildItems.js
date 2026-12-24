@@ -7,6 +7,7 @@ import { box as plainBox, cylinder, mergeGeometries, mesh, planarUV } from '../m
 import { isDugPool, poolDepth, poolSteps, POOL_RIM, POOL_FREEBOARD } from '../../geometry/pool.js';
 import { tube, WOOD, DARK, WHITE, METAL, LINEN, STONE, setSoft, box, cushion, sphere, cone, legs, zcyl, xcyl, lighten, darken } from './itemParts.js';
 import { mat, glassMat, lampGlowMat, getQuality, TEX } from '../materials.js';
+import { crownGeometry, coniferGeometry, leafMat } from '../leaves.js';
 import { DEG } from '../../core/geometry.js';
 import { railingGeos, beam } from './railing.js';
 import { modelReady, requestModel } from '../models.js';
@@ -380,6 +381,11 @@ const B = {
     // стебли: листва держится на них, а не висит над кашпо
     for (const [x, z, r] of [[0, 0, 0.022], [0.07, 0.03, 0.016], [-0.07, -0.03, 0.016]]) add(cylinder(w * r, h * 0.36, w * x, h * 0.28, w * z, 8), '#6b5a3c');
     const seed = (w * 9.1 + h) % 10;
+    if (cardLeaves()) {
+      const blobs = [[0, 0.62, 0, 0.36], [0.16, 0.8, 0.06, 0.24], [-0.15, 0.52, -0.08, 0.24]].map(([x, y, z, q]) => ({ x: x * w, y: y * h, z: z * w, r: q * w, sy: 1.1 }));
+      add(crownGeometry(blobs, { R: Math.min(w, d) / 2, y0: h * 0.3, y1: h }, { size: w * 0.34, count: 30, seed }), leafTone('#5e8f4e'), { leaf: 'leaf' });
+      return;
+    }
     add(foliage(w * 0.36, 0, h * 0.62, 0, 1.15, seed), '#5e8f4e');
     add(foliage(w * 0.24, w * 0.16, h * 0.8, w * 0.06, 1, seed + 2), '#6d9e58');
     add(foliage(w * 0.22, -w * 0.15, h * 0.52, -w * 0.08, 1, seed + 5), '#4f7f42');
@@ -484,6 +490,18 @@ const B = {
     const sun = sunlit(base);
     const cy = h * 0.64;
     const ry = (h * 0.5) / 2;
+    if (cardLeaves()) {
+      // комки разного размера с просветами между ними: силуэт неровный, как у живого дерева
+      const blobs = [{ x: 0, y: h * 0.64, z: 0, r: R * 0.5, sy: ry / (R * 0.6) }];
+      for (let i = 0; i < 9; i++) {
+        const a = seed + i * 2.4;
+        const out = R * (0.5 + 0.12 * Math.sin(seed + i * 1.7));
+        blobs.push({ x: Math.cos(a) * out, y: h * (0.46 + 0.04 * i), z: Math.sin(a) * out * (1 - i * 0.035), r: R * (0.27 + 0.08 * Math.sin(i * 2.3 + seed)), sy: 0.75 });
+      }
+      blobs.push({ x: R * 0.1, y: h * 0.87, z: -R * 0.08, r: R * 0.3, sy: 0.9 });
+      add(crownGeometry(blobs, { R, y0: h * 0.3, y1: h }, { size: Math.min(R * 0.36, 0.7), count: 44, seed }), leafTone(base), { leaf: 'leaf' });
+      return;
+    }
     const center = { x: 0, y: cy, z: 0, sy: ry / R };
     add(foliage(R * 0.6, 0, cy, 0, ry / (R * 0.6), seed, 0.2, center), shade);
     for (let i = 0; i < 8; i++) {
@@ -501,8 +519,8 @@ const B = {
     B.tree(add, w, d, h, c);
     for (let i = 0; i < 10; i++) {
       const a = i * 1.9;
-      const rr = Math.min(w, d) * (0.42 + (i % 2) * 0.06);
-      add(sphere(0.06, Math.cos(a) * rr, h * (0.5 + (i % 4) * 0.07), Math.sin(a) * rr, 1, 1), '#c8433a');
+      const rr = Math.min(w, d) * (0.33 + (i % 2) * 0.05);
+      add(sphere(0.06, Math.cos(a) * rr, h * (0.5 + (i % 4) * 0.06), Math.sin(a) * rr, 1, 1), '#c8433a');
     }
   },
   conifer(add, w, d, h, c) {
@@ -510,6 +528,11 @@ const B = {
     const r = Math.min(w, d) / 2;
     const seed = (w * 5.1 + h) % 10;
     const base = vary(c, seed);
+    if (cardLeaves()) {
+      add(cylinder(0.1, h * 0.85, 0, 0, 0, 7, 0.02), BARK);
+      add(coniferGeometry(r, h, { seed, tiers: Math.round(Math.min(22, 8 + h * 1.4)), boughs: 11, bottom: 0.08 }), leafTone(base), { leaf: 'needle' });
+      return;
+    }
     const n = 8;
     // ярусы лап: нижние шире и темнее, верхние на свету; макушка — тонкий шпиль
     for (let i = 0; i < n; i++) {
@@ -525,6 +548,11 @@ const B = {
     const seed = (w * 3.7 + d) % 10;
     const r = Math.min(w, d) / 2;
     const base = vary(c, seed);
+    if (cardLeaves()) {
+      const blobs = [[0, 0.5, 0, 0.72], [0.4, 0.4, 0.2, 0.5], [-0.38, 0.44, -0.18, 0.5], [0.05, 0.7, -0.3, 0.4], [-0.1, 0.36, 0.45, 0.45]].map(([x, y, z, q]) => ({ x: x * r, y: y * h, z: z * r, r: q * r, sy: Math.min(1.4, h / (1.7 * r)) }));
+      add(crownGeometry(blobs, { R: r, y0: 0, y1: h }, { size: Math.min(r * 0.62, h * 0.4), count: 34, seed }), leafTone(base), { leaf: 'leaf' });
+      return;
+    }
     const center = { x: 0, y: h * 0.45, z: 0, sy: h / (2 * r) };
     add(foliage(r * 0.8, 0, h * 0.48, 0, (h * 0.5) / (r * 0.8), seed, 0.18, center), base);
     add(foliage(r * 0.55, r * 0.42, h * 0.38, r * 0.2, (h * 0.42) / (r * 0.55), seed + 2, 0.2, center), darken(base));
@@ -673,6 +701,19 @@ function sunlit(hex) {
   return `#${c.getHexString()}`;
 }
 
+/** Листва карточками — на обычной и высокой графике, если текстуры включены. */
+const cardLeaves = () => TEX.on && getQuality() !== 'low';
+
+/** Рисунок листьев темнит цвет — компенсируем, чтобы крона осталась цвета из свойств. */
+function leafTone(hex) {
+  const c = new THREE.Color(hex);
+  // живая листва приглушённее «кнопочного» зелёного
+  const l = c.r * 0.3 + c.g * 0.6 + c.b * 0.1;
+  c.lerp(new THREE.Color(l, l, l * 0.8), 0.28).multiplyScalar(1.6);
+  for (const k of ['r', 'g', 'b']) c[k] = Math.min(1, c[k]);
+  return `#${c.getHexString()}`;
+}
+
 /** Свой оттенок у каждого дерева: ±8 % яркости и лёгкий сдвиг тона. */
 function vary(hex, seed) {
   const c = new THREE.Color(hex);
@@ -698,7 +739,7 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
   const parts = new Map();
   const add = (geom, color, opts = {}) => {
     const kind = opts.kind ?? kindOf(color, item.color, item.type);
-    const key = opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
+    const key = opts.leaf ? `leaf|${parts.size}` : opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
     if (!parts.has(key)) parts.set(key, { geoms: [], color: color || item.color, opts: { ...opts, kind } });
     parts.get(key).geoms.push(geom);
   };
@@ -710,8 +751,10 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
     if (!g) continue;
     const k = KINDS[p.opts.kind];
     // дерево и ткань — с рисунком: UV в метрах по граням
-    if (k?.map && TEX.on) g = planarUV(g);
-    const material = p.opts.glass
+    if (k?.map && TEX.on && !p.opts.leaf) g = planarUV(g);
+    const material = p.opts.leaf
+      ? leafMat(p.color, p.opts.leaf)
+      : p.opts.glass
       ? glassMat()
       : p.opts.glow
         ? lampGlowMat

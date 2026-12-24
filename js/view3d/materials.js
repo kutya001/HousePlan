@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { patternTexture } from './textures.js';
 import './texturePack.js';
+import { keepDaylight } from './daylight.js';
 
 /** Текстуры в 3D (настройка «Текстуры»): выставляет сборка сцены. */
 export const TEX = { on: true };
@@ -119,17 +120,49 @@ export function setLampGlow(k, windows = true) {
   g.emissiveIntensity = windows ? 0.85 * k : 0;
 }
 
-/** Стекло окон и дверей — отдельный материал: вечером светится тёплым светом. */
-export function windowGlassMat() {
-  const m = mat('#a9cde3', { roughness: 0.04, metalness: 0.25, opacity: 0.36, emissive: '#000000', emissiveIntensity: 0 });
-  // окна заметнее отражают небо и облака — как настоящее стекло на фасаде
-  m.envMapIntensity = 2.2;
+/** Собственный цвет стекла почти не виден. */
+const GLASS = 0.07;
+
+/**
+ * Настоящее стекло: само прозрачное, а отражение неба ложится поверх в полную силу —
+ * прямо почти незаметно, под острым углом сильнее. Обычная прозрачность гасила и отражение,
+ * поэтому стекло приходилось красить голубым, и комната за ним выглядела как в тумане.
+ */
+function clearGlass(m, reflect) {
+  if (m.userData.glass) return m;
+  m.userData.glass = true;
+  m.envMapIntensity = reflect;
+  m.blending = THREE.CustomBlending;
+  m.blendSrc = THREE.OneFactor;
+  m.blendDst = THREE.OneMinusSrcAlphaFactor;
+  m.customProgramCacheKey = () => 'clear-glass';
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float gF = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 4.0);
+float gA = clamp(diffuseColor.a + gF * 0.55, 0.0, 0.8);
+outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * (1.0 + gF) + totalEmissiveRadiance * 0.36;
+gl_FragColor = vec4(outgoingLight, gA);`,
+    ).replace(
+      '#include <colorspace_fragment>',
+      // без обработки кадра (телефон) цвета складываются уже после гамма-кодирования:
+      // слабое отражение выглядело бы молочно-голубым, поэтому приглушаем его
+      `#include <colorspace_fragment>
+#ifdef TONE_MAPPING
+  gl_FragColor.rgb *= 0.35;
+#endif`,
+    );
+  };
   return m;
 }
 
+/** Стекло окон и дверей — отдельный материал: вечером светится тёплым светом. */
+export function windowGlassMat() {
+  return clearGlass(mat('#cfe0e4', { roughness: 0.03, opacity: GLASS, emissive: '#000000', emissiveIntensity: 0 }), 1.3);
+}
+
 export function glassMat() {
-  // гладкое и чуть «металлическое»: в стекле отражается небо
-  return mat('#a9cde3', { roughness: 0.04, metalness: 0.25, opacity: 0.36 });
+  return clearGlass(mat('#cfe0e4', { roughness: 0.03, opacity: GLASS }), 1);
 }
 
 /** Подсвеченная копия материала для выделенного объекта. */
@@ -138,6 +171,7 @@ export function highlighted(material) {
     const m = material.clone();
     m.emissive = new THREE.Color('#2456d6');
     m.emissiveIntensity = 0.45;
+    keepDaylight(m, material);
     highlightCache.set(material.uuid, m);
   }
   return highlightCache.get(material.uuid);

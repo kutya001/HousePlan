@@ -15,10 +15,14 @@ import { Ruler3D } from './Ruler3D.js';
 import { onPhotoLoaded, forgetPhotos, setPhotoAnisotropy } from './photoMaterial.js';
 import { Sky } from './sky.js';
 import { buildMountains, setMountainLight } from './scenery.js';
-import { setQuality } from './materials.js';
+import { setQuality, getQuality } from './materials.js';
+import { applyDaylight, setDaylight, daylightAtPoint } from './daylight.js';
 import { setTextureAnisotropy } from './textures.js';
 import { onModelLoaded } from './models.js';
 import { levelElevation, getEntity, SITE_LEVEL, groundLevel } from '../model/project.js';
+
+/** Яркость кадра на улице. */
+const EXPOSURE = 1.1;
 
 export class View3D {
   constructor(app, container) {
@@ -33,9 +37,9 @@ export class View3D {
     renderer.setPixelRatio(Math.min(app.state.coarse ? 1.5 : 2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // кинематографичная передача яркости: светлые стены не «выгорают», тени глубже
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.85;
+    // нейтральная передача: цвета такие, как выбраны в свойствах, белое — белое, яркое не «выгорает»
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = EXPOSURE;
     renderer.domElement.className = 'view3d-canvas';
     container.appendChild(renderer.domElement);
     this.renderer = renderer;
@@ -204,6 +208,7 @@ export class View3D {
 
   /** Кадр: через обработку, если она есть, иначе — обычный рендер. */
   _draw() {
+    this.sky.setPost(!!this.post);
     if (this.post) {
       try {
         this.post.render();
@@ -250,12 +255,28 @@ export class View3D {
     }
   }
 
+  /** В разрезе и без крыш комнаты открыты небу: свет от окон — вполсилы. */
+  _syncDaylight() {
+    const s = this.app.state.settings;
+    setDaylight(getQuality() === 'low' ? 0 : !this.walking && (s.cutaway || !s.roofs3d) ? 0.35 : 1);
+  }
+
+  /** «Глаз» привыкает к комнате: внутри кадр плавно светлеет, на улице возвращается. */
+  _adaptEye(dt) {
+    const want = EXPOSURE * (getQuality() === 'low' ? 1 : 1 + 0.95 * (1 - daylightAtPoint(this.camera.position)) * (1 - this.night));
+    const cur = this.renderer.toneMappingExposure;
+    if (Math.abs(want - cur) < 0.004) return;
+    this.renderer.toneMappingExposure = cur + (want - cur) * Math.min(1, dt * 3);
+    this._forceDraw = true;
+  }
+
   /** Показать / скрыть этажи выше активного (кнопка «Разрез» и прогулка). */
   applyCutaway() {
     this._forceDraw = true;
     if (!this.root) return;
     const s = this.app.state;
     applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
+    this._syncDaylight();
     this.character.cam?.resetFade();
     this.lamps?._assign();
   }
@@ -278,6 +299,8 @@ export class View3D {
       layers: s,
       edges: s.edges,
     });
+    if (getQuality() !== 'low') applyDaylight(this.root, project);
+    this._syncDaylight();
     this.scene.add(this.root);
     this.refMeshes.clear();
     this.highlightedMeshes = [];
@@ -353,7 +376,7 @@ export class View3D {
     const sky = new THREE.Color('#dde7ee');
     // контрастнее прежнего: солнце сильнее и теплее, рассеянный свет слабее — объём и тени читаются
     let sunI = 2.6;
-    let hemiI = 1.05;
+    let hemiI = 1.25;
     const sunC = new THREE.Color('#fff3e0');
     // отсвет снизу — нейтральный: зелёный от газона красил потолки в комнатах
     const ground = new THREE.Color('#8d8a7f');
@@ -369,7 +392,7 @@ export class View3D {
       const day = Math.max(0, Math.min(1, (p.elevation + 5) / 17));
       this.night = 1 - day;
       sunI = 2.8 * Math.max(0, Math.min(1, p.elevation / 12));
-      hemiI = 0.75 + 0.3 * day; // ночью — лунный свет: дом и участок угадываются
+      hemiI = 0.75 + 0.5 * day; // ночью — лунный свет: дом и участок угадываются
       sunC.lerpColors(new THREE.Color('#ff9a5c'), new THREE.Color('#fff3e0'), Math.max(0, Math.min(1, p.elevation / 20)));
       sky.lerpColors(new THREE.Color('#121a27'), new THREE.Color('#dde7ee'), day);
       if (p.elevation > -5 && p.elevation < 8) sky.lerp(new THREE.Color('#e9b08a'), 0.35 * (1 - Math.abs(p.elevation - 1.5) / 6.5));
@@ -388,7 +411,7 @@ export class View3D {
     this.scene.fog.color.copy(sky);
     // купол неба: у горизонта — цвет дымки, к зениту — синева (ночью — почти чёрный)
     const day = 1 - this.night;
-    const zenith = new THREE.Color('#070b14').lerp(new THREE.Color('#5b95d6'), day);
+    const zenith = new THREE.Color('#070b14').lerp(new THREE.Color('#4a86cc'), day);
     this.sky.set({ zenith, horizon: sky, ground: ground.clone().lerp(sky, 0.35), sunDir: this._sunDir, day });
     const warm = this.sunInfo && this.sunInfo.elevation > -5 && this.sunInfo.elevation < 10 ? 1 - Math.abs(this.sunInfo.elevation - 2.5) / 7.5 : 0;
     setMountainLight(this.mountains, day, Math.max(0, warm));
@@ -473,6 +496,7 @@ export class View3D {
       this.controls.update();
       this._fitDepth();
     }
+    this._adaptEye(dt);
     this.lamps.tick();
     this.edit.tick();
     this.ruler.tick();

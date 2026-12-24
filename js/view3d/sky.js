@@ -22,6 +22,7 @@ uniform vec3 ground;
 uniform vec3 sunDir;
 uniform float sunGlow;
 uniform float clouds;
+uniform float deep;
 varying vec3 vDir;
 
 float hash(vec2 p) {
@@ -64,6 +65,8 @@ void main() {
     cloudCol += vec3(1.0, 0.92, 0.8) * pow(s, 6.0) * 0.25 * sunGlow;
     c = mix(c, cloudCol, cover * 0.85);
   }
+  // с обработкой кадра небо кодируется в экранные цвета и бледнеет — возвращаем глубину к зениту
+  c = mix(c, pow(max(c, vec3(0.0)), vec3(1.75)), deep * smoothstep(0.0, 0.4, h));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -78,6 +81,7 @@ export class Sky {
       sunDir: { value: new THREE.Vector3(0.5, 0.8, 0.3) },
       sunGlow: { value: 1 },
       clouds: { value: 1 },
+      deep: { value: 0 },
     };
     // depthTest выключен: купол рисуется первым (renderOrder) на дальней плоскости
     const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, toneMapped: false });
@@ -112,6 +116,11 @@ export class Sky {
     this._env();
   }
 
+  /** Кадр идёт через обработку (post) — небо рисуется глубже. */
+  setPost(on) {
+    this.uniforms.deep.value = on ? 1 : 0;
+  }
+
   /** Включить или выключить отражения (качество графики). */
   setEnv(on) {
     this.envOn = on;
@@ -138,7 +147,10 @@ export class Sky {
       const envScene = new THREE.Scene();
       const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), this.dome.material);
       envScene.add(dome);
+      const deep = u.deep.value;
+      u.deep.value = 0; // отражения — от неба без поправки
       const rt = this.pmrem.fromScene(envScene, 0.04);
+      u.deep.value = deep;
       dome.geometry.dispose();
       scene.environment?.dispose?.();
       scene.environment = rt.texture;

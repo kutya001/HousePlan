@@ -11,22 +11,13 @@ import { catalogItem } from '../model/catalog.js';
 import { levelFootprints } from '../geometry/roomDetect.js';
 import { excavationOutlines } from '../geometry/excavation.js';
 import { foundationOf } from '../model/foundation.js';
+import { TEX } from './materials.js';
+import { rng } from './random.js';
+import { crownGeometry, coniferGeometry, leafMat } from './leaves.js';
 
 const PLANTS = new Set(['tree', 'conifer', 'fruit_tree', 'bush', 'height_mark']);
-const DENSITY = { low: 1, medium: 3, high: 5 }; // пучков травы на м²
+const DENSITY = { low: 1, medium: 5, high: 10 }; // пучков травы на м²
 const FAR_TREES = { low: 90, medium: 220, high: 360 };
-
-/** Детерминированный генератор (mulberry32). */
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const noRaycast = (o) => {
   o.raycast = () => {};
@@ -55,7 +46,7 @@ export function lawnSpots(project, density, terrainAt = null, seed = 7) {
     .map((it) => ({ x: it.x, y: it.y, r: Math.hypot(it.w, it.d) / 2 + 0.1 }));
   const inBox = (p, q, m) => p.x > q.minX - m && p.x < q.maxX + m && p.y > q.minY - m && p.y < q.maxY + m;
   const out = [];
-  const max = 15000;
+  const max = 24000;
   for (let y = bb.minY + step / 2; y < bb.maxY; y += step) {
     for (let x = bb.minX + step / 2; x < bb.maxX; x += step) {
       const p = { x: x + (r() - 0.5) * step, y: y + (r() - 0.5) * step };
@@ -72,29 +63,39 @@ export function lawnSpots(project, density, terrainAt = null, seed = 7) {
   return out;
 }
 
-/** Пучок травы: пять узких травинок веером, у корня темнее. */
-function tuftGeometry() {
+/** Пучок травы: изогнутые травинки веером, у корня темнее, кончики светлее. */
+function tuftGeometry(blades = 7) {
   const pos = [];
   const col = [];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI + i * 0.3;
-    const lean = 0.05 + (i % 3) * 0.03;
-    const hgt = 0.16 + (i % 2) * 0.08;
-    const w = 0.022;
-    const cx = Math.cos(a);
-    const cz = Math.sin(a);
-    const ox = (i - 2) * 0.012;
-    // основание — отрезок поперёк, верх — точка с наклоном наружу
-    pos.push(ox - cz * w, 0, cx * w, ox + cz * w, 0, -cx * w, ox + cx * lean, hgt, cz * lean);
-    col.push(0.55, 0.62, 0.45, 0.55, 0.62, 0.45, 1, 1, 0.92);
+  const r = rng(3);
+  const tri = (a, b, c, ka, kb, kc) => {
+    pos.push(...a, ...b, ...c);
+    for (const k of [ka, kb, kc]) col.push(k, k, k * 0.94);
+  };
+  for (let i = 0; i < blades; i++) {
+    const a = (i / blades) * Math.PI * 2 + r() * 0.7;
+    const lean = 0.03 + r() * 0.07;
+    const hgt = 0.07 + r() * 0.075;
+    const w = 0.0055 + r() * 0.003;
+    const dx = Math.cos(a);
+    const dz = Math.sin(a);
+    const ox = dx * 0.05 * r();
+    const oz = dz * 0.05 * r();
+    const at = (t, s) => {
+      const bend = lean * t * t;
+      const q = w * (1 - t * 0.45) * s;
+      return [ox + dx * bend - dz * q, hgt * t, oz + dz * bend + dx * q];
+    };
+    const tip = [ox + dx * lean, hgt, oz + dz * lean];
+    tri(at(0, 1), at(0, -1), at(0.55, 1), 0.78, 0.78, 0.98);
+    tri(at(0, -1), at(0.55, -1), at(0.55, 1), 0.78, 0.98, 0.98);
+    tri(at(0.55, 1), at(0.55, -1), tip, 0.98, 0.98, 1.2);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
   // нормали травы — вверх: пучки освещаются как газон, без чёрных изнанок
-  const n = g.attributes.normal;
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0);
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   return g;
 }
 
@@ -105,16 +106,21 @@ export function buildLawnDetail(project, quality = 'medium', terrainAt = null) {
   const spots = lawnSpots(project, DENSITY[quality] ?? DENSITY.medium, terrainAt);
   if (!spots.length) return group;
   const grassMat = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+  // изнанка травинки светится как лицо
+  grassMat.customProgramCacheKey = () => 'grass-blade';
+  grassMat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, '1.0'));
+  };
   grassMat.userData.scenery = true;
-  const grass = new THREE.InstancedMesh(tuftGeometry(), grassMat, spots.length);
-  const flowers = spots.filter((p, i) => i % 17 === 3);
+  const grass = new THREE.InstancedMesh(tuftGeometry(quality === 'high' ? 9 : quality === 'low' ? 4 : 6), grassMat, spots.length);
+  const flowers = spots.filter((p, i) => i % 41 === 3);
   const flowerMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8 });
-  const fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.035, 0), flowerMat, Math.max(1, flowers.length));
+  const fl = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.022, 1), flowerMat, Math.max(1, flowers.length));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const up = new THREE.Vector3(0, 1, 0);
   const c = new THREE.Color();
-  const greens = ['#6d9a47', '#7aa64f', '#5f8c3e', '#8aa95a', '#7c9b45'].map((h) => new THREE.Color(h));
+  const greens = ['#739c4d', '#7da754', '#698f45', '#88a75b', '#7a9b4b'].map((h) => new THREE.Color(h));
   spots.forEach((p, i) => {
     const k = 0.7 + p.s * 0.7;
     q.setFromAxisAngle(up, p.turn * Math.PI * 2);
@@ -126,7 +132,7 @@ export function buildLawnDetail(project, quality = 'medium', terrainAt = null) {
   const palette = ['#f4f1e6', '#f2cf4a', '#b48ad8', '#6f8fe0', '#f08aa8'].map((h) => new THREE.Color(h));
   flowers.forEach((p, i) => {
     const k = 0.8 + p.s * 0.6;
-    m.compose(new THREE.Vector3(p.x + 0.03, p.z + 0.16 + p.s * 0.08, p.y), q.identity(), new THREE.Vector3(k, k * 0.7, k));
+    m.compose(new THREE.Vector3(p.x + 0.03, p.z + 0.09 + p.s * 0.05, p.y), q.identity(), new THREE.Vector3(k, k * 0.7, k));
     fl.setMatrixAt(i, m);
     fl.setColorAt(i, palette[i % palette.length]);
   });
@@ -139,6 +145,13 @@ export function buildLawnDetail(project, quality = 'medium', terrainAt = null) {
     group.add(noRaycast(im));
   }
   return group;
+}
+
+/** Крона дальнего дерева в единичных размерах. */
+function farCrown() {
+  const blobs = [{ x: 0, y: 0, z: 0, r: 0.62, sy: 1.1 }];
+  for (let i = 0; i < 5; i++) blobs.push({ x: Math.cos(i * 1.257) * 0.5, y: [-0.25, 0.2, -0.05, 0.3, 0.05][i], z: Math.sin(i * 1.257) * 0.5, r: 0.42, sy: 0.9 });
+  return crownGeometry(blobs, { R: 1, y0: -1, y1: 1 }, { size: 0.62, count: 18, seed: 2 });
 }
 
 /** Перелески на лугу за забором: лиственные кроны, ели и стволы — три отрисовки. */
@@ -170,30 +183,33 @@ export function buildFarTrees(project, quality = 'medium', terrainAt = null) {
   }
   const dec = trees.filter((t) => !t.conifer);
   const con = trees.filter((t) => t.conifer);
-  const crownG = new THREE.IcosahedronGeometry(1, 1);
-  const coneG = new THREE.ConeGeometry(1, 1, 7);
-  coneG.translate(0, 0.5, 0);
+  // на «Быстро» и без текстур — простые кроны; иначе листва из карточек
+  const cards = quality !== 'low' && TEX.on;
+  const crownG = cards ? farCrown() : new THREE.IcosahedronGeometry(1, 1);
+  const coneG = cards ? coniferGeometry(1, 1, { seed: 3, tiers: 9, boughs: 7, bottom: 0.06 }) : new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
   const trunkG = new THREE.CylinderGeometry(0.06, 0.1, 1, 5);
   trunkG.translate(0, 0.5, 0);
-  const leafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
+  const plainMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
   const trunkMat = new THREE.MeshStandardMaterial({ color: '#4d3b2c', roughness: 1 });
-  const crowns = new THREE.InstancedMesh(crownG, leafMat, Math.max(1, dec.length));
-  const cones = new THREE.InstancedMesh(coneG, leafMat, Math.max(1, con.length));
+  const crowns = new THREE.InstancedMesh(crownG, cards ? leafMat('#ffffff') : plainMat, Math.max(1, dec.length));
+  const cones = new THREE.InstancedMesh(coneG, cards ? leafMat('#ffffff', 'needle') : plainMat, Math.max(1, con.length));
   const trunks = new THREE.InstancedMesh(trunkG, trunkMat, Math.max(1, trees.length));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const c = new THREE.Color();
-  const decColors = ['#5d8a3c', '#6b9443', '#4f7a35', '#7a9a48', '#668c3f'].map((h) => new THREE.Color(h));
-  const conColors = ['#2f5a3a', '#355f3c', '#2a4f35'].map((h) => new THREE.Color(h));
+  const decColors = (cards ? ['#7ba552', '#88ad59', '#6d9649', '#95b161', '#82a553'] : ['#5d8a3c', '#6b9443', '#4f7a35', '#7a9a48', '#668c3f']).map((h) => new THREE.Color(h));
+  const conColors = (cards ? ['#54805a', '#5d8a60', '#4a7450'] : ['#2f5a3a', '#355f3c', '#2a4f35']).map((h) => new THREE.Color(h));
+  const up = new THREE.Vector3(0, 1, 0);
+  const turn = (t) => q.setFromAxisAngle(up, t.tone * 40);
   dec.forEach((t, i) => {
-    const R = t.h * 0.32;
-    m.compose(new THREE.Vector3(t.x, t.z + t.h * 0.62, t.y), q.identity(), new THREE.Vector3(R, R * 1.15, R));
+    const R = t.h * 0.34;
+    m.compose(new THREE.Vector3(t.x, t.z + t.h * 0.6, t.y), turn(t), new THREE.Vector3(R, R * 1.15, R));
     crowns.setMatrixAt(i, m);
     crowns.setColorAt(i, c.copy(decColors[Math.floor(t.tone * decColors.length)]));
   });
   con.forEach((t, i) => {
     const R = t.h * 0.2;
-    m.compose(new THREE.Vector3(t.x, t.z + t.h * 0.15, t.y), q.identity(), new THREE.Vector3(R, t.h * 0.88, R));
+    m.compose(new THREE.Vector3(t.x, t.z + t.h * 0.08, t.y), turn(t), new THREE.Vector3(R * 1.15, t.h * 0.92, R * 1.15));
     cones.setMatrixAt(i, m);
     cones.setColorAt(i, c.copy(conColors[Math.floor(t.tone * conColors.length)]));
   });

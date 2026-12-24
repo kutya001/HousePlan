@@ -4,6 +4,7 @@
  * а пол, крыша и лестницы — придвигают камеру ближе.
  * Поворот — мышью или пальцем, колесо — ближе / дальше; вплотную — вид из глаз.
  */
+import { keepDaylight } from '../daylight.js';
 import * as THREE from 'three';
 import { isShown } from '../SceneBuilder.js';
 
@@ -19,6 +20,7 @@ function faded(material) {
     m.transparent = true;
     m.opacity = 0.16;
     m.depthWrite = false;
+    keepDaylight(m, material);
     m.userData.fadedFrom = material;
     fadeCache.set(material.uuid, m);
   }

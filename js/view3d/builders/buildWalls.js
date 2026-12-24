@@ -82,7 +82,10 @@ export function buildWalls(project, levelId, base, { porch = false } = {}) {
       add(faces.rest, type.glass ? surface(fa) : surface({ ...inner, tex: inner.tex === 'brick' || inner.tex === 'stone' ? 'plaster' : inner.tex }), !type.glass);
       // контур стены целиком, без «швов» между кусками у проёмов
       const host = first || group.children[group.children.length - 1];
-      if (host) host.userData.edgesFrom = piece(g.poly, base, base + h);
+      if (host) {
+        host.userData.edgesFrom = piece(g.poly, base, base + h);
+        host.userData.edgesSkipY = [base, ...(project.levels[project.levels.indexOf(level) + 1] ? [base + h] : [])];
+      }
     }
     const wallMats = { a: surface(fa), b: surface(fb) };
     // шторы — со стороны комнаты: у наружной стены та, что не смотрит на улицу

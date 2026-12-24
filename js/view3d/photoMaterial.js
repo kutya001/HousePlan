@@ -21,6 +21,7 @@ export function photoMat(m, roughness = 0.6) {
   const key = `${m.id}|${m.w}|${m.h}|${roughness}`;
   if (cache.has(key)) return cache.get(key);
   const material = new THREE.MeshStandardMaterial({ color: m.color, roughness, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetUnits: 1 });
+  material.userData.photo = true;
   cache.set(key, material);
   load(m, material).catch((err) => console.warn('Фото материала не загрузилось', m.name, err));
   return material;

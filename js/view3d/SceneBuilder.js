@@ -90,6 +90,7 @@ export function buildScene(project, opts) {
     for (const { group, levelIndex: idx } of buildTopCeilings(project)) {
       group.userData.levelIndex = idx;
       group.userData.isRoof = true;
+      group.userData.indoor = true; // потолок комнаты: свет как в комнате
       root.add(group);
     }
     for (const roof of project.roofs) {
@@ -106,7 +107,9 @@ export function buildScene(project, opts) {
     root.traverse((obj) => {
       if (obj.isMesh && (obj.userData.edges || obj.userData.edgesFrom)) {
         const src = obj.userData.edgesFrom || obj.geometry;
-        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(src, 28), edgeMaterial);
+        const eg = new THREE.EdgesGeometry(src, 28);
+        if (obj.userData.edgesSkipY) dropFlatEdges(eg, obj.userData.edgesSkipY);
+        const edges = new THREE.LineSegments(eg, edgeMaterial);
         if (obj.userData.edgesFrom) {
           obj.userData.edgesFrom.dispose();
           delete obj.userData.edgesFrom;
@@ -118,6 +121,17 @@ export function buildScene(project, opts) {
   }
   applyCutaway(root, project, opts.activeLevelId, opts.cutaway);
   return root;
+}
+
+/** Убрать горизонтальные линии на стыке этажей: фасад на всю высоту — одна поверхность. */
+function dropFlatEdges(geo, ys) {
+  const p = geo.attributes.position.array;
+  const out = [];
+  for (let i = 0; i < p.length; i += 6) {
+    const flat = Math.abs(p[i + 1] - p[i + 4]) < 1e-3 && ys.some((y) => Math.abs(p[i + 1] - y) < 0.02);
+    if (!flat) out.push(...p.slice(i, i + 6));
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
 }
 
 /** Разрез: скрыть этажи выше активного, его крышу и всё, что над ним. */
@@ -141,7 +155,7 @@ export function disposeTree(obj) {
   obj.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
     // у окружения материалы свои (не из кэша) — их тоже освобождаем
-    if (o.userData.scenery && o.material) o.material.dispose();
+    if (o.userData.scenery && o.material && !o.material.userData.shared) o.material.dispose();
     if (o.isInstancedMesh) o.dispose();
   });
 }

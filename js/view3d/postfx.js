@@ -37,10 +37,10 @@ export const GradeShader = {
   name: 'HouseGradeShader',
   uniforms: {
     tDiffuse: { value: null },
-    saturation: { value: 1.1 },
-    contrast: { value: 1.06 },
+    saturation: { value: 1.03 },
+    contrast: { value: 1.05 },
     warmth: { value: 0.012 },
-    vignette: { value: 0.16 },
+    vignette: { value: 0.1 },
   },
   vertexShader: /* glsl */ `
 varying vec2 vUv;
@@ -88,7 +88,7 @@ export class PostFX {
     if (this.opts.ao) {
       this.gtao = new HouseGTAOPass(scene, camera, size.x, size.y);
       this.gtao.output = GTAOPass.OUTPUT.Default;
-      this.gtao.blendIntensity = 0.9;
+      this.gtao.blendIntensity = 0.75;
       // радиус в метрах: углы комнат и стык мебели с полом, без «грязи» на больших плоскостях
       this.gtao.updateGtaoMaterial({ radius: 0.45, distanceExponent: 1.4, thickness: 1, scale: 1, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
       this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, radiusExponent: 1, rings: 2, samples: 16 });
@@ -110,7 +110,7 @@ export class PostFX {
   /** Вечером лампы и окна светятся заметнее, а солнце уже не слепит. */
   setNight(night) {
     if (!this.bloom) return;
-    this.bloom.strength = 0.16 + 0.5 * night;
+    this.bloom.strength = 0.16 + 0.3 * night;
     this.bloom.threshold = BLOOM_DAY + (BLOOM_NIGHT - BLOOM_DAY) * night;
   }
 
