@@ -511,6 +511,8 @@ test('телефон: панель действий с выделенным не
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
   await style.evaluate((el) => el.remove());
   await page.setViewportSize({ width: 1280, height: 820 });
+  // пока программа считает экран телефоном, режима «План и 3D» нет
+  await page.waitForFunction(() => houseplan.state.layout === 'desktop');
 });
 
 test('просмотр сетей: панель с метражом, рентген в 3D и возврат к обычному виду', async () => {
