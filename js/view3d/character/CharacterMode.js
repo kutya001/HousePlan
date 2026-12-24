@@ -17,6 +17,8 @@ import { entranceSpawn, insideSpawn, customSpawn } from './spawn.js';
 import { computeWallGeometry, pointOnWall } from '../../geometry/wallGeometry.js';
 import { levelElevation, SITE_LEVEL, getLevel, groundLevel } from '../../model/project.js';
 import { TOOL_KEYS } from '../../app/shortcuts.js';
+import { HIDE_GROUPS } from '../HiddenObjects.js';
+import { onBack } from '../../ui/dismiss.js';
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
@@ -95,6 +97,8 @@ export class CharacterMode {
     // новая камера всегда «со спины»: сбрасываем запомненный режим прошлой прогулки
     this._fp = false;
     this._drag = null;
+    this._joyTouch = null;
+    this._pinch = null;
     this._ghost = false;
     this._bump = null;
     this.runToggle = false;
@@ -108,10 +112,11 @@ export class CharacterMode {
     const touch = app.state.coarse;
     this.hud = new WalkHUD(this.view.container.parentElement, {
       touch,
+      ui: () => ({ joystick: app.state.settings.walkJoystick, buttons: app.state.settings.walkButtons, hints: app.state.settings.walkHints }),
+      panel: () => this._panel(),
       handlers: {
         exit: () => this.stop(),
         toggleCamera: () => this.toggleCamera(),
-        toggleCeiling: () => this.toggleCeiling(),
         action: () => this.action(),
         jump: () => (this.jumpQueued = true),
         sit: () => this.sit(),
@@ -121,10 +126,22 @@ export class CharacterMode {
         move: (x, y) => (this.joy = { x, y }),
         lock: () => this.toggleLock(),
         catalog: () => this.openCatalog(),
+        clean: (on) => this._onClean(on),
+        panel: (on) => on && this.unlock(),
       },
     });
     this.hud.setCamera(false);
-    this.hud.setCeiling(this.ceilingHidden, true);
+    this.hud.setHidden(this.view.hidden.count);
+    this.hud.tip(
+      touch
+        ? app.state.settings.walkJoystick
+          ? 'Джойстик — идти, до края — бегом. Палец по экрану — смотреть. Мешают кнопки или мебель — «Вид»'
+          : 'Ведите пальцем слева — идти, справа — смотреть'
+        : app.state.settings.walkLock
+          ? 'Кликните по 3D — мышь станет взглядом. Клик — выбрать предмет, B — каталог, H — скрыть кнопки, Esc или M — вернуть курсор'
+          : 'Тяните мышью — осмотреться, клик — выбрать объект и править его. Двери открываются сами, если в них упереться',
+      7000,
+    );
     const el = this.view.renderer.domElement;
     el.addEventListener('pointerdown', this._onDown);
     el.addEventListener('pointermove', this._onMove);
@@ -141,12 +158,15 @@ export class CharacterMode {
     this.active = true;
     this.view.applyCutaway();
     this._emitPosition(true);
+    // «назад» на телефоне заканчивает прогулку, а не закрывает страницу
+    this._forget = onBack(app, () => this.stop());
     this.lock();
   }
 
   stop(silent = false) {
     if (!this.active) return;
     this.unlock();
+    this._forget?.();
     document.removeEventListener('pointerlockchange', this._onLock);
     this.active = false;
     const el = this.view.renderer.domElement;
@@ -163,10 +183,13 @@ export class CharacterMode {
     this.view.scene.remove(this.model.root);
     this.model.dispose();
     this.hud.destroy();
+    document.body.classList.remove('walk-clean');
     this.keys.clear();
     this.joy = { x: 0, y: 0 };
     // палец, который ещё тащил камеру, иначе блокирует касания в следующей прогулке
     this._drag = null;
+    this._joyTouch = null;
+    this._pinch = null;
     this.app.bus.emit('character:moved', { active: false });
     if (!silent) this.view.onWalkEnd();
   }
@@ -219,7 +242,15 @@ export class CharacterMode {
   }
 
   _buildWorld() {
-    return new CollisionWorld(this.app.project, { doorPassable: (id) => this.view.doors.passable(id) });
+    return new CollisionWorld(this.app.project, { doorPassable: (id) => this.view.doors.passable(id), skip: (ref) => this.view.hidden.has(ref) });
+  }
+
+  /** Что-то спрятали или вернули: стены и мебель под ногами — по-новому, манекен на месте. */
+  refreshWorld() {
+    if (!this.active) return;
+    this.world = this._buildWorld();
+    this.ctrl.setWorld(this.world, this._restStays());
+    this.hud.setHidden(this.view.hidden.count);
   }
 
   /** План поменялся — пересобрать физический мир, манекен остаётся на месте. */
@@ -235,6 +266,7 @@ export class CharacterMode {
   _restStays() {
     const was = this.ctrl.anchor?.spot;
     if (!was) return true;
+    if (this.view.hidden.has({ kind: 'item', id: was.item.id })) return false;
     const now = this.app.project.items.find((i) => i.id === was.item.id);
     return !!now && was.place === placeKey(now);
   }
@@ -250,6 +282,7 @@ export class CharacterMode {
       } else if (t.closest?.('#pane-3d')) this.keyFocus = true;
     };
     this._onDown = (e) => {
+      if (e.pointerType === 'touch' && this._touchDown(e)) return;
       if (this._drag && this._drag.id !== e.pointerId) return; // второй палец — не мешает
       this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, button: e.button };
       try {
@@ -275,6 +308,7 @@ export class CharacterMode {
         if (Math.abs(e.movementX) < 300 && Math.abs(e.movementY) < 300) this.cam.rotate(e.movementX * 0.0024, e.movementY * 0.0024);
         return;
       }
+      if (this._touchMove(e)) return;
       const d = this._drag;
       if (!d || d.id !== e.pointerId) return;
       const dx = e.clientX - d.x;
@@ -288,15 +322,16 @@ export class CharacterMode {
       }
     };
     this._onUp = (e) => {
+      if (this._touchUp(e)) return;
       const d = this._drag;
       if (!d || d.id !== e.pointerId) return;
       this._drag = null;
       if (d.moved || d.button !== 0 || e.type !== 'pointerup') return;
-      if (this.locked) return this.view._pick(this._centerEvent(e));
+      if (this.locked) return this._pick(this._centerEvent(e));
       const busy = this.view.placer.active || this.view.edit.move || this.view.ruler.active;
       // первый клик по 3D захватывает мышь, дальше клики выбирают то, что под перекрестьем
       if (!busy && e.pointerType === 'mouse' && this.app.state.settings.walkLock) this.lock();
-      else this.view._pick(e);
+      else this._pick(e);
     };
     this._onWheel = (e) => {
       e.preventDefault();
@@ -309,6 +344,146 @@ export class CharacterMode {
       const ref = this.view.pickRef(this.locked ? this._centerEvent() : e);
       if (ref?.kind === 'opening' && this.view.doors.nodes.has(ref.id)) this.view.doors.toggle(ref.id);
     };
+  }
+
+  /** Выбрать то, на что показали. Выключено в «Вид» или кнопки скрыты — случайное касание ничего не откроет. */
+  _pick(e) {
+    const busy = this.view.placer.active || this.view.edit.move || this.view.ruler.active;
+    if (busy || (this.app.state.settings.walkPick && !this.hud.clean)) this.view._pick(e);
+  }
+
+  // Палец: слева — идти (когда джойстик убран), справа — смотреть, два пальца — ближе и дальше.
+
+  _touchDown(e) {
+    const r = this.view.renderer.domElement.getBoundingClientRect();
+    const capture = () => {
+      try {
+        e.target.setPointerCapture(e.pointerId);
+      } catch {
+        /* нет захвата — не страшно */
+      }
+    };
+    if (this.hud.floating && !this._joyTouch && e.clientX - r.left < r.width * 0.45 && e.clientY - r.top > r.height * 0.25) {
+      this._joyTouch = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
+      capture();
+      return true;
+    }
+    const d = this._drag;
+    if (d && d.id !== e.pointerId && !this._pinch) {
+      this._pinch = { id: e.pointerId, x: e.clientX, y: e.clientY, dist: Math.hypot(e.clientX - d.x, e.clientY - d.y), out: 1 };
+      d.moved = true; // после щипка отпущенный палец ничего не выбирает
+      capture();
+      return true;
+    }
+    return false;
+  }
+
+  _touchMove(e) {
+    const j = this._joyTouch;
+    if (j?.id === e.pointerId) {
+      const dx = e.clientX - j.x;
+      const dy = e.clientY - j.y;
+      if (Math.hypot(dx, dy) > 6) j.moved = true;
+      if (j.moved) this.hud.moveFloat(j.x, j.y, dx, dy);
+      return true;
+    }
+    const p = this._pinch;
+    const d = this._drag;
+    if (!p || !d || (e.pointerId !== p.id && e.pointerId !== d.id)) return false;
+    const pt = e.pointerId === p.id ? p : d;
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const dist = Math.max(20, Math.hypot(p.x - d.x, p.y - d.y));
+    const k = p.dist / dist;
+    p.dist = dist;
+    // из глаз камера выходит за спину только от заметного щипка, а не от дрожи пальцев
+    p.out *= k;
+    if (!this.firstPerson || p.out > 1.25) this.cam.zoom(k);
+    if (this.firstPerson && p.out < 1) p.out = 1;
+    this._afterCamera();
+    return true;
+  }
+
+  _touchUp(e) {
+    const j = this._joyTouch;
+    if (j?.id === e.pointerId) {
+      this._joyTouch = null;
+      this.hud.moveFloat();
+      if (!j.moved && e.type === 'pointerup') this._pick(e);
+      return true;
+    }
+    if (this._pinch && (e.pointerId === this._pinch.id || e.pointerId === this._drag?.id)) {
+      this._pinch = null;
+      this._drag = null;
+      return true;
+    }
+    return false;
+  }
+
+  /** Кнопки скрыли: карточка предмета тоже ни к чему. */
+  _onClean(on) {
+    if (on) {
+      this.app.state.clearSelection();
+      if (this.app.state.compact) this.app.ui.side.close();
+      this.hud.tip(''); // прежняя подсказка — про кнопки, которых уже нет
+    }
+    document.body.classList.toggle('walk-clean', on);
+    if (!on) return;
+    this.app.toast(this.app.state.coarse ? 'Слева ведите пальцем — идти, справа — смотреть. Глазок в углу вернёт кнопки' : 'Кнопки скрыты. H или глазок в углу — вернуть');
+    if (!this.app.state.coarse) this.lock();
+  }
+
+  /** Панель «Вид»: что на экране, что в доме и редкие действия. */
+  _panel() {
+    const { state } = this.app;
+    const st = state.settings;
+    const { hidden } = this.view;
+    const touch = state.coarse;
+    const set = (key) => () => {
+      state.setSetting(key, !st[key]);
+      this.hud.sync();
+    };
+    const groups = hidden.groups;
+    const full = document.fullscreenEnabled;
+    return [
+      {
+        title: 'На экране',
+        items: [
+          touch && { id: 'joystick', label: 'Джойстик', icon: 'joystick', on: st.walkJoystick, run: set('walkJoystick') },
+          touch && { id: 'buttons', label: 'Кнопки', icon: 'jump', on: st.walkButtons, run: set('walkButtons') },
+          { id: 'hints', label: 'Подсказки', icon: 'chat', on: st.walkHints, run: set('walkHints') },
+          { id: 'pick', label: 'Выбор предметов', icon: 'touch', on: st.walkPick, run: set('walkPick') },
+          full && { id: 'full', label: document.fullscreenElement ? 'Обычный экран' : 'Весь экран', icon: 'fit', stay: true, run: () => this._fullscreen() },
+        ],
+      },
+      {
+        title: 'В доме',
+        items: [
+          ...Object.entries(HIDE_GROUPS).map(([id, g]) => ({ id, label: g.label, icon: g.icon, on: !groups.has(id), run: () => hidden.toggleGroup(id) })),
+          !this.firstPerson && { id: 'upper', label: 'Этажи выше', icon: 'cut', on: !this.ceilingHidden, run: () => this.toggleCeiling() },
+          hidden.count > 0 && { id: 'restore', label: `Вернуть скрытое: ${hidden.count}`, icon: 'undo', stay: true, run: () => hidden.showAll() },
+        ],
+      },
+      {
+        title: 'Сделать',
+        items: [
+          touch && { id: 'sit', label: 'Сесть', icon: 'chair', run: () => this.sit() },
+          touch && { id: 'lie', label: 'Лечь', icon: 'bed', run: () => this.lie() },
+          { id: 'home', label: 'В начало', icon: 'pin', run: () => this.respawn() },
+          { id: 'clean', label: 'Скрыть всё', icon: 'eyeOff', run: () => this.hud.setClean(true) },
+        ],
+      },
+    ];
+  }
+
+  async _fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    } catch {
+      this.app.toast('Браузер не разрешил полный экран', 'warn');
+    }
+    this.hud?.renderPanel();
   }
 
   keyDown(ev) {
@@ -326,7 +501,7 @@ export class CharacterMode {
     }
     // выделен объект — R поворачивает его (как обещает справка), а не уносит в начало
     if (c === 'KeyR' && this.app.state.selection.length) return false;
-    if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'KeyM', 'KeyB'].includes(c)) return true;
+    if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'KeyM', 'KeyB', 'KeyH'].includes(c)) return true;
     switch (c) {
       case 'Space':
         this.jumpQueued = true;
@@ -351,6 +526,9 @@ export class CharacterMode {
         return true;
       case 'KeyB':
         this.openCatalog();
+        return true;
+      case 'KeyH':
+        this.hud.setClean(!this.hud.clean);
         return true;
       case 'Escape':
         // первый Esc отдаёт курсор, второй — выходит из прогулки
@@ -380,6 +558,9 @@ export class CharacterMode {
     this.keys.clear();
     this.jumpQueued = false;
     this._drag = null;
+    this._joyTouch = null;
+    this._pinch = null;
+    this.hud?.moveFloat?.();
   }
 
   _input() {
@@ -422,14 +603,13 @@ export class CharacterMode {
       this._fp = fp;
       this.model.setFirstPerson(fp);
       this.hud.setCamera(fp);
-      this.hud.setCeiling(this.ceilingHidden, !fp);
+      this.hud.renderPanel();
       if (this.ceilingHidden) this.view.applyCutaway();
     }
   }
 
   toggleCeiling() {
     this.ceilingHidden = !this.ceilingHidden;
-    this.hud.setCeiling(this.ceilingHidden, !this.firstPerson);
     this.view.applyCutaway();
   }
 
@@ -468,7 +648,7 @@ export class CharacterMode {
     let best = null;
     // ворота и калитка участка — такие же двери
     for (const it of project.items) {
-      if (it.levelId !== SITE_LEVEL || !isFenceGate(it)) continue;
+      if (it.levelId !== SITE_LEVEL || !isFenceGate(it) || this.view.hidden.has({ kind: 'item', id: it.id })) continue;
       const dx = it.x - c.pos.x;
       const dz = it.y - c.pos.z;
       const d = Math.hypot(dx, dz);
@@ -486,7 +666,7 @@ export class CharacterMode {
     if (!this._doorGeoms.has(lvl)) this._doorGeoms.set(lvl, computeWallGeometry(walls));
     const geoms = this._doorGeoms.get(lvl);
     for (const o of project.openings) {
-      if (o.kind !== 'door') continue;
+      if (o.kind !== 'door' || this.view.hidden.has({ kind: 'opening', id: o.id })) continue;
       const g = geoms.get(o.wallId);
       if (!g) continue;
       const q = pointOnWall(g, o.t);
@@ -506,7 +686,7 @@ export class CharacterMode {
     const { project } = this.app;
     const lvl = this.levelId;
     const ground = groundLevel(project)?.id === lvl;
-    return project.items.filter((it) => it.levelId === lvl || (ground && it.levelId === SITE_LEVEL));
+    return project.items.filter((it) => (it.levelId === lvl || (ground && it.levelId === SITE_LEVEL)) && !this.view.hidden.has({ kind: 'item', id: it.id }));
   }
 
   action() {

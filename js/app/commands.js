@@ -151,6 +151,38 @@ export class Commands {
     });
   }
 
+  /**
+   * Сдвиг крестовиной под пальцем: вся серия нажатий — один шаг истории.
+   * Двигается то, что было связано с объектом в начале серии (как при перетаскивании):
+   * стена, проезжая мимо чужих углов, их не подхватывает.
+   * Серию заканчивает endNudge() или любая другая правка: отмена, поворот, удаление.
+   * @returns {{ dx, dy } | null} сдвиг с начала серии, м; null — двигать нечего
+   */
+  nudgeSeries(dx, dy) {
+    if (!this._series) {
+      const refs = collectMoveRefs(this.project, this.state.selection);
+      if (!refs.length) return null;
+      this.store.beginGesture();
+      const off = this.app.bus.on('project:changed', ({ reason }) => reason !== 'gesture' && this.endNudge());
+      this._series = { refs, off, dx: 0, dy: 0 };
+    }
+    const s = this._series;
+    // без «хвостов» двоичной дроби: 0,05 + 0,05 + 0,05 — ровно 0,15
+    s.dx = Math.round((s.dx + dx) * 1e4) / 1e4;
+    s.dy = Math.round((s.dy + dy) * 1e4) / 1e4;
+    this.store.gesture(() => {
+      for (const r of s.refs) r.set({ x: r.orig.x + s.dx, y: r.orig.y + s.dy });
+    });
+    return { dx: s.dx, dy: s.dy };
+  }
+
+  endNudge() {
+    if (!this._series) return;
+    this._series.off();
+    this._series = null;
+    this.store.endGesture();
+  }
+
   nudge(dx, dy) {
     const sel = this.state.selection;
     if (!sel.length) return false;

@@ -1,14 +1,27 @@
-/** Плавающая панель параметров активного инструмента над планом. */
+/**
+ * Плавающая панель параметров активного инструмента над планом.
+ * На телефоне (и когда он лежит на боку) — строка: название, главные действия,
+ * «Параметры» и крестик; сами поля раскрываются под ней столбцом.
+ */
 import { h, icon, clear } from './dom.js';
 
 export class ToolOptionsBar {
   constructor(app, root) {
     this.app = app;
     this.root = root;
+    this.opened = new Set(); // телефон: у каких инструментов поля раскрыты (помним, пока программа открыта)
+    // высота панели нужна подсказке (стоит под ней) и стрелке севера
+    new ResizeObserver(() => this._place()).observe(root);
     app.bus.on('tool:changed', () => this.render());
     app.bus.on('tool:options-refresh', () => this.render());
     app.bus.on('layout:changed', () => this.render());
     this.render();
+  }
+
+  /** Всей полосе полей не хватает места: телефон стоя или лёжа (высота — как в css/layout.css). */
+  get brief() {
+    const { state } = this.app;
+    return state.isPhone || (state.compact && state.coarse && window.innerHeight <= 520);
   }
 
   render() {
@@ -22,6 +35,8 @@ export class ToolOptionsBar {
     }
     stage?.classList.add('has-options');
     this.root.hidden = false;
+    this.root.classList.toggle('brief', this.brief);
+    if (this.brief) return this._renderBrief(tool);
     const title = h('div', { class: 'opt-title' }, tool.name);
     const fields = (tool.options || []).map((o) => this._field(tool, o));
     const actions = (tool.actions?.() || []).map((a) => this._action(a));
@@ -31,12 +46,51 @@ export class ToolOptionsBar {
       icon('close', 18),
     );
     const actionsEl = actions.length ? h('div', { class: 'opt-actions' }, actions) : null;
-    // на телефоне действия («Готово», «Убрать отрезок») — первыми, чтобы не прятались за краем
-    const parts = this.app.state.isPhone ? [title, actionsEl, ...fields, done] : [title, ...fields, actionsEl, done];
-    this.root.append(...parts.filter(Boolean));
-    if (this.app.state.isPhone) this.root.scrollLeft = 0;
+    this.root.append(...[title, ...fields, actionsEl, done].filter(Boolean));
     const keep = this.root.querySelector('[data-autofocus]');
     if (keep && !this.app.state.coarse) keep.focus();
+  }
+
+  /** Подсказка и стрелка севера не должны попасть под панель. */
+  _place() {
+    const { app, root } = this;
+    document.getElementById('stage')?.style.setProperty('--opt-b', `${root.offsetTop + root.offsetHeight}px`);
+    app.editor.placeCompass();
+  }
+
+  _renderBrief(tool) {
+    const { app } = this;
+    const scroll = this.root.querySelector('.opt-fields')?.scrollTop || 0;
+    const actions = tool.actions?.() || [];
+    const options = tool.options || [];
+    // поля ввода — в раскрытой части, обычные кнопки — в строке
+    const inputs = actions.filter((a) => a.type);
+    const fields = [...inputs.map((a) => this._action(a)), ...options.filter((o) => !o.main).map((o) => this._field(tool, o))];
+    const buttons = [
+      ...actions.filter((a) => !a.type),
+      ...options.filter((o) => o.main).map((o) => ({ ...o, primary: true, onClick: o.action })),
+    ];
+    const btn = (ic, label, props) => h('button', { ...props, class: `opt-btn ${props.class || ''}` }, icon(ic, 20), h('span', {}, label));
+    const open = fields.length > 0 && this.opened.has(tool.id);
+    const toggle = () => {
+      if (!this.opened.delete(tool.id)) this.opened.add(tool.id);
+      app.bus.emit('hint:show', { text: '' }); // подсказка про рисование, а открыты поля
+      this.render();
+    };
+    this.root.append(
+      h(
+        'div',
+        { class: 'opt-head' },
+        h('div', { class: 'opt-title', onclick: fields.length ? toggle : null }, h('span', {}, tool.name), h('small', {}, tool.summary)),
+        ...buttons.map((a) => btn(a.icon || 'check', a.short || a.label, { class: a.primary ? 'primary' : '', disabled: a.disabled, 'aria-label': a.label, onclick: () => a.onClick() })),
+        fields.length ? btn('settings', tool.optionsLabel, { class: open ? 'active' : '', 'aria-expanded': String(open), onclick: toggle }) : null,
+        h('button', { class: 'opt-btn opt-exit', 'aria-label': 'Выйти из инструмента', onclick: () => app.editor.setTool('select') }, icon('close', 20)),
+      ),
+    );
+    if (!open) return;
+    const list = h('div', { class: 'opt-fields' }, fields);
+    this.root.append(list);
+    list.scrollTop = scroll;
   }
 
   /** Кнопки действий инструмента и быстрые поля ввода (длина стены). */
@@ -76,7 +130,7 @@ export class ToolOptionsBar {
       d.addEventListener('keydown', (e) => e.key === 'Enter' && apply());
       return h(
         'span',
-        { class: 'opt-length' },
+        { class: 'opt-length opt-dims' },
         h('span', { class: 'opt-label' }, a.label),
         w,
         h('span', { class: 'muted' }, '×'),

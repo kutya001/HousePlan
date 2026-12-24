@@ -67,3 +67,20 @@ test('окружение: трава, перелески и горы строя�
   assert.ok(objects <= meshes, 'в OBJ попало окружение');
   assert.ok(buildFarTrees(p, 'low').getObjectByProperty('isInstancedMesh', true).count < buildFarTrees(p, 'high').getObjectByProperty('isInstancedMesh', true).count);
 });
+
+test('дальний лес стоит на земле, а не висит за её краем', () => {
+  for (const q of ['low', 'medium']) {
+    const p = buildHousePreset('house2');
+    const site = buildScene(p, OPTS).getObjectByName('site');
+    const land = new THREE.Box3();
+    for (const o of site.children) if (o.isMesh) land.expandByObject(o);
+    const m = new THREE.Matrix4();
+    const at = new THREE.Vector3();
+    for (const im of buildFarTrees(p, q).children.filter((o) => o.isInstancedMesh))
+      for (let i = 0; i < im.count; i++) {
+        im.getMatrixAt(i, m);
+        at.setFromMatrixPosition(m);
+        assert.ok(at.x > land.min.x && at.x < land.max.x && at.z > land.min.z && at.z < land.max.z, `${q}: ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
+      }
+  }
+});

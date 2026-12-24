@@ -14,6 +14,7 @@ import { drawItemSymbol } from '../render/symbols2d.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
 import { stairRise } from '../render/drawStairs.js';
 import { normalizeDeg, pointInPolygon } from '../../core/geometry.js';
+import { fmtLen, fmtLenShort } from '../../core/format.js';
 import { levelAbove, groundLevel, isRoofTerrace } from '../../model/project.js';
 import { itemLayer, layerVisible, LAYERS } from '../../model/layers.js';
 import { roofSurfaceAt, slopeRotation } from '../../geometry/roofSurface.js';
@@ -119,6 +120,21 @@ export class PlaceTool extends Tool {
     return obj;
   }
 
+  get precise() {
+    return !!this.touchDown;
+  }
+
+  /** Середина предмета: у стены он прижат к ней, а не стоит под пальцем. */
+  get aim() {
+    return this.ghost;
+  }
+
+  get summary() {
+    if (this.what === 'stair') return STAIR_SHAPES[this.settings.shape];
+    const c = catalogItem(this.settings.type);
+    return c ? `${fmtLenShort(c.w)} × ${fmtLen(c.d)}` : '';
+  }
+
   get shortHint() {
     return this.what === 'stair' ? 'Коснитесь и отпустите там, где будет лестница' : 'Ведите пальцем по плану и отпустите — предмет встанет туда';
   }
@@ -152,7 +168,10 @@ export class PlaceTool extends Tool {
   }
 
   actions() {
-    return [{ label: 'Повернуть', icon: 'rotate', onClick: () => this.rotate(90) }];
+    return [
+      { label: 'Повернуть', icon: 'rotate', onClick: () => this.rotate(90) },
+      this.what === 'item' && this.state.isPhone && { label: 'Каталог', icon: 'item', onClick: () => this.app.ui.side.open('catalog') },
+    ].filter(Boolean);
   }
 
   rotate(deg) {

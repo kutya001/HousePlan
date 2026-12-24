@@ -33,6 +33,22 @@ export class PolygonTool extends Tool {
     this.render();
   }
 
+  get precise() {
+    return !!this.touchDown;
+  }
+
+  undoStep() {
+    if (!this.points.length) return false;
+    this._popPoint();
+    return true;
+  }
+
+  doubleTap() {
+    if (this.points.length < 3) return false;
+    this._complete();
+    return true;
+  }
+
   get shortHint() {
     return this.points.length
       ? 'Ставьте точки, отпуская палец. Коснитесь первой точки или нажмите «Замкнуть».'
@@ -42,7 +58,7 @@ export class PolygonTool extends Tool {
   actions() {
     if (!this.points.length) return [];
     return [
-      { label: 'Убрать точку', icon: 'undo', onClick: () => this._popPoint() },
+      { label: 'Убрать точку', short: 'Убрать', icon: 'undo', onClick: () => this._popPoint() },
       { label: 'Замкнуть', icon: 'check', primary: true, disabled: this.points.length < 3, onClick: () => this._complete() },
     ];
   }

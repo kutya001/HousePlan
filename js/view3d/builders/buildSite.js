@@ -22,7 +22,8 @@ export function buildSite(project) {
   group.name = 'site';
   const b = project.site.boundary;
   const bb = bboxOf(b);
-  const size = Math.max(160, Math.max(bb.w, bb.h) * 4);
+  // земля тянется дальше самого дальнего перелеска (scenery.js, до 135 м от участка): иначе он висит в воздухе
+  const size = Math.max(bb.w, bb.h) + 290;
 
   // над подвалом в земле вырезан котлован — его видно при разрезе по этажу
   const pitList = excavationPits(project);

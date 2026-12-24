@@ -65,6 +65,28 @@ export class WallTool extends Tool {
     this.render();
   }
 
+  get precise() {
+    return !!this.touchDown;
+  }
+
+  get summary() {
+    const { type, thickness } = this.settings;
+    return `${WALL_TYPES[type]?.name || ''} · ${Math.round(thickness * 100)} см`;
+  }
+
+  undoStep() {
+    if (!this.chain.length) return false;
+    this.undoPoint();
+    return true;
+  }
+
+  /** Двойное касание заканчивает цепочку, как двойной клик. */
+  doubleTap() {
+    if (this.chain.length < 2) return false;
+    this.finish();
+    return true;
+  }
+
   get shortHint() {
     return this.chain.length ? 'Ведите пальцем к следующей точке и отпустите. «Готово» — закончить.' : 'Коснитесь там, где начинается стена';
   }
@@ -75,6 +97,7 @@ export class WallTool extends Tool {
       { label: 'Готово', icon: 'check', primary: true, onClick: () => this.finish() },
       {
         label: this.chain.length > 1 ? 'Убрать отрезок' : 'Сбросить',
+        short: this.chain.length > 1 ? 'Убрать' : 'Сбросить',
         icon: 'undo',
         onClick: () => this.undoPoint(),
       },

@@ -52,89 +52,6 @@
   background: var(--surface-2);
 }
 
-/* ── Панель действий с выделенным (планшет, телефон) ─────────────────── */
-.selection-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  translate: -50% 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  max-width: calc(100% - 24px);
-  padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface-float);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(8px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  z-index: 14;
-  animation: rise 0.18s var(--ease-out);
-}
-.selection-bar::-webkit-scrollbar {
-  display: none;
-}
-.sel-name {
-  flex: none;
-  padding: 0 10px 0 8px;
-  font-weight: 600;
-  white-space: nowrap;
-  max-width: 34vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sel-btn {
-  display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  min-width: 56px;
-  height: 48px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.sel-btn:hover,
-.sel-btn:active {
-  background: var(--surface-2);
-  color: var(--ink);
-}
-.sel-btn.danger {
-  color: var(--danger);
-}
-.sel-btn.primary {
-  color: var(--accent-ink);
-}
-
-/* ── Подсказка-«пилюля» (телефон) ────────────────────────────────────── */
-.hint-pill {
-  position: absolute;
-  left: 50%;
-  top: 70px;
-  translate: -50% 0;
-  max-width: min(92%, 480px);
-  padding: 9px 14px;
-  border-radius: 18px;
-  background: var(--ink);
-  color: var(--surface);
-  font-size: var(--fs);
-  line-height: 1.35;
-  text-align: center;
-  box-shadow: var(--shadow-float);
-  z-index: 16;
-  animation: rise 0.2s var(--ease-out);
-  cursor: pointer;
-}
-
 /* ── Контекстное меню ───────────────────────────────────────────────── */
 .ctx-menu {
   position: fixed;
@@ -207,6 +124,142 @@
   inset: 0;
   z-index: 149;
 }
+/* длинное меню на низком экране (телефон боком) прокручивается, а не уходит за край */
+.ctx-menu:not(.ctx-sheet) {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+}
+@media (pointer: coarse) {
+  .ctx-item {
+    min-height: var(--tap);
+  }
+}
+
+/* ── Меню шторкой снизу (телефон, долгое нажатие на планшете) ───────── */
+.ctx-dim {
+  background: var(--overlay);
+  animation: fade 0.18s ease;
+}
+.ctx-sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100%);
+  max-width: none;
+  max-height: min(85dvh, calc(100dvh - var(--safe-top) - 24px));
+  margin: 0 auto;
+  padding: 0;
+  border-width: 1px 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  box-shadow: var(--shadow-sheet);
+  transition: transform 0.18s var(--ease-out);
+  animation: sheet-up 0.22s var(--ease-out);
+}
+/* ручка: за неё шторку смахивают вниз */
+.ctx-grip {
+  flex: none;
+  height: 20px;
+  touch-action: none;
+}
+.ctx-grip::before {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 5px;
+  margin: 7px auto 0;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+.ctx-sheet .ctx-title {
+  flex: none;
+  padding: 2px 18px 8px;
+  font-size: var(--fs-m);
+  touch-action: none;
+}
+.ctx-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 calc(8px + var(--safe-right)) calc(10px + var(--safe-bottom)) calc(8px + var(--safe-left));
+}
+.ctx-sheet .ctx-item {
+  min-height: 48px;
+  padding: 4px 10px;
+  gap: 12px;
+  font-size: var(--fs-l);
+}
+.ctx-sheet .ctx-item kbd {
+  display: none;
+}
+.ctx-heading {
+  padding: 14px 10px 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.ctx-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 2px 2px 0;
+}
+.ctx-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 76px;
+  padding: 8px 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--fs-s);
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ctx-tile:active {
+  background: var(--surface-3);
+}
+.ctx-tile .icon {
+  color: var(--accent-ink);
+}
+/* название проекта: коснулись — переименовали */
+.ctx-name-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-l);
+  color: var(--ink-3);
+}
+.ctx-name-row:focus-within {
+  border-color: var(--accent);
+}
+.ctx-name {
+  flex: 1;
+  min-width: 0;
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-l);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.ctx-name:focus {
+  box-shadow: none;
+}
 
 /* Лоток инструментов (телефон) */
 .tool-tray {
@@ -219,6 +272,9 @@
   border-radius: var(--radius-xl);
   background: var(--surface);
   box-shadow: var(--shadow-float);
+  max-height: calc(100dvh - var(--top-h) - var(--safe-top) - var(--bottom-h) - var(--safe-bottom) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 60;
   animation: rise 0.18s var(--ease-out);
 }
@@ -232,6 +288,15 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+}
+.tray-grid + .tray-title {
+  margin-top: 12px;
+}
+.tray-grid-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.tray-grid-short .tray-btn {
+  min-height: 62px;
 }
 .tray-btn {
   display: flex;
@@ -256,32 +321,35 @@
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
+/* пояснения бывают в одну и в две строки — значки держатся на одной линии */
+.tray-btn:has(.tray-desc) {
+  justify-content: flex-start;
+}
 .tray-desc {
   font-size: 10.5px;
   font-weight: 400;
   color: var(--ink-3);
   line-height: 1.2;
 }
+/* переключатель вида: включён — цветной с подписью «вкл.», выключен — бледный */
+.tray-switch {
+  gap: 3px;
+  padding: 8px 1px 6px;
+}
+.tray-switch:not(.active) {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+.tray-state {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  opacity: 0.85;
+}
+/* нижнюю панель не накрывает: по ней сразу переходят к другой группе */
 .tray-overlay {
   position: fixed;
-  inset: 0;
+  inset: 0 0 calc(var(--bottom-h) + var(--safe-bottom)) 0;
   z-index: 59;
-}
-
-/* Действия инструмента и поле длины */
-.opt-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.opt-length {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.opt-length input {
-  width: 76px;
-  height: 30px;
 }
 
 /* Палитра команд */
@@ -381,266 +449,6 @@ input[type='checkbox'].switch:checked::after {
   transform: translateX(18px);
 }
 
-/* ── Прогулка манекеном ─────────────────────────────────────────────── */
-.view3d-canvas.walking {
-  cursor: grab;
-  touch-action: none;
-}
-.view3d-canvas.walking:active {
-  cursor: grabbing;
-}
-.walk-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 12;
-}
-.walk-overlay > * {
-  pointer-events: auto;
-}
-.walk-top {
-  position: absolute;
-  left: calc(10px + var(--safe-left));
-  right: calc(10px + var(--safe-right));
-  top: 10px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  pointer-events: none;
-}
-.walk-top > * {
-  pointer-events: auto;
-}
-.walk-status {
-  flex: 0 1 auto;
-  padding: 6px 11px;
-  border-radius: 999px;
-  background: rgba(20, 27, 33, 0.72);
-  color: #fff;
-  font-size: var(--fs-s);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  backdrop-filter: blur(6px);
-}
-.walk-top-btns {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-/* в режиме «План и 3D» панель узкая — у кнопок прогулки только значки */
-.stage[data-view='split'] .walk-btn span:not(.icon) {
-  display: none;
-}
-@media (min-width: 1700px) {
-  .stage[data-view='split'] .walk-btn span:not(.icon) {
-    display: inline;
-  }
-}
-.walk-btn {
-  background: var(--surface-float);
-  border-color: transparent;
-  color: var(--ink);
-  box-shadow: var(--shadow-float);
-}
-.walk-btn:hover {
-  background: var(--surface-3);
-}
-.walk-btn.active,
-.walk-btn.active:hover {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.walk-btn:disabled {
-  opacity: 0.45;
-}
-.walk-prompt {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px 8px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: rgba(20, 27, 33, 0.82);
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
-  backdrop-filter: blur(6px);
-  animation: walk-pop 0.18s var(--ease-out);
-}
-.walk-prompt kbd,
-.walk-key kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 5px;
-  background: #fff;
-  color: #1c2329;
-  font: 600 11px/1 var(--font);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
-}
-@keyframes walk-pop {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 6px);
-  }
-}
-.walk-keys {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  max-width: min(560px, calc(100% - 20px));
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: rgba(20, 27, 33, 0.8);
-  color: #fff;
-  font-size: 11.5px;
-  opacity: 0.92;
-  transition: opacity 0.2s;
-}
-.walk-keys:hover {
-  opacity: 1;
-}
-.walk-keys.collapsed:not(:hover) {
-  padding: 0;
-  gap: 0;
-  width: 34px;
-  height: 34px;
-  overflow: hidden;
-  opacity: 0.8;
-}
-.walk-keys.collapsed:not(:hover) > * {
-  display: none;
-}
-.walk-keys.collapsed:not(:hover)::before {
-  content: '⌨';
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  font-size: 17px;
-}
-.walk-overlay:not(.touch) .walk-prompt {
-  bottom: 74px;
-}
-.walk-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
-
-/* Джойстик и кнопки (сенсорный экран) */
-.joystick {
-  position: absolute;
-  left: calc(22px + var(--safe-left));
-  bottom: calc(22px + var(--safe-bottom));
-  width: 128px;
-  height: 128px;
-  border-radius: 50%;
-  background: rgba(20, 28, 36, 0.28);
-  border: 2px solid rgba(255, 255, 255, 0.5);
-  touch-action: none;
-}
-.joystick-knob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 52px;
-  height: 52px;
-  margin: -26px 0 0 -26px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-.walk-actions {
-  position: absolute;
-  right: calc(14px + var(--safe-right));
-  bottom: calc(18px + var(--safe-bottom));
-  display: grid;
-  grid-template-columns: repeat(3, 58px);
-  grid-template-areas:
-    'sit lie run'
-    'use use jump';
-  gap: 8px;
-  touch-action: none;
-}
-.walk-act {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  height: 58px;
-  border: 1.5px solid rgba(255, 255, 255, 0.55);
-  border-radius: 16px;
-  background: rgba(20, 27, 33, 0.5);
-  color: #fff;
-  font-size: 10.5px;
-  font-weight: 600;
-  backdrop-filter: blur(6px);
-  -webkit-user-select: none;
-  user-select: none;
-}
-.walk-act:active {
-  transform: scale(0.95);
-}
-.walk-act[data-act='sit'] {
-  grid-area: sit;
-}
-.walk-act[data-act='lie'] {
-  grid-area: lie;
-}
-.walk-act[data-act='run'] {
-  grid-area: run;
-}
-.walk-act[data-act='use'] {
-  grid-area: use;
-}
-.walk-act[data-act='jump'] {
-  grid-area: jump;
-}
-.walk-act.active,
-.walk-act.ready {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.walk-overlay.touch .walk-prompt {
-  bottom: auto;
-  top: 58px;
-}
-/* панель выделения снизу — джойстик и кнопки поднимаются над ней */
-body.has-selection .walk-actions,
-body.has-selection .joystick {
-  bottom: calc(100px + var(--safe-bottom));
-}
-
-body.walking .view3d-bar {
-  display: none;
-}
-.walk-hint {
-  top: 58px;
-  bottom: auto;
-  white-space: normal;
-  max-width: min(520px, calc(100% - 24px));
-  text-align: center;
-}
-
 /* Шапка шторки / вкладки */
 .sheet-head {
   flex: none;
@@ -650,32 +458,6 @@ body.walking .view3d-bar {
    ТЕЛЕФОН
    ══════════════════════════════════════════════════════════════════════ */
 @media (max-width: 760px) {
-  /* прогулка: кнопки сверху — только иконки, статус короче */
-  .walk-btn span:not(.icon) {
-    display: none;
-  }
-  .walk-btn {
-    width: 40px;
-    height: 40px;
-    padding: 0;
-    justify-content: center;
-  }
-  .walk-status {
-    font-size: 12px;
-    padding: 5px 9px;
-  }
-  .walk-actions {
-    grid-template-columns: repeat(3, 54px);
-    gap: 7px;
-  }
-  .walk-act {
-    height: 54px;
-  }
-  .joystick {
-    width: 116px;
-    height: 116px;
-  }
-
   :root {
     --top-h: 52px;
   }
@@ -717,9 +499,21 @@ body.walking .view3d-bar {
   .view-switch {
     margin: 0;
   }
+  /* видимая высота меньше зоны нажатия: ::after достаёт до краёв шапки */
   .view-switch .seg-btn {
+    position: relative;
     height: 36px;
+    min-width: 46px;
     padding: 0 12px;
+  }
+  .view-switch .seg-btn::after {
+    content: '';
+    position: absolute;
+    inset: -7px 0;
+  }
+  .topbar .level-chip {
+    height: var(--tap);
+    border-radius: calc(var(--tap) / 2);
   }
   .view-switch .seg-btn[data-mode='split'] {
     display: none;
@@ -748,6 +542,7 @@ body.walking .view3d-bar {
     justify-content: center;
     gap: 3px;
     min-width: 0;
+    padding: 0 1px;
     border: 0;
     background: transparent;
     color: var(--ink-3);
@@ -766,6 +561,12 @@ body.walking .view3d-bar {
   }
   .bb-btn.active .icon {
     background: var(--accent-soft);
+  }
+  .bb-btn.open {
+    color: var(--ink);
+  }
+  .bb-btn.open .icon {
+    background: var(--surface-3);
   }
   .bb-btn.has-group::after {
     content: '';
@@ -786,7 +587,7 @@ body.walking .view3d-bar {
     white-space: nowrap;
   }
 
-  /* Шторка вместо правой панели */
+  /* Шторка вместо правой панели: половина или весь экран */
   .side {
     position: fixed;
     left: var(--safe-left);
@@ -813,14 +614,26 @@ body.walking .view3d-bar {
   .side.dragging {
     transition: none;
   }
+  /* клавиатура открыта: шторка сразу над ней, поверх нижней панели */
+  body.sheet-typing .side {
+    bottom: var(--keyboard, 0px);
+    height: 60dvh;
+    max-height: calc(100dvh - var(--top-h) - var(--safe-top) - var(--keyboard, 0px) - 6px);
+    z-index: 51;
+  }
+  body.sheet-typing.sheet-full .side {
+    height: 100dvh;
+  }
   .side-backdrop {
     display: none;
   }
   .sheet-head {
     order: -1;
     position: relative;
+    display: flex;
+    align-items: center;
+    padding: 16px 4px 0 4px;
     border-bottom: 1px solid var(--line);
-    padding-top: 14px;
     touch-action: none;
     cursor: grab;
   }
@@ -837,31 +650,53 @@ body.walking .view3d-bar {
   }
   .sheet-close {
     display: inline-flex;
-    position: absolute;
-    right: 8px;
-    top: 10px;
-  }
-  .side-tabs {
-    /* отступ справа — полем, а не padding: иначе вкладки уезжают под крестик */
-    margin-right: 48px;
-    padding: 4px 0 0 8px;
-    border-bottom: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 0;
-  }
-  .side-tabs::-webkit-scrollbar {
-    display: none;
-  }
-  .side-tab {
     flex: none;
-    min-height: var(--tap);
-    padding: 8px 9px 10px;
-    font-size: var(--fs-m);
-    white-space: nowrap;
   }
+  /* пять вкладок делят ширину поровну: значок, под ним подпись */
+  .side-tabs {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+    overflow: visible;
+    touch-action: none;
+  }
+  .side-tab,
   .side-tab[data-tab='levels'] {
-    display: inline-block;
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    min-height: 50px;
+    padding: 4px 0 6px;
+    font-size: var(--fs-xs);
+    touch-action: none;
+  }
+  .tab-icon {
+    display: inline-flex;
+  }
+  .side-tab .icon {
+    color: inherit;
+  }
+  .side-tab .icon svg {
+    width: 20px;
+    height: 20px;
+  }
+  .side-tab.active {
+    color: var(--accent-ink);
+  }
+  .side-tab .tab-badge {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 5px);
+    min-width: 16px;
+    height: 16px;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 10px;
   }
   .side-levels {
     display: none;
@@ -873,7 +708,25 @@ body.walking .view3d-bar {
     display: block;
   }
   .side-body {
-    padding: 14px 16px calc(20px + var(--safe-bottom));
+    padding: 14px 16px 20px;
+  }
+  .side-body,
+  .side-levels {
+    overscroll-behavior: contain;
+  }
+
+  .panel-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+    gap: 8px;
+  }
+  .panel-actions .btn {
+    height: auto;
+    min-height: var(--tap);
+    min-width: 0;
+    padding: 6px 10px;
+    line-height: 1.2;
+    white-space: normal;
   }
 
   /* Крупнее элементы форм; 16px — без автозума iOS */
@@ -881,7 +734,7 @@ body.walking .view3d-bar {
   input[type='number'],
   input[type='search'],
   select {
-    height: 42px;
+    height: var(--tap);
     font-size: 16px;
   }
   .form {
@@ -891,10 +744,9 @@ body.walking .view3d-bar {
     grid-template-columns: 116px minmax(0, 1fr);
   }
   .btn {
-    height: 42px;
+    height: var(--tap);
   }
   .btn-small {
-    height: 38px;
     font-size: var(--fs);
   }
   .icon-btn {
@@ -904,23 +756,28 @@ body.walking .view3d-bar {
   .level-pick {
     min-height: var(--tap);
   }
+  /* Каталог: карточки — по три в ряд (боком — больше) */
   .catalog-grid {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+    gap: 6px;
   }
-  .chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-left: -16px;
-    margin-right: -16px;
-    padding: 0 16px;
+  .catalog-card {
+    padding: 5px 5px 7px;
+    touch-action: manipulation;
   }
-  .chips::-webkit-scrollbar {
+  .catalog-name {
+    max-width: 100%;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .catalog-dim-h {
     display: none;
   }
   .chip {
-    height: 34px;
+    height: 36px;
     padding: 0 14px;
+    border-radius: 18px;
     flex: none;
     font-size: var(--fs);
   }
@@ -931,95 +788,57 @@ body.walking .view3d-bar {
   .form-check {
     grid-template-columns: 22px minmax(0, 1fr);
   }
-
-  /* Параметры инструмента — полоса с прокруткой */
-  .tool-options {
-    top: 8px;
-    left: calc(8px + var(--safe-left));
-    right: calc(8px + var(--safe-right));
-    width: auto;
-    max-width: none;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding: 6px 6px 6px 12px;
-    gap: 10px;
-    border-radius: 14px;
+  .form-check .form-label {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
+    font-size: var(--fs-m);
   }
-  .tool-options::-webkit-scrollbar {
-    display: none;
+  input[type='color'] {
+    width: 72px;
+    height: var(--tap);
+    padding: 4px;
+    border-radius: var(--radius);
   }
-  .tool-options > * {
-    flex: none;
-  }
-  .opt-field select,
-  .input-unit-small input,
-  .opt-length input {
-    height: 36px;
-    font-size: 16px;
-  }
-  .seg-small .seg-btn {
-    height: 32px;
-    padding: 0 11px;
+  .color-row .link-btn {
+    min-height: var(--tap);
     font-size: var(--fs);
   }
-  .opt-close {
-    width: 40px;
-    height: 40px;
-  }
-  .tool-options .btn-small {
-    height: 36px;
-  }
-  .seg-wrap {
-    flex-wrap: nowrap;
-  }
 
-  /* Кнопка «весь дом» вместо зума — масштаб щипком */
-  .zoom-ctrl {
-    right: calc(12px + var(--safe-right));
-    bottom: 14px;
-    padding: 2px;
-  }
-  .zoom-ctrl .zoom-fit {
-    width: var(--tap);
-    height: var(--tap);
-  }
-  body.has-selection .zoom-ctrl {
-    bottom: 80px;
-  }
-
-  .hint-pill {
-    top: 66px;
-  }
-  .stage:not(.has-options) .hint-pill {
-    top: 12px;
-  }
-
-  /* 3D-панель */
+  /* Полосы над 3D нет: её действия — в нижней панели */
   .view3d-bar {
-    top: 8px;
-    left: calc(8px + var(--safe-left));
-    right: calc(8px + var(--safe-right));
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .view3d-bar::-webkit-scrollbar {
     display: none;
   }
-  .v3-group {
-    flex: none;
+
+  /* Солнце — карточкой внизу во всю ширину: дом над ней виден, и его можно крутить */
+  .sun-panel {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: min(52%, 400px);
+    padding: 6px 12px 12px;
+    overscroll-behavior: contain;
   }
-  .v3-btn {
-    height: 40px;
-    min-width: 40px;
-    justify-content: center;
+  /* время — первым: его крутят чаще всего */
+  .sun-panel > .sun-head,
+  .sun-panel > .sun-time {
+    order: -1;
   }
-  .v3-btn.v3-more {
-    min-width: 30px;
+  .sun-row input[type='range'] {
+    height: 32px;
   }
-  .v3-btn span:not(.icon) {
-    display: none;
+  .sun-row.check,
+  .sun-panel .chip,
+  .sun-rooms summary {
+    min-height: var(--tap);
+  }
+  /* рулетка — сверху: внизу карточки солнца, сетей и выделенного */
+  body:not(.walking) .ruler3d-bar {
+    top: 10px;
+    bottom: auto;
+    max-width: calc(100% - 16px);
   }
 
   /* Стартовый экран */
@@ -1076,35 +895,6 @@ body.walking .view3d-bar {
     justify-content: center;
   }
 
-  /* Контекстное меню — шторкой */
-  .ctx-menu.sheet {
-    left: 0 !important;
-    right: 0;
-    top: auto !important;
-    bottom: 0;
-    max-width: none;
-    padding: 8px 8px calc(10px + var(--safe-bottom));
-    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-    animation: sheet-up 0.22s var(--ease-out);
-  }
-  .ctx-overlay.sheet {
-    background: var(--overlay);
-  }
-  .ctx-menu.sheet .ctx-item {
-    min-height: 50px;
-    font-size: var(--fs-l);
-  }
-  .ctx-menu.sheet .ctx-item kbd {
-    display: none;
-  }
-  .ctx-menu.sheet .ctx-title {
-    font-size: var(--fs-m);
-    padding: 8px 12px;
-  }
-
-  .toasts {
-    bottom: calc(var(--bottom-h) + var(--safe-bottom) + 76px);
-  }
   .menu {
     min-width: min(300px, calc(100vw - 16px));
   }
@@ -1133,8 +923,173 @@ body.walking .view3d-bar {
     width: var(--tap);
     height: var(--tap);
   }
-  .ai-composer {
-    padding-bottom: calc(10px + var(--safe-bottom));
+  .ai-model-btn {
+    height: 40px;
+    border-radius: 20px;
+  }
+}
+
+/* Свойства, когда места мало: картинка, название и размеры — одной строкой, поля сразу под ней */
+@media (max-width: 760px), (max-width: 1180px) and (max-height: 520px) {
+  .look-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .look-head .item-look {
+    order: -1;
+    flex: none;
+    width: 72px;
+    margin: 0;
+  }
+  .look-head .panel-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    margin: 0;
+  }
+  .look-head h3 {
+    max-width: 100%;
+    font-size: var(--fs-l);
+  }
+  .look-head .look-dims {
+    display: block;
+  }
+  .form-named > .form-readonly:first-child {
+    display: none; /* «Объект: Диван» — уже в заголовке */
+  }
+}
+/* Телефон боком, панель справа: этажи — только когда ничего не выделено, остальное место полям и каталогу */
+@media (min-width: 761px) and (max-width: 1180px) and (max-height: 520px) {
+  .side:not([data-tab='properties']) .side-levels,
+  .side:has(.has-target) .side-levels {
+    display: none;
+  }
+}
+
+/* Каталог под пальцем: поиск и категории остаются сверху, категории — одной строкой с прокруткой */
+@media (max-width: 760px), (max-width: 1180px) and (pointer: coarse) {
+  #tab-catalog {
+    --pad: 14px;
+    padding-top: 0; /* иначе над прилипшим поиском видны карточки */
+  }
+  .catalog-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(var(--pad) * -1) 6px;
+    padding: 12px var(--pad) 0;
+    background: var(--surface);
+  }
+  .catalog-search {
+    margin-bottom: 4px;
+  }
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    margin: 0 calc(var(--pad) * -1);
+    padding: 4px 34px 8px var(--pad);
+    /* край тает — видно, что категорий больше */
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 34px), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 34px), transparent);
+  }
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+  .chip {
+    position: relative;
+    flex: none;
+  }
+  /* зона нажатия выше самой кнопки */
+  .chips .chip::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+@media (max-width: 760px) {
+  #tab-catalog {
+    --pad: 16px;
+  }
+}
+
+/* Планшет и телефон боком: кнопки и поля — под палец (16px — без автозума iOS) */
+@media (min-width: 761px) and (max-width: 1180px) and (pointer: coarse) {
+  .topbar {
+    gap: 8px;
+  }
+  .topbar-actions {
+    gap: 0;
+  }
+  .topbar .icon-btn,
+  .topbar-actions .btn {
+    height: var(--tap);
+    min-width: 42px;
+    padding: 0 8px;
+  }
+  .level-chip,
+  .view-switch .seg-btn {
+    height: 40px;
+  }
+  .side-tab {
+    min-height: var(--tap);
+  }
+  .side .icon-btn,
+  .sun-panel .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+  .side input[type='text'],
+  .side input[type='number'],
+  .side input[type='search'],
+  .side select,
+  .sun-panel select {
+    height: var(--tap);
+    font-size: 16px;
+  }
+  .side .btn {
+    height: var(--tap);
+  }
+  .chip {
+    height: 38px;
+    padding: 0 13px;
+    border-radius: 19px;
+  }
+  .v3-btn {
+    height: 40px;
+    min-width: 40px;
+    justify-content: center;
+  }
+}
+
+/* Маленький телефон боком: высоты мало — шапка и панель ниже, шторка выше.
+   Ширина от 500: иначе сюда попал бы обычный телефон с открытой клавиатурой */
+@media (min-width: 500px) and (max-width: 760px) and (max-height: 480px) {
+  :root {
+    --top-h: 48px;
+    --bottom-h: 52px;
+  }
+  .side {
+    height: var(--sheet-h, 72dvh);
+  }
+  .side-tab,
+  .side-tab[data-tab='levels'] {
+    flex-direction: row;
+    gap: 5px;
+    min-height: var(--tap);
+  }
+  .side-tab .tab-badge {
+    position: static;
+  }
+  .ctx-sheet {
+    width: min(640px, 100%);
+  }
+  .ctx-tiles {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
 

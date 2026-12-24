@@ -17,9 +17,11 @@ export class HintPill {
       if (text && count < 3) this.show(text);
       else this.hide();
     });
-    app.bus.on('hint:show', ({ text, sticky, touchOnly }) => {
+    // once — ключ подсказки, которую достаточно показать один раз за всё время
+    app.bus.on('hint:show', ({ text, sticky, touchOnly, once }) => {
       if (touchOnly && !app.state.coarse) return;
       if (!text) return this.hide();
+      if (once && this._count(once)) return;
       this.show(text, sticky);
     });
     app.bus.on('view:changed', () => this.hide());
@@ -46,11 +48,13 @@ export class HintPill {
     clearTimeout(this.timer);
     this.root.textContent = text;
     this.root.hidden = false;
+    this.app.editor.placeCompass();
     if (!sticky) this.timer = setTimeout(() => this.hide(), 4500);
   }
 
   hide() {
     clearTimeout(this.timer);
     this.root.hidden = true;
+    this.app.editor.placeCompass();
   }
 }

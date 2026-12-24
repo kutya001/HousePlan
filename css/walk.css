@@ -1,0 +1,592 @@
+/*
+ * Прогулка манекеном и карточка предмета в 3D: кнопки, джойстик, панель «Вид», подсказки.
+ * На телефоне и планшете прогулка занимает весь экран: шапка и панели инструментов уходят.
+ */
+
+.view3d-canvas.walking {
+  cursor: grab;
+  touch-action: none;
+}
+.view3d-canvas.walking:active {
+  cursor: grabbing;
+}
+body.walking .view3d-bar {
+  display: none;
+}
+
+/* Весь экран: остаются только 3D и шторка каталога */
+body.walking.coarse {
+  --top-h: 0px;
+  --bottom-h: 0px;
+}
+body.walking.coarse .app {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template-areas: 'stage';
+}
+body.walking.coarse .topbar,
+body.walking.coarse .rail,
+body.walking.coarse .bottombar,
+body.walking.coarse .statusbar {
+  display: none !important;
+}
+
+.walk-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+.walk-overlay > * {
+  pointer-events: auto;
+}
+.walk-overlay [hidden] {
+  display: none !important;
+}
+/* на телефоне статус и крупная подсказка стоят в одном месте */
+.walk-overlay.touch.tip .walk-status {
+  visibility: hidden;
+}
+.walk-overlay.clean .walk-top {
+  display: none;
+}
+
+/* ── Верхний ряд ── */
+.walk-top {
+  position: absolute;
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
+  top: calc(10px + var(--walk-safe, 0px));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+body.coarse .walk-overlay {
+  --walk-safe: var(--safe-top);
+}
+.walk-left,
+.walk-top-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.walk-top-btns {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.walk-left > *,
+.walk-top-btns > * {
+  pointer-events: auto;
+}
+.walk-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(20, 27, 33, 0.72);
+  color: #fff;
+  font-size: var(--fs-s);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  backdrop-filter: blur(6px);
+}
+.walk-btn {
+  position: relative;
+  background: var(--surface-float);
+  border-color: transparent;
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+.walk-btn:hover {
+  background: var(--surface-3);
+}
+.walk-btn.active,
+.walk-btn.active:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.walk-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font: 600 11px/18px var(--font);
+  text-align: center;
+}
+/* в режиме «План и 3D» панель узкая — у кнопок прогулки только значки */
+.stage[data-view='split'] .walk-btn span:not(.icon) {
+  display: none;
+}
+.stage[data-view='split'] .walk-overlay:not(.touch) .walk-top-btns {
+  flex: none;
+  gap: 4px;
+}
+.stage[data-view='split'] .walk-overlay:not(.touch) .walk-btn {
+  padding: 0 9px;
+}
+@media (min-width: 1700px) {
+  .stage[data-view='split'] .walk-btn span:not(.icon) {
+    display: inline;
+  }
+}
+
+/* Глазок, который возвращает кнопки: почти не виден, но под пальцем — 48 px */
+.walk-restore {
+  position: absolute;
+  top: calc(8px + var(--walk-safe, 0px));
+  right: calc(8px + var(--safe-right));
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 27, 33, 0.32);
+  color: #fff;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.walk-restore:hover,
+.walk-restore:focus-visible {
+  opacity: 1;
+}
+
+/* ── Подсказки ── */
+.walk-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(66px + var(--walk-safe, 0px));
+  width: fit-content;
+  max-width: min(520px, calc(100% - 24px));
+  margin: 0 auto;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(28, 35, 41, 0.85);
+  color: #fff;
+  font-size: var(--fs-s);
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+}
+.walk-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(20, 27, 33, 0.82);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  animation: walk-pop 0.18s var(--ease-out);
+}
+.walk-overlay.touch .walk-prompt {
+  bottom: calc(28px + var(--safe-bottom));
+  min-height: 48px;
+  padding: 0 20px 0 14px;
+  white-space: nowrap;
+}
+.walk-prompt kbd,
+.walk-key kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: #fff;
+  color: #1c2329;
+  font: 600 11px/1 var(--font);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+@keyframes walk-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+.walk-keys {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  max-width: min(560px, calc(100% - 20px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(20, 27, 33, 0.8);
+  color: #fff;
+  font-size: 11.5px;
+  opacity: 0.92;
+  transition: opacity 0.2s;
+}
+.walk-keys:hover {
+  opacity: 1;
+}
+.walk-keys.collapsed:not(:hover) {
+  padding: 0;
+  gap: 0;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  opacity: 0.8;
+}
+.walk-keys.collapsed:not(:hover) > * {
+  display: none;
+}
+.walk-keys.collapsed:not(:hover)::before {
+  content: '⌨';
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 17px;
+}
+.walk-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+/* ── Панель «Вид»: что показывать ── */
+.walk-panel {
+  position: absolute;
+  top: calc(58px + var(--walk-safe, 0px));
+  right: calc(10px + var(--safe-right));
+  width: min(330px, calc(100% - 20px));
+  max-height: calc(100% - 76px - var(--walk-safe, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+  animation: rise 0.16s var(--ease-out);
+}
+.walk-panel-head {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -4px;
+  padding: 4px 0 4px 4px;
+  background: var(--surface);
+  font-size: var(--fs-l);
+}
+.walk-panel h3 {
+  margin: 10px 0 6px;
+  color: var(--ink-3);
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.walk-panel h3:first-of-type {
+  margin-top: 2px;
+}
+.walk-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.walk-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: 7px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font: 500 var(--fs-xs) / 1.2 var(--font);
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.walk-tile:hover {
+  border-color: var(--line-strong);
+}
+.walk-tile.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.walk-tile.plain {
+  background: var(--surface);
+  color: var(--ink);
+}
+/* выключенное — перечёркнуто, чтобы состояние читалось и без цвета */
+.walk-tile:not(.on):not(.plain) span:not(.icon) {
+  text-decoration: line-through;
+}
+
+/* ── Джойстик и кнопки (сенсорный экран) ── */
+.joystick,
+.joystick-float {
+  position: absolute;
+  left: calc(22px + var(--safe-left));
+  bottom: calc(26px + var(--safe-bottom));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: rgba(20, 28, 36, 0.28);
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  touch-action: none;
+}
+.joystick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+/* кружок под пальцем: место задаёт WalkHUD.moveFloat */
+.walk-overlay > .joystick-float {
+  bottom: auto;
+  width: 128px;
+  height: 128px;
+  margin: -64px 0 0 -64px;
+  opacity: 0.7;
+  pointer-events: none;
+}
+.walk-actions {
+  position: absolute;
+  right: calc(16px + var(--safe-right));
+  bottom: calc(26px + var(--safe-bottom));
+  display: grid;
+  grid-template-columns: repeat(2, 64px);
+  grid-template-areas:
+    'use use'
+    'run jump';
+  gap: 8px;
+  touch-action: none;
+}
+.walk-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  height: 60px;
+  padding: 0 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 16px;
+  background: rgba(20, 27, 33, 0.5);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.walk-act:active {
+  transform: scale(0.95);
+}
+.walk-act[data-act='use'] {
+  grid-area: use;
+}
+.walk-act[data-act='run'] {
+  grid-area: run;
+}
+.walk-act[data-act='jump'] {
+  grid-area: jump;
+}
+/* рядом нечего открыть и не на что сесть — кнопка бледная */
+.walk-act[data-act='use']:not(.ready) {
+  opacity: 0.45;
+}
+.walk-act.active,
+.walk-act.ready {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* ── Карточка предмета в 3D ── */
+.edit3d {
+  width: min(364px, calc(100% - 24px));
+}
+.edit3d-row {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.edit3d-btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+body.card3d .walk-status,
+body.card3d .walk-hint,
+body.card3d .walk-keys {
+  display: none;
+}
+.edit3d-ai {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--accent-ink);
+  font: 600 var(--fs-s) / 1 var(--font);
+  cursor: pointer;
+}
+.edit3d-ai:hover {
+  background: var(--surface-2);
+}
+body.walk-clean .edit3d {
+  display: none;
+}
+.hidden-chip {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 5;
+  transform: translateX(-50%);
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  background: var(--surface-float);
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+}
+.edit3d:not([hidden]) + .hidden-chip,
+.hidden-chip[hidden] {
+  display: none;
+}
+
+/* Телефон и планшет: карточка — во всю ширину снизу, в прогулке — сверху, чтобы не закрыть джойстик */
+body.coarse .edit3d {
+  left: calc(8px + var(--safe-left));
+  bottom: 8px;
+  width: min(460px, calc(100% - 16px - var(--safe-left) - var(--safe-right)));
+  padding: 8px;
+  border-radius: var(--radius-xl);
+  background: var(--surface-float);
+}
+body.coarse .edit3d-head {
+  flex-wrap: nowrap;
+  padding-left: 6px;
+  font-size: var(--fs-m);
+}
+body.coarse .edit3d-head .muted {
+  flex: 0 1 auto;
+  text-align: right;
+}
+body.coarse .edit3d-x {
+  padding: 12px;
+  margin: -8px -4px -8px -6px;
+}
+body.coarse .edit3d-ai {
+  height: 36px;
+}
+body.coarse .edit3d-btn {
+  min-height: 52px;
+  justify-content: center;
+  padding: 4px 1px;
+  border-color: transparent;
+  background: var(--surface-2);
+  font-size: 10.5px;
+}
+body.coarse .edit3d-btn.primary {
+  background: var(--accent-soft);
+}
+body.coarse.walking .edit3d {
+  top: calc(66px + var(--safe-top));
+  bottom: auto;
+  max-height: calc(100% - 250px);
+}
+body.coarse .hidden-chip {
+  height: 44px;
+  border-radius: 22px;
+}
+
+@media (max-width: 760px) {
+  .walk-overlay.touch .walk-btn {
+    flex-direction: column;
+    gap: 1px;
+    width: 58px;
+    height: 48px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 14px;
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+  .walk-overlay.touch .walk-status {
+    position: absolute;
+    top: 56px;
+    left: 0;
+    padding: 4px 9px;
+  }
+  .walk-overlay.touch .walk-panel {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: 74%;
+    padding-bottom: calc(16px + var(--safe-bottom));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+}
+
+/* Телефон боком: мало высоты — всё чуть меньше и ближе к углам */
+@media (max-height: 460px) {
+  .joystick {
+    bottom: calc(14px + var(--safe-bottom));
+    width: 112px;
+    height: 112px;
+  }
+  .walk-actions {
+    bottom: calc(14px + var(--safe-bottom));
+    grid-template-columns: 64px 64px 96px;
+    grid-template-areas: 'run jump use';
+  }
+  body.card3d-form .joystick,
+  body.card3d-form .walk-actions {
+    display: none;
+  }
+  body.coarse.walking .edit3d {
+    top: calc(60px + var(--safe-top));
+    max-height: calc(100% - 70px);
+  }
+  .walk-panel {
+    width: min(420px, calc(100% - 20px));
+  }
+  .walk-tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

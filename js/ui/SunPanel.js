@@ -5,6 +5,7 @@
 import { roomSunHours, fmtSunHours } from '../geometry/roomSun.js';
 import { h, icon } from './dom.js';
 import { MONTHS, fmtHour, compassPoint, siteGeo } from '../geometry/sun.js';
+import { onBack } from './dismiss.js';
 
 export class SunPanel {
   constructor(app, host) {
@@ -12,8 +13,14 @@ export class SunPanel {
     this.el = h('div', { class: 'sun-panel', hidden: true, role: 'dialog', 'aria-label': 'Солнце и тени' });
     host.append(this.el);
     this._onDoc = (e) => {
-      if (!this.el.contains(e.target) && !e.target.closest?.('[data-sun-toggle]')) this.close();
+      if (this.el.contains(e.target) || e.target.closest?.('[data-sun-toggle]')) return;
+      // телефон: панель внизу, дом над ней крутят пальцем — чтобы видеть тени со всех сторон
+      if (app.state.isPhone && e.target.closest?.('.view3d-canvas')) return;
+      this.close();
     };
+    // место внизу экрана нужно другому: шторке, карточке выделенного, прогулке
+    for (const e of ['view:changed', 'selection:changed', 'sheet:changed', 'walk:changed', 'layout:changed']) app.bus.on(e, () => app.state.compact && this.close());
+    app.bus.on('settings:changed', ({ key, value }) => key === 'mepView' && value && app.state.compact && this.close());
     app.bus.on('sun:changed', () => this._syncInfo());
     app.bus.on('settings:changed', ({ key }) => key.startsWith('sun') && !this.el.hidden && this._syncInputs());
     this._render();
@@ -30,11 +37,13 @@ export class SunPanel {
       this._syncInputs();
       this._syncInfo();
       setTimeout(() => document.addEventListener('pointerdown', this._onDoc), 0);
+      this._forget = onBack(this.app, () => this.close());
     }
   }
 
   close() {
     this.el.hidden = true;
+    this._forget?.();
     this._stopPlay();
     document.removeEventListener('pointerdown', this._onDoc);
   }
@@ -94,7 +103,7 @@ export class SunPanel {
       h('label', { class: 'sun-row check' }, this.real, h('span', {}, 'По дате и времени')),
       h('div', { class: 'sun-row' }, this.day, this.month),
       h('div', { class: 'sun-chips' }, presets),
-      h('div', { class: 'sun-row' }, this.hour, this.hourOut),
+      h('div', { class: 'sun-row sun-time' }, this.hour, this.hourOut),
       h('div', { class: 'sun-row' }, this.playBtn),
       this.info,
       this.rooms,

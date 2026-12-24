@@ -53,6 +53,7 @@ export class CatalogPanel {
               search.value = '';
               for (const b of this.chips.children) b.classList.toggle('active', b.dataset.cat === c.id);
               this._renderGrid();
+              if (this.app.state.compact) this._toStart();
             },
           },
           c.name,
@@ -67,8 +68,18 @@ export class CatalogPanel {
       icon('cube', 16),
       'Своя 3D-модель (.glb)',
     );
-    this.root.append(search, this.chips, this.grid, own, h('p', { class: 'muted small' }, 'Кликните предмет и поставьте на план, или перетащите мышью — и на план, и прямо в 3D. R — повернуть.'));
+    const tip = this.app.state.coarse
+      ? 'Коснитесь предмета, затем — места на плане или в 3D.'
+      : 'Кликните предмет и поставьте на план, или перетащите мышью — и на план, и прямо в 3D. R — повернуть.';
+    // на телефоне поиск и категории остаются сверху, пока список прокручивают
+    this.root.append(h('div', { class: 'catalog-head' }, search, this.chips), this.grid, own, h('p', { class: 'muted small' }, tip));
     this._renderGrid();
+  }
+
+  /** Новая категория на телефоне и планшете: список — с начала, её кнопка — целиком на виду. */
+  _toStart() {
+    this.root.scrollTop = 0;
+    this.chips.querySelector('.active')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   }
 
   _renderGrid() {
@@ -100,7 +111,7 @@ export class CatalogPanel {
         },
         itemThumb(c),
         h('span', { class: 'catalog-name' }, c.name),
-        h('span', { class: 'catalog-dims' }, `${fmtLenShort(c.w)} × ${fmtLenShort(c.d)} × ${fmtLenShort(c.h)}`),
+        h('span', { class: 'catalog-dims' }, `${fmtLenShort(c.w)} × ${fmtLenShort(c.d)}`, h('span', { class: 'catalog-dim-h' }, ` × ${fmtLenShort(c.h)}`)),
       );
       this.grid.append(card);
     }
@@ -121,8 +132,8 @@ export class CatalogPanel {
       /* не критично */
     }
     this._syncRecentChip();
-    // на телефоне убираем шторку, чтобы было видно, куда ставить
-    if (this.app.state.isPhone) {
+    // на телефоне и планшете убираем панель, чтобы было видно, куда ставить
+    if (this.app.state.compact) {
       this.app.ui.side.close();
       if (!v?.placer?.active) this.app.bus.emit('hint:show', { text: 'Коснитесь плана и отпустите — предмет встанет туда' });
     }

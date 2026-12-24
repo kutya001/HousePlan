@@ -42,8 +42,32 @@ export class BoxTool extends Tool {
     this.render();
   }
 
+  get precise() {
+    return !!(this.dragging || this.secondTouch);
+  }
+
+  get summary() {
+    const { type, floors, roof } = this.settings;
+    const n = Number(floors);
+    return `${WALL_TYPES[type].name} · ${n} этаж${n > 1 ? 'а' : ''}${roof === 'none' ? '' : ' и крыша'}`;
+  }
+
+  undoStep() {
+    if (!this.start) return false;
+    this.cancel();
+    return true;
+  }
+
+  /** Второй палец посреди рисования: первый угол, поставленный прошлым касанием, остаётся. */
+  pointerCancel() {
+    if (!this.secondTouch) return this.dragging && this.cancel();
+    this.secondTouch = false;
+    this.end = this.start;
+    this.render();
+  }
+
   get shortHint() {
-    return 'Протяните пальцем прямоугольник — или задайте размер сверху';
+    return `Протяните пальцем прямоугольник — или задайте размер ${this.app.ui.toolOptions?.brief ? 'в «Параметрах»' : 'сверху'}`;
   }
 
   actions() {

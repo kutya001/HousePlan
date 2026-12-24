@@ -4,16 +4,26 @@
  * Управление камерой:
  *  колесо — масштаб к курсору; средняя кнопка, правая кнопка с перетаскиванием,
  *  пробел + левая кнопка, два пальца — перемещение; щипок — масштаб.
+ * Пальцем: двойное касание — свойства объекта (по пустому месту — приблизить),
+ *  короткое касание двумя пальцами — отменить. Пока палец ставит точку, рядом с ним лупа.
  */
 import { Viewport } from './Viewport.js';
 import { Renderer2D } from './render/Renderer2D.js';
 import { Snapper } from './Snapper.js';
-import { hitTest } from './hitTest.js';
+import { hitTest, hitTestTouch } from './hitTest.js';
+import { outlineBox } from './handles.js';
+import { Loupe } from './Loupe.js';
+import { freeRect, shiftIntoFree, isDoubleTap, isTwoFingerTap, PINCH_SLOP } from './touch.js';
 import { createTools } from './tools/index.js';
 import { computeWallGeometry } from '../geometry/wallGeometry.js';
 import { bboxOf } from '../core/geometry.js';
 import { SITE_LEVEL } from '../model/project.js';
 import { haptic } from '../app/responsive.js';
+
+/** Поля вокруг выделенного, чтобы рядом поместились и его ручки, px. */
+const REVEAL_PAD = 44;
+/** Место стрелки севера: справа сверху (drawCompass), px. */
+const COMPASS_W = 62;
 
 export class Editor2D {
   constructor(app, container) {
@@ -35,6 +45,8 @@ export class Editor2D {
     this._pinch = null;
     this.spaceDown = false;
     this.lastPointer = null;
+    this.compassTop = 0; // отступ стрелки севера от верха, px; null — не рисовать (её место занято)
+    this.loupe = new Loupe(this);
 
     this.tools = createTools(this);
     this.tool = this.tools.select;
@@ -46,6 +58,9 @@ export class Editor2D {
       this.requestRender();
     });
     for (const evt of ['selection:changed', 'level:changed', 'settings:changed', 'checks:changed']) bus.on(evt, () => this.requestRender());
+    // выделенное не должно оказаться под шторкой или панелью действий
+    bus.on('sheet:changed', ({ open }) => open && this.revealSelection(60));
+    bus.on('selection:changed', () => app.state.coarse && app.state.toolId === 'select' && this.revealSelection(380));
     // манекен на плане во время прогулки
     this.character = null;
     bus.on('character:moved', (ch) => {
@@ -97,8 +112,9 @@ export class Editor2D {
     this.app.bus.emit('hint:changed', { text: text || '' });
   }
 
-  /** Сначала точное попадание, затем — с допуском (палец «толще» курсора). */
+  /** Сначала точное попадание, затем — с допуском. touch — правила для пальца. */
   hitTest(p, opts = {}) {
+    if (opts.touch) return hitTestTouch(this, p, opts);
     return hitTest(this, p, { ...opts, tolPx: 0 }) || hitTest(this, p, opts);
   }
 
@@ -114,6 +130,7 @@ export class Editor2D {
     if (!this.container.offsetParent && this.container.offsetWidth === 0) return;
     const dpr = window.devicePixelRatio || 1;
     this.renderer.render(this.ctx, { dpr });
+    this.loupe.draw();
   }
 
   resize() {
@@ -165,6 +182,81 @@ export class Editor2D {
     this.app.bus.emit('zoom:changed', { scale: this.viewport.scale });
   }
 
+  /** Приблизить к точке экрана плавно (двойное касание). */
+  zoomTo(screen, factor) {
+    const s0 = this.viewport.scale;
+    this._animate((k) => this.viewport.zoomAt(screen, (s0 * factor ** k) / this.viewport.scale));
+  }
+
+  /** Плавное движение вида: step(k), k растёт от 0 до 1. Новое касание его прерывает. */
+  _animate(step, ms = 260) {
+    cancelAnimationFrame(this._anim);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+    const t0 = performance.now();
+    const tick = (now) => {
+      const x = ms ? Math.min(1, Math.max(0, now - t0) / ms) : 1;
+      step(1 - (1 - x) ** 3);
+      this.requestRender();
+      if (x < 1) this._anim = requestAnimationFrame(tick);
+      else this.app.bus.emit('zoom:changed', { scale: this.viewport.scale });
+    };
+    tick(t0);
+  }
+
+  /** Часть плана, не закрытая панелями: { left, top, right, bottom } в пикселях холста. */
+  freeArea() {
+    const host = this.container.getBoundingClientRect();
+    const shown = (id) => document.getElementById(id)?.getBoundingClientRect();
+    const obstacles = [shown('tool-options'), shown('selection-bar')].filter((r) => r?.width);
+    if (this.app.state.compact && this.app.ui.side?.isOpen) {
+      // шторка ещё выезжает (transform), а место под неё нужно окончательное — берём раскладку
+      const el = document.getElementById('side');
+      obstacles.push({ left: el.offsetLeft, top: el.offsetTop, right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight });
+    }
+    const f = freeRect(host, obstacles);
+    return { left: f.left - host.left, top: f.top - host.top, right: f.right - host.left, bottom: f.bottom - host.top };
+  }
+
+  /**
+   * Показать выделенное, если его закрыла панель: план плавно сдвигается.
+   * @param delay — пауза, мс: второе касание двойного не должно промахнуться по уехавшему объекту
+   */
+  revealSelection(delay = 0) {
+    clearTimeout(this._reveal);
+    this._reveal = setTimeout(() => {
+      const { state } = this.app;
+      if (!state.compact || !state.selection.length || state.viewMode === '3d' || this._touches.size || this._pan) return;
+      const b = outlineBox(this, state.selection);
+      const free = this.freeArea();
+      if (!b || free.bottom - free.top < 90 || free.right - free.left < 90) return;
+      const a = this.viewport.toScreen({ x: b.minX, y: b.minY });
+      const c = this.viewport.toScreen({ x: b.maxX, y: b.maxY });
+      const { dx, dy } = shiftIntoFree({ left: a.x, top: a.y, right: c.x, bottom: c.y }, free, REVEAL_PAD);
+      if (Math.hypot(dx, dy) < 2) return;
+      let done = 0;
+      this._animate((k) => {
+        this.viewport.pan(dx * (k - done), dy * (k - done));
+        done = k;
+      });
+    }, delay);
+  }
+
+  /** Стрелка севера уступает место панели инструмента и подсказке. */
+  placeCompass() {
+    const { state } = this.app;
+    const panel = document.getElementById('tool-options');
+    let top = 0;
+    if (state.isPhone) top = panel.hidden && document.getElementById('hint-pill').hidden ? 0 : null;
+    else if (state.compact && !panel.hidden) {
+      const host = this.container.getBoundingClientRect();
+      const r = panel.getBoundingClientRect();
+      if (r.width && r.right > host.right - COMPASS_W) top = r.bottom - host.top;
+    }
+    if (top === this.compassTop) return;
+    this.compassTop = top;
+    this.requestRender();
+  }
+
   // ── Ввод ───────────────────────────────────────────────────────────────
 
   _event(ev) {
@@ -194,7 +286,10 @@ export class Editor2D {
       if (!this._pan && this.app.state.setHover(null)) this.requestRender();
       this.tool?.pointerLeave?.();
     });
-    c.addEventListener('dblclick', (ev) => this.tool?.doubleClick?.(this._event(ev)));
+    c.addEventListener('dblclick', (ev) => {
+      // двойное касание пальцем разбираем сами (_tapped): браузеры присылают dblclick не всегда
+      if (performance.now() - (this._touchAt || -1e4) > 700) this.tool?.doubleClick?.(this._event(ev));
+    });
     c.addEventListener('contextmenu', (ev) => ev.preventDefault());
     c.addEventListener('wheel', (ev) => this._onWheel(ev), { passive: false });
     // Safari: свои жесты масштабирования страницы не нужны
@@ -218,11 +313,17 @@ export class Editor2D {
 
   _onDown(ev) {
     this.canvas.focus({ preventScroll: true });
+    cancelAnimationFrame(this._anim);
     if (ev.pointerType === 'touch') {
-      this._touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const now = performance.now();
+      this._touchAt = now;
+      if (!this._touches.size) this._gesture = { t0: now, t1: Infinity, moved: 0 };
+      this._touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY });
       if (this._touches.size >= 2) {
         // второй палец — масштаб и сдвиг; начатое действие отменяем, но цепочку стен не теряем
+        this._gesture.t1 = this._touches.size === 2 ? now : Infinity; // три пальца — уже не «отменить»
         this._clearLongPress();
+        this.loupe.release();
         if (!this._suppressTouch) this.tool?.pointerCancel?.();
         this._suppressTouch = true;
         if (this._touches.size === 2) this._startPinch();
@@ -241,8 +342,11 @@ export class Editor2D {
     }
     if (ev.button !== 0) return;
     this.canvas.setPointerCapture(ev.pointerId);
-    if (e.touch) this._armLongPress(ev, e);
     this.tool?.pointerDown?.(e);
+    if (!e.touch) return;
+    this.loupe.press(e);
+    // палец ставит точку — он может и замереть, прицеливаясь: меню тут не нужно
+    if (!this.tool?.precise) this._armLongPress(ev, e);
   }
 
   /** Долгое нажатие пальцем — контекстное меню (или действие инструмента). */
@@ -255,6 +359,7 @@ export class Editor2D {
       timer: setTimeout(() => {
         this._longPress = null;
         this._longPressFired = true;
+        this.loupe.release();
         this.tool?.pointerCancel?.();
         haptic(15);
         this.tool?.longPress?.(e);
@@ -270,9 +375,16 @@ export class Editor2D {
 
   _onMove(ev) {
     if (ev.pointerType === 'touch' && this._touches.has(ev.pointerId)) {
-      this._touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      const t = this._touches.get(ev.pointerId);
+      t.x = ev.clientX;
+      t.y = ev.clientY;
+      const g = this._gesture;
+      const still = g.moved <= PINCH_SLOP;
+      g.moved = Math.max(g.moved, Math.hypot(t.x - t.x0, t.y - t.y0));
       if (this._pinch) {
-        this._updatePinch();
+        // два пальца только легли: пока они почти на месте, это может быть касание «отменить»
+        if (still && g.moved > PINCH_SLOP) this._startPinch();
+        else if (!still) this._updatePinch();
         return;
       }
       if (this._suppressTouch || this._longPressFired) return;
@@ -294,12 +406,15 @@ export class Editor2D {
       }
       return;
     }
+    this.loupe.move(e);
     this.tool?.pointerMove?.(e);
   }
 
   _onUp(ev, cancelled = false) {
     this._clearLongPress();
     if (ev.pointerType === 'touch') {
+      this._touchAt = performance.now();
+      this.loupe.release();
       this._touches.delete(ev.pointerId);
       if (this._pinch && this._touches.size < 2) {
         this._pinch = null;
@@ -307,8 +422,11 @@ export class Editor2D {
       }
       if (this._suppressTouch || this._longPressFired) {
         if (this._touches.size === 0) {
+          const undo = this._suppressTouch && !cancelled && isTwoFingerTap(this._gesture, this._touchAt);
           this._suppressTouch = false;
           this._longPressFired = false;
+          this._tap = null;
+          if (undo) this._undoTap();
         }
         return;
       }
@@ -326,7 +444,31 @@ export class Editor2D {
       this.tool?.pointerCancel?.();
       return;
     }
-    if (ev.button === 0) this.tool?.pointerUp?.(this._event(ev));
+    if (ev.button !== 0) return;
+    const e = this._event(ev);
+    if (ev.pointerType === 'touch' && this._tapped(e)) return;
+    this.tool?.pointerUp?.(e);
+  }
+
+  /** Второе касание подряд в том же месте. true — инструмент его обработал. */
+  _tapped(e) {
+    const tap = this._gesture.moved <= PINCH_SLOP ? { ...e.screen, t: this._touchAt } : null;
+    const double = tap && isDoubleTap(this._tap, tap);
+    this._tap = double ? null : tap;
+    if (!double || !this.tool?.doubleTap(e)) return false;
+    this.tool.pointerCancel();
+    return true;
+  }
+
+  /** Касание двумя пальцами — отменить: сначала последнюю точку рисования, затем шаг проекта. */
+  _undoTap() {
+    const { app } = this;
+    haptic(12);
+    app.bus.emit('hint:show', { text: '' });
+    if (this.tool?.undoStep()) return;
+    const can = app.store.canUndo;
+    app.commands.undo();
+    if (can) app.toast('Отменено двумя пальцами', 'info', { action: { label: 'Вернуть', onClick: () => app.commands.redo() } });
   }
 
   _startPan(ev, immediate) {

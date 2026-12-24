@@ -21,6 +21,7 @@ export class MeasureTool extends Tool {
     this.a = null;
     this.b = null;
     this.done = false;
+    this.dragging = false;
     this.render();
   }
 
@@ -33,6 +34,29 @@ export class MeasureTool extends Tool {
       sitePoints: true,
       itemPoints: true,
     });
+  }
+
+  get precise() {
+    return !!this.dragging;
+  }
+
+  get summary() {
+    return this.done ? fmtLen(dist(this.a, this.b)) : 'от точки до точки';
+  }
+
+  undoStep() {
+    if (!this.a) return false;
+    this.cancel();
+    return true;
+  }
+
+  /** Второй палец посреди замера: первая точка, поставленная прошлым касанием, остаётся. */
+  pointerCancel() {
+    if (!this.dragging) return;
+    this.dragging = false;
+    if (this.second) this.b = this.a;
+    else this.cancel();
+    this.render();
   }
 
   pointerMove(e) {
@@ -50,6 +74,7 @@ export class MeasureTool extends Tool {
       this.done = true;
       this.setHint(`Расстояние: ${fmtLen(dist(this.a, this.b))}. Кликните, чтобы начать новый замер.`);
       this.app.bus.emit('hint:show', { text: `Расстояние: ${fmtLen(dist(this.a, this.b))}` });
+      this.refreshOptions();
       this.render();
     }
   }
@@ -60,8 +85,10 @@ export class MeasureTool extends Tool {
 
   pointerDown(e) {
     const p = this._snap(e).point;
-    if (e.touch && (!this.a || this.done)) {
-      this.a = p;
+    if (e.touch) {
+      // вторую точку тоже ведём пальцем: она встанет, когда его отпустят
+      this.second = !!this.a && !this.done;
+      if (!this.second) this.a = p;
       this.b = p;
       this.done = false;
       this.dragging = true;

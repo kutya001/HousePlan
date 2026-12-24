@@ -13,6 +13,7 @@ import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
 import { Placer3D } from './Placer3D.js';
 import { Batcher } from './batcher.js';
+import { HiddenObjects } from './HiddenObjects.js';
 import { Mirrors } from './mirrors.js';
 import { applyXray } from './xray.js';
 import { Ruler3D } from './Ruler3D.js';
@@ -86,6 +87,7 @@ export class View3D {
 
     this.doors = new DoorAnimator();
     this.character = new CharacterMode(this);
+    this.hidden = new HiddenObjects(this);
     this.lamps = new Lamps(this);
     this.batcher = new Batcher();
     this.mirrors = new Mirrors(this);
@@ -351,6 +353,7 @@ export class View3D {
     this.applySun(); // и тени подгоняет под дом
     this._applyHighlight();
     this.doors.attach(this.root);
+    this.hidden.apply();
     this.mirrors.collect(this.root);
     this.batcher.clear();
     this._batchAt = performance.now() + 140;
@@ -562,6 +565,7 @@ export class View3D {
   startWalk({ at = null } = {}) {
     if (this.walking) return this.character.teleport(at);
     this.controls.enabled = false;
+    this._beforeWalk = { pos: this.camera.position.clone(), target: this.controls.target.clone() };
     this.character.start({ at });
     this.app.bus.emit('walk:changed', { walking: true });
   }
@@ -574,13 +578,9 @@ export class View3D {
   onWalkEnd() {
     this.placer.cancel(true);
     this.controls.enabled = true;
-    const c = this.character.ctrl;
-    if (c) this.controls.target.set(c.pos.x, c.pos.y + 1, c.pos.z);
-    if (this.camera.position.distanceTo(this.controls.target) < 2) {
-      const dir = new THREE.Vector3();
-      this.camera.getWorldDirection(dir);
-      this.camera.position.copy(this.controls.target).addScaledVector(dir, -4);
-    }
+    // дом снова виден так, как до прогулки: иначе камера оставалась в комнате под крышей
+    this.camera.position.copy(this._beforeWalk.pos);
+    this.controls.target.copy(this._beforeWalk.target);
     this.controls.update();
     this.invalidate(0);
     this.app.bus.emit('walk:changed', { walking: false });
@@ -758,6 +758,8 @@ export class View3D {
     const c = box.getCenter(new THREE.Vector3());
     const r = box.getSize(new THREE.Vector3()).length() * 0.5 + 1;
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+    // предмет в доме — сверху: сбоку его закрыла бы стена
+    if (this.app.state.settings.cutaway && sel.kind === 'item') dir.setY(Math.max(dir.y, 1.2)).normalize();
     this.controls.target.copy(c);
     this.camera.position.copy(c).addScaledVector(dir, Math.max(3, r * 2.2));
     this.controls.update();

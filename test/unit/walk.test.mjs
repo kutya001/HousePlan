@@ -288,7 +288,7 @@ test('прогулка: «Пройтись отсюда» снаружи дом�
 
 function mode({ selection = [], project = createEmptyProject() } = {}) {
   const calls = [];
-  const m = new CharacterMode({ placer: { active: false }, app: { state: { selection, coarse: false, settings: {} }, project, toast: (t) => calls.push(t) } });
+  const m = new CharacterMode({ placer: { active: false }, hidden: { has: () => false, count: 0 }, app: { state: { selection, coarse: false, settings: {} }, project, toast: (t) => calls.push(t) } });
   m.active = true;
   m.keyFocus = true;
   m.cam = new FollowCamera(new THREE.PerspectiveCamera());

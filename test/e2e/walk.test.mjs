@@ -217,6 +217,62 @@ test('телефон: джойстик ведёт, отпустили — сто
   }
 });
 
+test('телефон: прогулка на весь экран, «Вид» убирает мебель, «Скрыть» — все кнопки, идти можно и без них', async () => {
+  const phone = await openApp({ view: '3d', viewport: { width: 390, height: 780 }, context: { hasTouch: true, isMobile: true } });
+  try {
+    const pg = phone.page;
+    const wait = (fn, arg) => pg.waitForFunction(fn, arg);
+    await phone.loadPreset('house9');
+    await pg.evaluate(() => houseplan.walk());
+    await wait(() => houseplan.view3d?.walking && document.querySelector('.joystick'));
+    for (const cls of ['.topbar', '.bottombar']) assert.equal(await pg.locator(cls).isVisible(), false, `${cls} мешает прогулке`);
+    await wait(() => document.querySelector('.view3d-canvas').getBoundingClientRect().height > 775);
+
+    // «Вид» → «Мебель»: не видно и не мешает пройти
+    const furniture = () => pg.evaluate(() => houseplan.view3d.character.world.solids.filter((s) => s.kind === 'item').length);
+    const was = await furniture();
+    await pg.locator('.walk-view').tap();
+    await pg.locator('.walk-tile[data-id="furniture"]').tap();
+    assert.ok((await furniture()) < was);
+    await pg.locator('.walk-tile[data-id="furniture"]').tap();
+    assert.equal(await furniture(), was);
+    await pg.locator('.walk-panel .icon-btn').tap();
+
+    // один предмет: карточка → «Скрыть», потом вернуть
+    await pg.evaluate(() => houseplan.state.select({ kind: 'item', id: houseplan.project.items[0].id }));
+    await pg.locator('.edit3d-btn', { hasText: 'Скрыть' }).tap();
+    assert.equal(await pg.evaluate(() => houseplan.view3d.hidden.count), 1);
+    await pg.locator('.walk-view').tap();
+    await pg.locator('.walk-tile[data-id="restore"]').tap();
+    assert.equal(await pg.evaluate(() => houseplan.view3d.hidden.count), 0);
+    await pg.locator('.walk-panel .icon-btn').tap();
+
+    // пустой экран: пальцем слева — идти, другим пальцем справа — смотреть
+    await pg.locator('.walk-hide').tap();
+    for (const cls of ['.walk-top', '.joystick', '.walk-actions']) assert.equal(await pg.locator(cls).isVisible(), false, cls);
+    const cdp = await pg.context().newCDPSession(pg);
+    const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    await touch('touchStart', [[80, 600]]);
+    await touch('touchMove', [[80, 552]]);
+    await wait(() => houseplan.view3d.character.ctrl.speed > 0.5);
+    const yaw = await pg.evaluate(() => houseplan.view3d.character.cam.yaw);
+    await touch('touchStart', [[80, 552], [320, 400]]);
+    await touch('touchMove', [[80, 552], [250, 400]]);
+    await wait((y) => Math.abs(houseplan.view3d.character.cam.yaw - y) > 0.1, yaw);
+    await touch('touchEnd', []);
+    await wait(() => houseplan.view3d.character.ctrl.speed < 0.05);
+    await pg.locator('.walk-restore').tap();
+    assert.equal(await pg.locator('.walk-actions').isVisible(), true);
+
+    await pg.locator('.walk-exit').tap();
+    await wait(() => !houseplan.view3d.walking);
+    assert.equal(await pg.locator('.topbar').isVisible(), true);
+    assert.deepEqual(phone.errors, []);
+  } finally {
+    await phone.close();
+  }
+});
+
 test('во время прогулки нет ошибок в консоли', () => {
   assert.deepEqual(app.errors, []);
 });

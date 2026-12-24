@@ -10,6 +10,7 @@ import { SCHEMAS, LEVEL_SCHEMA, PROJECT_SCHEMA } from '../model/schemas.js';
 import { getEntity, getLevel, KIND_LABEL, SITE_LEVEL } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
 import { OPENING_KINDS } from '../model/defaults.js';
+import { fmtLenShort } from '../core/format.js';
 
 export class PropertiesPanel {
   constructor(app, root) {
@@ -21,7 +22,7 @@ export class PropertiesPanel {
     app.bus.on('level:changed', () => this.render());
     app.bus.on('project:changed', ({ reason }) => {
       if (reason === 'undo' || reason === 'redo' || reason === 'load') this.render();
-      else this.refresh();
+      else this.refresh(reason);
     });
     app.bus.on('properties:focus', () => {
       this.app.ui.side.open('properties');
@@ -31,12 +32,12 @@ export class PropertiesPanel {
     this.render();
   }
 
-  refresh() {
+  refresh(reason) {
     const sel = this.app.state.selection;
     const key = this._key(sel);
     if (key !== this.key) return this.render();
     for (const f of this.forms) f.refresh();
-    this._refreshTitle?.();
+    this._refreshTitle?.(reason);
   }
 
   _key(sel) {
@@ -55,6 +56,7 @@ export class PropertiesPanel {
     this.forms = [];
     this._refreshTitle = null;
     clear(this.root);
+    this.root.classList.toggle('has-target', sel.length > 0);
 
     if (sel.length === 0) return this._renderLevel();
     if (sel.length > 1) return this._renderMulti(sel);
@@ -64,22 +66,61 @@ export class PropertiesPanel {
     const target = getTarget();
     if (!target) return this._renderLevel();
     const titleEl = h('h3', {}, this._title(ref, target));
-    this._refreshTitle = () => {
+    this._refreshTitle = (reason) => {
       const t = getTarget();
       if (t) titleEl.textContent = this._title(ref, t);
-      if (t && ref.kind === 'item') this._syncThumb(t);
+      if (t && this.thumbBox) {
+        if (reason !== 'gesture') this._syncThumb(t); // размер ещё меняют — картинку соберём в конце
+        this._syncDims(t);
+      }
     };
     // вид предмета с его размерами и цветом; своя .glb-модель грузится отдельно — без картинки
     this.thumbBox = ref.kind === 'item' && target.type !== 'custom' ? h('div', { class: 'item-look' }) : null;
     this.thumbKey = '';
     if (this.thumbBox) this._syncThumb(target);
     const schema = SCHEMAS[ref.kind] || [];
-    const form = renderForm(schema, getTarget, () => app.project, (field, value) => {
-      app.store.commit((p) => field.set(getEntity(p, ref.kind, ref.id), value, p));
-      if (field.rebuild) this.render();
-    });
+    const form = this._form(schema, getTarget, (field, value, p) => field.set(getEntity(p, ref.kind, ref.id), value, p));
+    const head = h('div', { class: 'panel-head' }, titleEl);
+    if (this.thumbBox) {
+      // на телефоне — одной строкой: картинка слева, название и размеры справа
+      this.lookDims = h('p', { class: 'look-dims' });
+      this._syncDims(target);
+      head.append(this.lookDims);
+      form.el.classList.toggle('form-named', !target.name);
+    }
+    this.root.append(this.thumbBox ? h('div', { class: 'look-head' }, head, this.thumbBox) : head, form.el, this._actions(ref));
+  }
+
+  /**
+   * Форма свойств: правка — один шаг истории; пока держат − или +, план меняется на глазах,
+   * а шаг истории всё равно один.
+   * @param set — (field, value, project) => void
+   */
+  _form(fields, getTarget, set) {
+    const { store } = this.app;
+    const after = (field) => field.rebuild && this.render();
+    const form = renderForm(
+      fields,
+      getTarget,
+      () => this.app.project,
+      (field, value) => {
+        store.commit((p) => set(field, value, p));
+        after(field);
+      },
+      {
+        change: (field, value) => store.gesture((p) => set(field, value, p)),
+        end: (field) => {
+          store.endGesture();
+          after(field);
+        },
+      },
+    );
     this.forms.push(form);
-    this.root.append(h('div', { class: 'panel-head' }, titleEl), this.thumbBox || '', form.el, this._actions(ref));
+    return form;
+  }
+
+  _syncDims(it) {
+    this.lookDims.textContent = `${[it.w, it.d, it.h].map(fmtLenShort).join(' × ')} м`;
   }
 
   /** Картинка в свойствах — заново, только если изменился вид предмета. */
@@ -133,19 +174,15 @@ export class PropertiesPanel {
     if (!fields.length) return null;
     const getTarget = () => getEntity(app.project, kind, sel[0].id);
     if (!getTarget()) return null;
-    const form = renderForm(fields, getTarget, () => app.project, (field, value) => {
-      app.store.commit((p) => {
-        const first = getEntity(p, kind, sel[0].id);
-        for (const s of sel) {
-          const e = getEntity(p, kind, s.id);
-          if (!e || (field.visible && !field.visible(e, p))) continue;
-          if (field.bulkSet) field.bulkSet(e, value, p, first);
-          else field.set(e, value, p);
-        }
-      });
-      if (field.rebuild) this.render();
+    const form = this._form(fields, getTarget, (field, value, p) => {
+      const first = getEntity(p, kind, sel[0].id);
+      for (const s of sel) {
+        const e = getEntity(p, kind, s.id);
+        if (!e || (field.visible && !field.visible(e, p))) continue;
+        if (field.bulkSet) field.bulkSet(e, value, p, first);
+        else field.set(e, value, p);
+      }
     });
-    this.forms.push(form);
     return h('div', {}, h('p', { class: 'muted small' }, 'Изменения применяются ко всем выделенным:'), form.el);
   }
 
@@ -182,14 +219,9 @@ export class PropertiesPanel {
     const { app } = this;
     const levelId = app.state.activeLevelId;
     const getLevelT = () => getLevel(app.project, levelId);
-    const lf = renderForm(LEVEL_SCHEMA, getLevelT, () => app.project, (field, value) => {
-      app.store.commit((p) => field.set(getLevel(p, levelId), value, p));
-    });
-    const pf = renderForm(PROJECT_SCHEMA, () => app.project, () => app.project, (field, value) => {
-      app.store.commit((p) => field.set(p, value, p));
-    });
+    const lf = this._form(LEVEL_SCHEMA, getLevelT, (field, value, p) => field.set(getLevel(p, levelId), value, p));
+    const pf = this._form(PROJECT_SCHEMA, () => app.project, (field, value, p) => field.set(p, value, p));
     pf.el.classList.add('form-project');
-    this.forms.push(lf, pf);
     this.root.append(
       h('div', { class: 'panel-head' }, h('h3', {}, getLevelT()?.name || 'Этаж')),
       lf.el,

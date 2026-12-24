@@ -41,7 +41,8 @@
   padding: 18px 12px 40px;
 }
 
-.sheet {
+/* класс .sheet — только внутри чертежей: имя короткое, снаружи им пользовались другие шторки */
+.print-root .sheet {
   box-sizing: border-box;
   flex: none;
   display: flex;
@@ -203,14 +204,14 @@
     overflow: visible;
     padding: 0;
   }
-  .sheet {
+  .print-root .sheet {
     box-shadow: none;
     break-after: page;
     page-break-after: always;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
-  .sheet:last-child {
+  .print-root .sheet:last-child {
     break-after: auto;
     page-break-after: auto;
   }

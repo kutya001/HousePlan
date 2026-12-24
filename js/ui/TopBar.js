@@ -2,7 +2,8 @@
  * Верхняя панель.
  *  ПК: марка, название проекта, отмена/повтор, режим вида, пресеты, файл, поиск команд, настройки, справка.
  *  Планшет: плюс выбор этажа и кнопка панели свойств.
- *  Телефон: меню ☰, отмена/повтор, выбор этажа, План/3D — остальное внутри меню.
+ *  Телефон: меню ☰, отмена/повтор, выбор этажа, План/3D — остальное внутри меню:
+ *  название проекта, плитки частого, короткие группы (_phoneMenu).
  */
 import { openShare } from './ShareDialog.js';
 import { openMaterials } from './MaterialsDialog.js';
@@ -123,31 +124,63 @@ export class TopBar {
     ];
   }
 
+  /** Меню ☰ телефона: сверху название проекта и плитки частого, ниже — короткие группы. */
   _phoneMenu() {
     const app = this.app;
+    const later = (fn) => () => setTimeout(fn, 0); // следующая шторка — после того, как закроется эта
     openMenu(app, {
       sheet: true,
-      title: app.project.name,
+      title: 'Меню проекта',
+      header: this._nameField(),
       items: [
-        { label: 'ИИ-помощник: дом словами', icon: 'spark', onClick: () => app.ui.side.ai.focus() },
-        { label: 'Пресеты: дома и участки', icon: 'presets', onClick: () => app.ui.presets.open() },
-        { label: 'Переименовать проект', icon: 'file', onClick: () => this._rename() },
-        ...this._fileItems(),
-        { separator: true },
-        app.pwa?.canInstall ? { label: 'Установить на телефон', icon: 'download', onClick: () => app.pwa.install() } : null,
-        { label: 'Просмотр сетей: план и рентген 3D', icon: 'xray', onClick: () => setTimeout(() => app.ui.mep.menu(), 0) },
-        { label: 'Слои: электрика, сантехника…', icon: 'layers', onClick: () => setTimeout(() => openLayersMenu(app), 0) },
-        { label: 'Настройки', icon: 'settings', onClick: () => app.ui.settings.open() },
+        {
+          tiles: [
+            { label: 'ИИ-помощник', icon: 'spark', onClick: () => app.ui.side.ai.focus() },
+            { label: 'Готовые дома', icon: 'home', onClick: () => app.ui.presets.open('library') },
+            { label: 'Сохранить', icon: 'save', onClick: () => app.file.save() },
+            { label: 'Открыть', icon: 'open', onClick: () => app.file.open() },
+            { label: 'Ссылка на дом', icon: 'send', onClick: () => openShare(app) },
+            { label: 'Смета', icon: 'calc', onClick: () => app.ui.estimate.open() },
+            { label: 'Чертежи', icon: 'print', onClick: () => app.ui.drawings.open() },
+            { label: 'Настройки', icon: 'settings', onClick: () => app.ui.settings.open() },
+          ],
+        },
+        { heading: 'Проект' },
+        { label: 'Новый проект', icon: 'plus', onClick: () => app.commands.newProject() },
+        { label: 'Варианты и сравнение', icon: 'copyv', onClick: () => app.ui.variants.open() },
+        { label: 'Свои материалы (фото)', icon: 'image', onClick: () => openMaterials(app) },
+        { heading: 'Вид' },
+        { label: 'Слои: мебель, электрика, вода…', icon: 'layers', onClick: later(() => openLayersMenu(app)) },
+        { label: 'Просмотр сетей: план и рентген 3D', icon: 'xray', onClick: later(() => app.ui.mep.menu()) },
+        { heading: 'Выгрузить' },
+        { label: 'Импорт и экспорт…', icon: 'swap', onClick: () => app.ui.exchange.open('import') },
+        { label: 'Картинка плана (PNG)', icon: 'image', onClick: () => app.file.exportPlanPNG() },
+        { label: 'Картинка 3D-вида (PNG)', icon: 'image', onClick: () => app.file.export3DPNG() },
+        { label: '3D-модель для Blender (glTF)', icon: 'cube', onClick: () => app.file.export3DModel('glb') },
+        { label: '3D-модель, только форма (OBJ)', icon: 'cube', onClick: () => app.file.export3DModel('obj') },
+        { heading: 'Помощь' },
         { label: 'Как пользоваться', icon: 'help', onClick: () => app.ui.help.open() },
-        { label: `О программе · версия ${APP_VERSION}`, icon: 'help', onClick: () => openAbout(app) },
+        { label: 'Промпт для другой нейросети', icon: 'chat', onClick: () => app.ui.exchange.open('ai') },
+        app.pwa?.canInstall ? { label: 'Установить на телефон', icon: 'download', onClick: () => app.pwa.install() } : null,
+        { label: `О программе · версия ${APP_VERSION}`, icon: 'info', onClick: () => openAbout(app) },
       ],
     });
   }
 
-  _rename() {
-    this.app.state.clearSelection();
-    this.app.ui.side.open('properties');
-    setTimeout(() => document.querySelector('#tab-properties .form-project input')?.focus(), 320);
+  /** Название проекта в шапке меню телефона: коснулись — переименовали. */
+  _nameField() {
+    const input = h('input', {
+      class: 'ctx-name',
+      value: this.app.project.name,
+      'aria-label': 'Название проекта',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      enterkeyhint: 'done',
+      onfocus: () => input.select(),
+      onchange: () => this.app.store.commit((p) => (p.name = input.value.trim() || 'Без названия')),
+      onkeydown: (e) => e.key === 'Enter' && input.blur(),
+    });
+    return h('label', { class: 'ctx-name-row' }, input, icon('edit', 18));
   }
 
   _levelMenu(anchor) {

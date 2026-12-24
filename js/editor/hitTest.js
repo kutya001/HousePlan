@@ -1,5 +1,5 @@
 /** Поиск объекта под курсором и объектов в рамке выделения. */
-import { pointInPolygon, pointInRotRect, distToPolygonEdges, polygonArea, dist } from '../core/geometry.js';
+import { pointInPolygon, pointInRotRect, distToPolygonEdges, polygonArea, dist, rectCorners } from '../core/geometry.js';
 import { isGroundLevel, SITE_LEVEL } from '../model/project.js';
 import { openingFrame } from './render/drawOpenings.js';
 import { stairLayout } from '../geometry/stairGeometry.js';
@@ -92,6 +92,64 @@ export function hitTest(editor, p, { tolPx = 6, kinds = null } = {}) {
 
   if (want('site') && distToPolygonEdges(p, project.site.boundary) < tol * 1.5) return { kind: 'site', id: 'site' };
   return null;
+}
+
+/** Тонкое и мелкое: в него трудно попасть пальцем, поэтому ищем с запасом. */
+const SMALL_KINDS = ['opening', 'item', 'stair', 'wall', 'roof'];
+const AREA_KINDS = ['item', 'room', 'zone', 'site'];
+
+/**
+ * Объект под пальцем. Перегородка на экране телефона — 3 px, а пол комнаты под ней занимает всё вокруг:
+ * если палец не попал в предмет или стену точно, берём ближайшие рядом и только потом — пол.
+ */
+export function hitTestTouch(editor, p, { tolPx = 14 } = {}) {
+  const exact = hitTest(editor, p, { tolPx: 0, kinds: SMALL_KINDS });
+  // садовые объекты бывают огромными (газон, навес) — дом и стены рядом важнее
+  if (exact && !(exact.kind === 'item' && isSiteItem(editor, exact.id))) return exact;
+  return (
+    nearestSmall(editor, p) ||
+    exact ||
+    hitTest(editor, p, { tolPx: 0, kinds: AREA_KINDS }) ||
+    hitTest(editor, p, { tolPx, kinds: ['roof', ...AREA_KINDS] })
+  );
+}
+
+const isSiteItem = (editor, id) => editor.app.project.items.find((i) => i.id === id)?.levelId === SITE_LEVEL;
+
+/**
+ * Запас вокруг объекта, px: цель под палец — 44 px (22 от середины), поэтому крупному на экране запас
+ * не нужен. Мебели и значкам он почти не даётся: на телефоне они стоят тесно и отбирали бы касание
+ * у пола комнаты (числа подобраны на обставленном доме: полу остаётся больше четверти площади плана).
+ */
+const HALF_TARGET = 22;
+const REACH = { opening: 11, wall: 7, item: 3, marker: 2 };
+
+/** Ближайший к точке проём, предмет этажа или стена — в пределах запаса. */
+function nearestSmall(editor, p) {
+  const { project, state } = editor.app;
+  const levelId = state.activeLevelId;
+  const geoms = editor.geomsFor(levelId);
+  const px = editor.viewport.px(1);
+  let best = null;
+  let bestD = Infinity;
+  const check = (poly, side, reach, ref) => {
+    const d = distToPolygonEdges(p, poly);
+    if (d >= bestD || d >= Math.min(reach * px, HALF_TARGET * px - side / 2)) return;
+    best = ref;
+    bestD = d;
+  };
+  for (const g of geoms.values()) check(g.poly, g.half * 2, REACH.wall, { kind: 'wall', id: g.wall.id });
+  bestD += px; // проём лежит в самой стене: при равном расстоянии нужен он
+  for (const o of project.openings) {
+    const g = geoms.get(o.wallId);
+    if (g) check(openingFrame(g, o).poly, g.half * 2, REACH.opening, { kind: 'opening', id: o.id });
+  }
+  for (const it of project.items) {
+    if (it.levelId !== levelId || !itemVisible(state.settings, it)) continue;
+    const r = planRect(it, px);
+    check(rectCorners(r.x, r.y, r.w, r.d, r.rotation), Math.min(r.w, r.d), isMarker(it) ? REACH.marker : REACH.item, { kind: 'item', id: it.id });
+  }
+  return best;
 }
 
 /** Объекты, целиком попавшие в прямоугольник рамки. */

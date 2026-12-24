@@ -22,8 +22,30 @@ export class RoofTool extends Tool {
       { key: 'type', label: 'Тип', type: 'select', options: ROOF_TYPES },
       { key: 'pitch', label: 'Уклон', type: 'number', min: 0, max: 60, step: 1, unit: '°' },
       { key: 'overhang', label: 'Свес', type: 'number', min: 0, max: 2, step: 0.05, unit: 'м' },
-      { key: 'auto', label: 'По контуру этажа', type: 'button', action: () => this.auto() },
+      { key: 'auto', label: 'По контуру этажа', short: 'По контуру', icon: 'roof', main: true, type: 'button', action: () => this.auto() },
     ];
+  }
+
+  get precise() {
+    return !!(this.dragging || this.secondTouch);
+  }
+
+  get summary() {
+    return `${ROOF_TYPES[this.settings.type]} · ${this.settings.pitch}°`;
+  }
+
+  undoStep() {
+    if (!this.start) return false;
+    this.cancel();
+    return true;
+  }
+
+  /** Второй палец посреди рисования: первый угол, поставленный прошлым касанием, остаётся. */
+  pointerCancel() {
+    if (!this.secondTouch) return this.dragging && this.cancel();
+    this.secondTouch = false;
+    this.end = this.start;
+    this.render();
   }
 
   get shortHint() {
@@ -32,6 +54,7 @@ export class RoofTool extends Tool {
 
   cancel() {
     this.secondTouch = false;
+    this.dragging = false;
     this.start = null;
     this.end = null;
     this.render();

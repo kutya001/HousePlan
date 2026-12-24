@@ -240,6 +240,63 @@ input[type='checkbox'] {
   font-size: var(--fs-s);
   pointer-events: none;
 }
+/* поле с единицей внутри строки «− поле +» */
+.input-box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+/* кнопки − и + — только там, где работают пальцем */
+.step-btn {
+  display: none;
+}
+@media (max-width: 760px), (max-width: 1180px) and (pointer: coarse) {
+  .has-steps {
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .has-steps:focus-within {
+    border-color: var(--accent);
+  }
+  .has-steps input {
+    padding: 0 24px;
+    border: 0;
+    border-radius: 0;
+    text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .has-steps input:focus {
+    box-shadow: none;
+  }
+  .has-steps .unit {
+    right: 7px;
+  }
+  .step-btn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    border: 0;
+    background: var(--surface-2);
+    color: var(--ink);
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .step-btn:active {
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+  }
+}
 .input-unit-small input {
   width: 84px;
   height: 28px;
@@ -601,6 +658,14 @@ kbd {
   aspect-ratio: 4 / 3;
   border-radius: var(--radius);
 }
+/* размеры под названием — только на телефоне, где картинка и название в одной строке */
+.look-dims {
+  display: none;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-s);
+  font-variant-numeric: tabular-nums;
+}
 .catalog-name {
   font-size: var(--fs-s);
   font-weight: 500;
@@ -915,6 +980,27 @@ kbd {
 }
 .toast-action button:hover {
   background: rgba(127, 127, 127, 0.18);
+}
+
+/* телефон и планшет: внизу под пальцем кнопки — уведомления сверху (место считает feedback.js) */
+@media (max-width: 1180px) {
+  .toasts {
+    top: var(--toasts-top, calc(var(--top-h) + 10px));
+    bottom: auto;
+    transition: top 0.16s var(--ease-out);
+  }
+  .toast {
+    transform: translateY(-6px);
+  }
+  .toast-action button {
+    height: 40px;
+  }
+  /* «Вернуть» читается и на тёмном, и на светлом (тёмная тема) уведомлении */
+  .toast-action button,
+  :root[data-theme='dark'] .toast-action button {
+    color: color-mix(in srgb, var(--accent) 45%, var(--surface));
+    filter: none;
+  }
 }
 
 /* Ошибка запуска */
@@ -1493,6 +1579,11 @@ kbd {
 .catalog-own {
   align-self: flex-start;
   margin-top: 4px;
+}
+
+/* значки вкладок — только на телефоне (mobile.css) */
+.tab-icon {
+  display: none;
 }
 
 /* ── ИИ-помощник (вкладка «ИИ») ─────────────────────────────────────── */
@@ -2335,11 +2426,39 @@ body.walking .stage[data-view='3d'] .mep-view {
     width: auto;
     max-width: none;
   }
+  .mep-tab {
+    min-height: var(--tap);
+    padding: 0 5px;
+  }
+  .mep-close {
+    justify-content: center;
+    min-width: var(--tap);
+  }
   .mep-legend {
     grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    padding: 0 4px;
   }
-  body.has-selection .mep-view {
-    bottom: calc(100px + var(--safe-bottom));
+  .mep-legend li {
+    grid-template-columns: 12px 1fr auto;
+    gap: 6px;
+    line-height: 1.2;
+  }
+  .mep-legend strong {
+    white-space: nowrap;
+  }
+  /* выделили объект — от панели сетей остаются вкладки; под карточкой в 3D она прячется */
+  body.has-selection .mep-legend,
+  body.has-selection .mep-note,
+  body.card3d .mep-view {
+    display: none;
+  }
+  body.mep-on .stage .zoom-ctrl,
+  body.mep-on .stage .hidden-chip {
+    bottom: calc(var(--mep-h, 160px) + 16px);
+  }
+  body.mep-on.has-selection .stage .zoom-ctrl {
+    bottom: calc(var(--sel-h, 104px) + var(--mep-h, 56px) + 24px);
   }
   body.walking .stage .mep-view {
     top: 58px;

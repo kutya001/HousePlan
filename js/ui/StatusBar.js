@@ -62,6 +62,7 @@ export class StatusBar {
           onclick: () => app.editor.fitToContent({ includeSite: !app.state.isPhone }),
         },
         icon('fit', 18),
+        h('span', { class: 'only-phone' }, 'Весь дом'),
       ),
     );
 

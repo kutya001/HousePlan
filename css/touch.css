@@ -1,0 +1,547 @@
+/*
+ * План под пальцем: действия с выделенным, параметры инструмента, подсказки, кнопка «весь дом».
+ */
+
+/* ── Панель действий с выделенным (планшет, телефон) ─────────────────── */
+.selection-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 24px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-float);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(8px);
+  z-index: 14;
+  animation: rise 0.18s var(--ease-out);
+}
+/* планшет: имя, действия, ИИ и «Снять» — одним рядом */
+.sel-head,
+.sel-row {
+  display: contents;
+}
+.sel-ai,
+.sel-close {
+  order: 1;
+}
+.sel-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 10px 0 8px;
+  font-weight: 600;
+  white-space: nowrap;
+  max-width: 34vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sel-btn {
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 56px;
+  height: 48px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sel-btn:hover,
+.sel-btn:active {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.sel-btn.danger {
+  color: var(--danger);
+}
+.sel-btn.primary {
+  color: var(--accent-ink);
+}
+
+/* ── Крестовина: точный сдвиг стрелками ──────────────────────────────── */
+.selection-bar.moving {
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pad-info {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 132px;
+}
+.pad-info .sel-name {
+  flex: none;
+  max-width: none;
+  padding: 4px 4px 0;
+  font-size: var(--fs-m);
+}
+.pad-shift {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 2px 12px;
+  padding: 0 4px;
+  font-size: var(--fs-s);
+  line-height: 1.35;
+}
+.pad-shift b {
+  font-size: var(--fs-l);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--accent-ink);
+}
+.pad-done {
+  align-self: stretch;
+  height: 48px;
+}
+.pad-cross {
+  flex: none;
+  display: grid;
+  grid-template: repeat(3, 52px) / repeat(3, 54px);
+  gap: 4px;
+}
+.pad-arrow,
+.pad-step {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.pad-arrow:active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.pad-arrow.up {
+  grid-area: 1 / 2;
+}
+.pad-arrow.left {
+  grid-area: 2 / 1;
+}
+.pad-arrow.right {
+  grid-area: 2 / 3;
+}
+.pad-arrow.down {
+  grid-area: 3 / 2;
+}
+.pad-arrow.left .icon {
+  rotate: -90deg;
+}
+.pad-arrow.right .icon {
+  rotate: 90deg;
+}
+.pad-arrow.down .icon {
+  rotate: 180deg;
+}
+.pad-step {
+  grid-area: 2 / 2;
+  border-style: dashed;
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  color: var(--ink-2);
+  touch-action: manipulation;
+}
+.pad-step strong {
+  font-size: var(--fs);
+  color: var(--accent-ink);
+  white-space: nowrap;
+}
+/* планшет под пальцем: поля параметров и масштаб — крупнее, чем под мышью */
+@media (pointer: coarse) and (min-width: 761px) and (max-width: 1180px) {
+  .tool-options:not(.brief) {
+    gap: 6px 12px;
+  }
+  .tool-options:not(.brief) :is(select, input, .btn, .seg-btn, .opt-close) {
+    height: 40px;
+    min-width: 40px;
+  }
+  .tool-options:not(.brief) :is(select, input) {
+    font-size: 16px;
+  }
+  .tool-options:not(.brief) .dims-input {
+    width: 96px;
+  }
+  .zoom-ctrl .icon-btn,
+  .zoom-label {
+    min-width: var(--tap);
+    height: var(--tap);
+  }
+  .empty-card .link-btn {
+    min-height: var(--tap);
+  }
+}
+/* планшет: крестовина у правого края — план посередине открыт; масштаб всегда над панелью */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .selection-bar.moving {
+    left: auto;
+    right: 12px;
+    width: 348px;
+    translate: none;
+  }
+  body.has-selection .zoom-ctrl {
+    bottom: calc(var(--sel-h, 58px) + 24px);
+  }
+}
+
+/* ── Лупа под пальцем ───────────────────────────────────────────────── */
+.loupe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  outline: 3px solid var(--surface);
+  box-shadow: 0 0 0 4px var(--accent), var(--shadow-modal);
+  pointer-events: none;
+  z-index: 17;
+}
+
+/* ── Подсказка-«пилюля» ──────────────────────────────────────────────── */
+.hint-pill {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--opt-b, 0px) + 10px);
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(100% - 24px, 480px);
+  padding: 9px 14px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--fs);
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  box-shadow: var(--shadow-float);
+  z-index: 16;
+  animation: rise 0.2s var(--ease-out);
+  cursor: pointer;
+}
+/* телефон на боку: раскрытые параметры занимают всю высоту — подсказке места нет */
+@media (max-height: 520px) {
+  .stage:has(.opt-fields) .hint-pill {
+    display: none;
+  }
+}
+/* в 3D подсказка — под его панелью кнопок */
+.stage[data-view='3d'] .hint-pill {
+  top: 66px;
+}
+
+/* Действия инструмента и поле длины */
+.opt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.opt-length {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.opt-length input {
+  width: 76px;
+  height: 30px;
+}
+
+/* ── Параметры инструмента на телефоне: строка с действиями, поля раскрываются под ней ── */
+.tool-options.brief {
+  top: 8px;
+  left: calc(8px + var(--safe-left));
+  right: calc(8px + var(--safe-right));
+  width: auto;
+  max-width: 460px; /* телефон на боку: справа остаётся план */
+  max-height: calc(100% - 16px);
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 0;
+  padding: 4px;
+  border-radius: 14px;
+}
+.opt-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.opt-head .opt-title {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px 0 8px;
+  font-size: var(--fs-m);
+  line-height: 1.25;
+}
+.opt-head .opt-title > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.opt-head small {
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.opt-btn {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 52px;
+  height: 48px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.opt-btn:active {
+  background: var(--surface-3);
+}
+.opt-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.opt-btn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.opt-btn:disabled {
+  opacity: 0.4;
+}
+.opt-exit {
+  min-width: var(--tap);
+}
+
+.opt-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  margin-top: 4px;
+  padding: 10px 8px 8px;
+  border-top: 1px solid var(--line);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.opt-fields .opt-field,
+.opt-fields .opt-length {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs);
+}
+.opt-fields .opt-label {
+  flex: 0 0 92px;
+  color: var(--ink-2);
+}
+.opt-fields .opt-field select,
+.opt-fields .opt-field .input-unit,
+.opt-fields .opt-field .seg {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+.opt-fields input,
+.opt-fields .opt-field select {
+  height: var(--tap);
+  font-size: 16px;
+}
+.opt-fields .opt-field input,
+.opt-fields .opt-length input {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+}
+.opt-fields .opt-field .seg {
+  flex-wrap: wrap;
+}
+.opt-fields .seg-btn {
+  flex: 1 0 auto;
+  height: var(--tap);
+  padding: 0 10px;
+  font-size: var(--fs);
+  justify-content: center;
+}
+.opt-fields .btn {
+  height: var(--tap);
+}
+.opt-fields .btn:not(.btn-primary) {
+  min-width: var(--tap);
+}
+/* «ширина × глубина» и так подписаны в самих полях */
+.opt-fields .opt-dims .opt-label {
+  display: none;
+}
+/* одни кнопки (размеры участка) — сеткой */
+.opt-fields:not(:has(.opt-label)) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Стартовый экран: крестик сверху — телефон и планшет */
+.empty-close {
+  display: none;
+}
+@media (max-width: 1180px) {
+  .empty-card {
+    position: relative;
+    max-height: 100%;
+    overflow-y: auto;
+  }
+  .empty-close {
+    position: absolute;
+    display: inline-flex;
+    top: 6px;
+    right: 6px;
+    width: var(--tap);
+    height: var(--tap);
+  }
+}
+
+/* ── Телефон ─────────────────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  /* Выделенное: имя с крестиком, ниже — действия во всю ширину */
+  .selection-bar {
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
+    bottom: 8px;
+    translate: none;
+    max-width: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 2px 4px 4px;
+  }
+  .sel-head,
+  .sel-row {
+    display: flex;
+    align-items: center;
+  }
+  .sel-row {
+    gap: 2px;
+  }
+  .sel-row .sel-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 52px;
+    gap: 3px;
+    padding: 0 2px;
+  }
+  .sel-name {
+    flex: 1;
+    max-width: none;
+    padding: 0 8px;
+    font-size: var(--fs-m);
+  }
+  .sel-ai,
+  .sel-close {
+    min-width: var(--tap);
+    height: var(--tap);
+  }
+  .sel-ai {
+    flex-direction: row;
+    gap: 5px;
+    padding: 0 10px;
+    font-size: var(--fs);
+    color: var(--accent-ink);
+  }
+  .sel-close span:not(.icon) {
+    display: none;
+  }
+
+  /* Панель сетей — над панелью выделенного */
+  body.has-selection .stage .mep-view {
+    bottom: calc(var(--sel-h, 104px) + 16px);
+  }
+
+  /* Кнопка «весь дом» вместо зума — масштаб щипком */
+  .zoom-ctrl {
+    right: calc(8px + var(--safe-right));
+    bottom: 8px;
+    padding: 2px;
+  }
+  .zoom-ctrl .zoom-fit {
+    flex-direction: column;
+    gap: 2px;
+    width: auto;
+    min-width: 60px;
+    height: 48px;
+    padding: 0 6px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  body.has-selection .zoom-ctrl {
+    bottom: calc(var(--sel-h, 104px) + 16px);
+  }
+
+  .hint-pill {
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
+    translate: none;
+    width: auto;
+    max-width: none;
+    top: calc(var(--opt-b, 0px) + 8px);
+  }
+
+  /* Стартовый экран: всё видно на самом маленьком телефоне */
+  .empty-state {
+    padding: 8px;
+  }
+  .empty-card {
+    padding: 14px 12px 6px;
+  }
+  .empty-card h2 {
+    margin: 0 44px 4px;
+  }
+  .empty-card > p {
+    margin-bottom: 12px;
+  }
+  .empty-actions {
+    gap: 7px;
+    margin-bottom: 4px;
+  }
+  .empty-action {
+    padding: 8px 12px;
+    min-height: 54px;
+  }
+  .empty-card .link-btn {
+    min-height: var(--tap);
+  }
+}

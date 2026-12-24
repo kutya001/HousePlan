@@ -28,7 +28,9 @@ export class EditCard {
     this.move = null; // { ref, roots, orig, y, dx, dz }
     this.form = null;
     this.el = h('div', { class: 'edit3d', hidden: true });
-    view.container.append(this.el);
+    // спрятанное не должно «потеряться»: в обзоре — напоминание с кнопкой
+    this.chip = h('button', { class: 'hidden-chip', hidden: true, onclick: () => view.hidden.showAll() });
+    view.container.append(this.el, this.chip);
     this._pointer = null; // последняя точка указателя над 3D (клиентские координаты)
     const canvas = view.renderer.domElement;
     canvas.addEventListener('pointermove', (e) => {
@@ -37,8 +39,10 @@ export class EditCard {
     canvas.addEventListener('pointerleave', () => (this._pointer = null));
     const bus = app.bus;
     for (const ev of ['selection:changed', 'walk:changed', 'view:changed', 'layout:changed']) bus.on(ev, () => this.render());
+    for (const ev of ['hidden:changed', 'walk:changed', 'view:changed']) bus.on(ev, () => this._syncChip());
     bus.on('project:changed', ({ reason }) => {
       if (reason === 'gesture') return;
+      this._syncChip();
       if (this.move && !getEntity(app.project, this.move.ref.kind, this.move.ref.id)) this.move = null;
       if (reason === 'undo' || reason === 'redo' || reason === 'load') this.render();
       else if (this._key() !== this.key) this.render();
@@ -64,6 +68,8 @@ export class EditCard {
     this.key = this._key();
     this.form = null;
     this.el.hidden = !this.shown;
+    document.body.classList.toggle('card3d', this.shown); // подсказки прогулки уступают ей место
+    document.body.classList.toggle('card3d-form', this.shown && this.open);
     if (!this.shown) {
       if (this.move) this.cancelMove();
       return;
@@ -97,10 +103,16 @@ export class EditCard {
     if (one && MOVABLE.has(one.kind)) actions.push(btn('hand', 'Двигать', () => this.startMove(one)));
     if (!one || ['item', 'stair', 'roof', 'wall', 'zone'].includes(one.kind)) actions.push(btn('rotate', '90°', () => c.rotateSelection(90)));
     if (!one || one.kind !== 'opening') actions.push(btn('copy', 'Копия', () => c.duplicate()));
-    actions.push(btn('spark', 'ИИ', () => app.ui.side.ai.ask({ selection: sel.map((s) => ({ kind: s.kind, id: s.id })) })));
+    if (sel.every((s) => this.view.hidden.can(s))) actions.push(btn('eyeOff', 'Скрыть', () => this.view.hidden.hide(sel)));
     actions.push(btn('trash', 'Удалить', () => c.deleteSelection(), 'danger'));
     this.el.append(
-      h('div', { class: 'edit3d-head' }, h('strong', {}, title), h('button', { class: 'edit3d-x', 'aria-label': 'Снять выделение', onclick: () => app.state.clearSelection() }, icon('close', 16))),
+      h(
+        'div',
+        { class: 'edit3d-head' },
+        h('strong', {}, title),
+        h('button', { class: 'edit3d-ai', 'aria-label': 'Попросить ИИ изменить', 'data-tip': 'Попросить ИИ изменить', onclick: () => app.ui.side.ai.ask({ selection: sel.map((s) => ({ kind: s.kind, id: s.id })) }) }, icon('spark', 16), 'ИИ'),
+        h('button', { class: 'edit3d-x', 'aria-label': 'Снять выделение', onclick: () => app.state.clearSelection() }, icon('close', 16)),
+      ),
       h('div', { class: 'edit3d-row' }, actions),
     );
     if (one && this.open) {
@@ -112,6 +124,12 @@ export class EditCard {
       });
       this.el.append(h('div', { class: 'edit3d-form' }, this.form.el));
     }
+  }
+
+  _syncChip() {
+    const n = this.view.hidden.count;
+    this.chip.hidden = !n || this.view.walking || !this.view.visible;
+    this.chip.textContent = `Скрыто: ${n} · показать`;
   }
 
   toggle() {

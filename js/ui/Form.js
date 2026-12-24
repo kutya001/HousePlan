@@ -3,17 +3,68 @@
  * renderForm возвращает { el, refresh } — refresh обновляет значения,
  * не трогая поле, в котором сейчас стоит курсор.
  */
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 
 let uidCounter = 0;
+
+/** Удержание − и +: пауза до повтора и между шагами (мс); после стольких шагов шаг растёт в 5 раз. */
+const HOLD = { delay: 420, every: 80, boostAfter: 12, boost: 5 };
+
+/**
+ * Кнопки − и + по бокам числового поля (телефон и планшет, видимость — в css/components.css).
+ * Нажатие — один шаг, удержание повторяет; прокрутка, начатая с кнопки, ничего не меняет.
+ * @param step(n) — сдвинуть значение на n шагов поля, пока кнопку держат
+ * @param done(n) — закончить: n шагов одним нажатием, 0 — кнопку отпустили после удержания
+ */
+function stepButton(ic, label, dir, { step, done }) {
+  let timer = null;
+  let count = 0;
+  let button = null;
+  const stop = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (count) done(0);
+  };
+  const repeat = () => {
+    if (!button.isConnected) return stop(); // форму перестроили под пальцем
+    count++;
+    step(dir * (count > HOLD.boostAfter ? HOLD.boost : 1));
+    timer = setTimeout(repeat, HOLD.every);
+  };
+  button = h(
+    'button',
+    {
+      type: 'button',
+      class: 'step-btn',
+      'aria-label': label,
+      onpointerdown: (e) => {
+        if (e.button) return;
+        count = 0;
+        timer = setTimeout(repeat, HOLD.delay);
+      },
+      onpointerup: stop,
+      onpointercancel: stop,
+      onpointerleave: stop,
+      oncontextmenu: (e) => e.preventDefault(),
+      onclick: () => {
+        if (!count) done(dir);
+        count = 0;
+      },
+    },
+    icon(ic, 18),
+  );
+  return button;
+}
 
 /**
  * @param fields — описание полей
  * @param getTarget — () => объект, который редактируем (актуальный)
  * @param getProject — () => проект
  * @param onChange — (field, value) => void
+ * @param live — { change(field, value), end(field) }: значение меняется на глазах, пока держат − или +,
+ *               а в историю попадает одним шагом; без него правка применяется, когда кнопку отпустили
  */
-export function renderForm(fields, getTarget, getProject, onChange) {
+export function renderForm(fields, getTarget, getProject, onChange, live = null) {
   const el = h('div', { class: 'form' });
   const bindings = [];
   for (const f of fields) {
@@ -63,7 +114,33 @@ export function renderForm(fields, getTarget, getProject, onChange) {
         const v = read();
         if (v !== undefined) onChange(f, v);
       });
-      control = h('div', { class: 'input-unit' }, input, f.unit ? h('span', { class: 'unit' }, f.unit) : null);
+      // пустое поле («как у этажа») считает от запасного значения base; без него кнопок нет
+      const shift = (n) => {
+        const from = read() ?? f.base?.(getTarget(), getProject());
+        if (from == null) return undefined;
+        const v = Math.round((from + n * (f.step ?? 0.01)) * 1000) / 1000;
+        write(Math.min(f.max ?? v, Math.max(f.min ?? v, v)));
+        return read();
+      };
+      const steps = {
+        step: (n) => {
+          const v = shift(n);
+          if (v !== undefined) live?.change(f, v);
+        },
+        done: (n) => {
+          const v = n ? shift(n) : read();
+          if (n || !live) v !== undefined && onChange(f, v);
+          else live.end(f);
+        },
+      };
+      const canStep = !f.allowEmpty || !!f.base;
+      control = h(
+        'div',
+        { class: `input-unit ${canStep ? 'has-steps' : ''}` },
+        canStep && stepButton('minus', 'Меньше', -1, steps),
+        h('span', { class: 'input-box' }, input, f.unit ? h('span', { class: 'unit' }, f.unit) : null),
+        canStep && stepButton('plus', 'Больше', 1, steps),
+      );
       bindings.push({ control: input, write: () => write(f.get(getTarget(), getProject())) });
     } else if (f.type === 'select') {
       const opts = typeof f.options === 'function' ? f.options(target, getProject()) : f.options;

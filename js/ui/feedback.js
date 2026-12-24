@@ -1,5 +1,17 @@
 /** Всплывающие уведомления и модальные окна. */
 import { h, icon } from './dom.js';
+import { onBack } from './dismiss.js';
+
+/** Что занимает верх экрана телефона: шапка, параметры инструмента, подсказка, кнопки прогулки, шторка на весь экран. */
+const TOP_BARS = ['#topbar', '#tool-options', '#hint-pill', '.walk-top', '.sheet-full .sheet-head'];
+
+/** Телефон и планшет: уведомления — сверху, под всем, что там уже есть; внизу под пальцем кнопки. */
+function placeToasts(root) {
+  const bottoms = TOP_BARS.map((q) => document.querySelector(q)?.getBoundingClientRect())
+    .filter((r) => r?.height && r.top < window.innerHeight * 0.35)
+    .map((r) => r.bottom);
+  root.style.setProperty('--toasts-top', `${Math.round(Math.max(0, ...bottoms)) + 8}px`);
+}
 
 export function createToaster(root) {
   /**
@@ -32,7 +44,11 @@ export function createToaster(root) {
     }
     root.append(el);
     while (root.children.length > 3) root.firstChild.remove();
-    requestAnimationFrame(() => el.classList.add('show'));
+    requestAnimationFrame(() => {
+      placeToasts(root);
+      el.classList.add('show');
+    });
+    setTimeout(() => placeToasts(root), 160); // полоса инструмента и подсказка могли появиться следом
     timer = setTimeout(hide, opts.duration ?? (opts.action ? 5200 : kind === 'warn' ? 3800 : 2600));
   };
 }
@@ -50,6 +66,7 @@ export function openModal(app, { title, content, actions = [], wide = false, onC
   const close = () => {
     overlay.remove();
     app.modalOpen = false;
+    forget();
     document.removeEventListener('keydown', onKey, true);
     prevFocus?.focus?.();
     onClose?.();
@@ -82,6 +99,7 @@ export function openModal(app, { title, content, actions = [], wide = false, onC
   const overlay = h('div', { class: 'modal-overlay', onmousedown: (e) => e.target === overlay && close() }, dialog);
   const onKey = (e) => {
     if (e.key === 'Escape') {
+      e.preventDefault(); // иначе браузер этим же Escape закроет и шторку под окном
       e.stopPropagation();
       close();
     }
@@ -89,6 +107,7 @@ export function openModal(app, { title, content, actions = [], wide = false, onC
   document.addEventListener('keydown', onKey, true);
   root.append(overlay);
   app.modalOpen = true;
+  const forget = onBack(app, close);
   requestAnimationFrame(() => (dialog.querySelector('[autofocus], .btn-primary, input, button') || dialog).focus());
   return { close, body };
 }

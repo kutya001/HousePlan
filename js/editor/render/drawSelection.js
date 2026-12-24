@@ -1,11 +1,9 @@
 /** Выделение, подсветка под курсором и ручки редактирования. */
-import { planRect } from '../../model/layers.js';
 import { THEME } from './theme.js';
 import { getEntity } from '../../model/project.js';
 import { rectCorners, mul, add } from '../../core/geometry.js';
 import { computeHandles, entityOutline } from '../handles.js';
 import { openingFrame } from './drawOpenings.js';
-import { roofGeometry } from '../../geometry/roofGeometry.js';
 import { dimLine } from './drawDimensions.js';
 
 export function drawSelection(ctx, r) {
@@ -21,28 +19,18 @@ export function drawSelection(ctx, r) {
 function outlineRef(ctx, r, ref, { color, width, fill, selected }) {
   const e = getEntity(r.project, ref.kind, ref.id);
   if (!e) return;
-  let poly = null;
-  if (ref.kind === 'wall') poly = r.geoms.get(e.id)?.poly;
-  else if (ref.kind === 'opening') {
-    const g = r.geoms.get(e.wallId);
-    if (!g) return;
+  // стена или проём другого этажа (выбраны в 3D) на плане не видны
+  const g = ref.kind === 'wall' ? r.geoms.get(e.id) : ref.kind === 'opening' ? r.geoms.get(e.wallId) : null;
+  if (!g && (ref.kind === 'wall' || ref.kind === 'opening')) return;
+  const poly = entityOutline(r.editor, ref);
+  if (ref.kind === 'opening' && selected) {
+    // расстояния до концов стены
     const f = openingFrame(g, e);
-    poly = f.poly;
-    if (selected) {
-      // расстояния до концов стены
-      const nn = mul(g.n, g.half);
-      dimLine(ctx, r, add(g.a, nn), add(f.A0, nn), g.n, 18, true);
-      dimLine(ctx, r, add(f.A1, nn), add(g.b, nn), g.n, 18, true);
-      dimLine(ctx, r, add(f.A0, mul(nn, -1)), add(f.A1, mul(nn, -1)), mul(g.n, -1), 18, true);
-    }
-  } else if (ref.kind === 'item') {
-    const pr = planRect(e, r.px(1));
-    poly = rectCorners(pr.x, pr.y, pr.w, pr.d, pr.rotation);
+    const nn = mul(g.n, g.half);
+    dimLine(ctx, r, add(g.a, nn), add(f.A0, nn), g.n, 18, true);
+    dimLine(ctx, r, add(f.A1, nn), add(g.b, nn), g.n, 18, true);
+    dimLine(ctx, r, add(f.A0, mul(nn, -1)), add(f.A1, mul(nn, -1)), mul(g.n, -1), 18, true);
   }
-  else if (ref.kind === 'stair') poly = entityOutline(r.editor, ref);
-  else if (ref.kind === 'roof') poly = roofGeometry(e, 0).plan.outline;
-  else if (ref.kind === 'room' || ref.kind === 'zone') poly = e.points;
-  else if (ref.kind === 'site') poly = r.project.site.boundary;
   if (!poly) return;
   ctx.save();
   r.path(ctx, poly);
@@ -77,6 +65,14 @@ function drawHandles(ctx, r, handles) {
       ctx.lineWidth = r.px(1.2);
       ctx.stroke();
     } else if (h.type === 'resize') {
+      if (h.anchor) {
+        ctx.beginPath();
+        ctx.moveTo(h.anchor.x, h.anchor.y);
+        ctx.lineTo(h.pos.x, h.pos.y);
+        ctx.strokeStyle = THEME.accent;
+        ctx.lineWidth = r.px(1.2);
+        ctx.stroke();
+      }
       const s = r.px(9 * r.hs);
       ctx.fillStyle = THEME.handleFill;
       ctx.strokeStyle = THEME.accent;

@@ -20,6 +20,8 @@ export class MepView {
     this._routes = null;
     this.el = h('section', { class: 'mep-view', hidden: true, 'aria-label': 'Просмотр инженерных сетей' });
     stage.append(this.el);
+    // высота панели — чтобы кнопки у нижнего края телефона встали над ней
+    new ResizeObserver(() => document.body.style.setProperty('--mep-h', `${this.el.offsetHeight}px`)).observe(this.el);
     const { bus } = app;
     bus.on('project:changed', ({ reason }) => {
       this._routes = null;

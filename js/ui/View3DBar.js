@@ -1,10 +1,14 @@
-/** Кнопки поверх 3D-вида: камера, прогулка, разрез по этажу, слои. */
+/**
+ * Кнопки поверх 3D-вида: камера, прогулка, разрез по этажу, слои.
+ * На телефоне полосы нет — те же действия и переключатели в нижней панели (Toolbar.js → BottomBar).
+ */
 import { h, icon } from './dom.js';
 import { openMenu } from './ContextMenu.js';
 import { SPAWN_MODES } from '../model/defaults.js';
 import { SunPanel } from './SunPanel.js';
 
-const TOGGLES = [
+/** Переключатели вида: [настройка, значок, подпись, пояснение]. */
+export const VIEW3D_TOGGLES = [
   ['cutaway', 'cut', 'Разрез', 'Скрыть этажи выше активного и его крышу'],
   ['roofs3d', 'roof', 'Крыши', 'Показывать крыши'],
   ['furniture3d', 'sofa', 'Мебель', 'Показывать мебель и объекты участка'],
@@ -12,17 +16,39 @@ const TOGGLES = [
   ['shadows', 'sun', 'Тени', 'Тени от солнца'],
 ];
 
+/** Действия 3D-вида — общие для полосы над 3D и нижней панели телефона. */
+export const VIEW3D_ACTIONS = {
+  frame: { icon: 'fit', label: 'Весь дом', tip: 'Показать весь дом (двойной клик — к выделенному)', run: (app) => app.view3d?.frame() },
+  top: { icon: 'top', label: 'Сверху', run: (app) => app.view3d?.topView() },
+  walk: {
+    icon: 'person',
+    label: 'Прогулка',
+    tip: 'Пройтись манекеном 170 см: появится у входа на участке, можно войти в дом, подняться по лестнице, сесть, открыть двери',
+    run: (app) => app.walk(),
+  },
+  furnish: { icon: 'sofa', label: 'Обставить', tip: 'Поставить мебель прямо в 3D: выберите в каталоге или перетащите в комнату', run: (app) => app.furnish3D() },
+  mep: { icon: 'xray', label: 'Рентген', tip: 'Электрика, вода, отопление сквозь стены', run: (app, anchor) => app.ui.mep.menu(anchor), on: (app) => !!app.state.settings.mepView },
+  sun: { icon: 'clock', label: 'Солнце', tip: 'Солнце по дате и времени, тени, север', run: (app) => app.ui.view3dBar.sun.toggle(), on: (app) => !!app.state.settings.sunReal },
+  ruler: { icon: 'ruler', label: 'Рулетка', tip: 'Измерить расстояние между двумя точками', run: (app) => app.view3d?.ruler.toggle(), on: (app) => !!app.view3d?.ruler.active },
+  shot: { icon: 'image', label: 'Снимок', tip: 'Сохранить картинку 3D-вида', run: (app) => app.file.export3DPNG() },
+  spawn: { icon: 'pin', label: 'Где появиться', tip: 'Где появиться манекену', run: (app, anchor) => app.ui.view3dBar.spawnMenu(anchor) },
+};
+
 export class View3DBar {
   constructor(app, root) {
     this.app = app;
     const btn = (ic, label, fn, tip) => h('button', { class: 'v3-btn', 'data-tip': tip || label, 'aria-label': label, onclick: fn }, icon(ic, 18), h('span', {}, label));
-    this.walkBtn = btn('person', 'Прогулка', () => this._walk(), 'Пройтись манекеном 170 см: появится у входа на участке, можно войти в дом, подняться по лестнице, сесть, открыть двери');
+    const act = (id) => {
+      const a = VIEW3D_ACTIONS[id];
+      return btn(a.icon, a.label, (e) => a.run(app, e.currentTarget), a.tip);
+    };
+    this.walkBtn = act('walk');
     this.spawnBtn = h(
       'button',
-      { class: 'v3-btn v3-more', 'aria-label': 'Где появиться манекену', 'data-tip': 'Где появиться манекену', onclick: () => this._spawnMenu() },
+      { class: 'v3-btn v3-more', 'aria-label': 'Где появиться манекену', 'data-tip': 'Где появиться манекену', onclick: (e) => this.spawnMenu(e.currentTarget) },
       icon('chevronDown', 16),
     );
-    this.toggles = TOGGLES.map(([key, ic, label, tip]) => {
+    this.toggles = VIEW3D_TOGGLES.map(([key, ic, label, tip]) => {
       const b = btn(ic, label, () => app.state.setSetting(key, !app.state.settings[key]), tip);
       b.classList.add('toggle');
       b.dataset.key = key;
@@ -32,23 +58,23 @@ export class View3DBar {
       h(
         'div',
         { class: 'v3-group' },
-        btn('fit', 'Весь дом', () => app.view3d?.frame(), 'Показать весь дом (двойной клик — к выделенному)'),
-        btn('top', 'Сверху', () => app.view3d?.topView()),
+        act('frame'),
+        act('top'),
         h('div', { class: 'v3-split' }, this.walkBtn, this.spawnBtn),
       ),
       h(
         'div',
         { class: 'v3-group' },
-        btn('sofa', 'Обставить', () => app.furnish3D(), 'Поставить мебель прямо в 3D: выберите в каталоге или перетащите в комнату'),
-        (this.mepBtn = btn('xray', 'Рентген', () => app.ui.mep.menu(this.mepBtn), 'Электрика, вода, отопление сквозь стены')),
+        act('furnish'),
+        (this.mepBtn = act('mep')),
       ),
       h('div', { class: 'v3-group' }, this.toggles),
       h(
         'div',
         { class: 'v3-group' },
-        (this.sunBtn = btn('clock', 'Солнце', () => this.sun.toggle(), 'Солнце по дате и времени, тени, север')),
-        (this.rulerBtn = btn('ruler', 'Рулетка', () => app.view3d?.ruler.toggle(), 'Измерить расстояние между двумя точками')),
-        btn('image', 'Снимок', () => app.file.export3DPNG(), 'Сохранить картинку 3D-вида'),
+        (this.sunBtn = act('sun')),
+        (this.rulerBtn = act('ruler')),
+        act('shot'),
       ),
     );
     this.sunBtn.dataset.sunToggle = '1';
@@ -57,37 +83,23 @@ export class View3DBar {
       this.rulerBtn.setAttribute('aria-pressed', String(active));
     });
     this.sun = new SunPanel(app, root.parentElement);
-    this.walkHint = h('div', { class: 'walk-hint', hidden: true });
-    root.parentElement.append(this.walkHint);
     app.bus.on('settings:changed', () => this.sync());
     app.bus.on('sun:changed', () => this.sunBtn.classList.toggle('active', !!app.state.settings.sunReal));
     app.bus.on('walk:changed', ({ walking }) => {
-      this.walkHint.textContent = app.state.coarse
-        ? 'Джойстик — идти (до края — бегом), палец по экрану — оглядеться, касание — выбрать объект'
-        : app.state.settings.walkLock
-          ? 'Кликните по 3D — мышь станет взглядом. Клик — выбрать предмет, B — каталог, Esc или M — вернуть курсор'
-          : 'Тяните мышью — осмотреться, клик — выбрать объект и править его. Двери открываются сами, если в них упереться';
-      this.walkHint.hidden = !walking;
       document.body.classList.toggle('walking', walking);
       this.walkBtn.classList.toggle('active', walking);
-      clearTimeout(this._hintTimer);
-      if (walking) this._hintTimer = setTimeout(() => (this.walkHint.hidden = true), 7000);
     });
     this.sync();
   }
 
-  _walk() {
-    this.app.walk();
-  }
-
   /** Выбор точки появления манекена. */
-  _spawnMenu() {
+  spawnMenu(anchor) {
     const { app } = this;
     const cur = app.state.settings.walkSpawn || 'entrance';
     const hasPoint = !!app.project.site?.spawn;
     const icons = { entrance: 'home', inside: 'room', point: 'pin' };
     openMenu(app, {
-      anchor: this.spawnBtn,
+      anchor,
       title: 'Где появиться манекену',
       sheet: app.state.isPhone,
       items: [
@@ -105,7 +117,7 @@ export class View3DBar {
           },
         })),
         { separator: true },
-        { label: 'Начать прогулку', icon: 'person', onClick: () => this._walk() },
+        { label: 'Начать прогулку', icon: 'person', onClick: () => app.walk() },
       ],
     });
   }

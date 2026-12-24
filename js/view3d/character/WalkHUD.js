@@ -1,72 +1,88 @@
 /**
- * Интерфейс прогулки поверх 3D: подсказка действия рядом (дверь, диван, кровать),
- * переключатель камеры, «потолок», выход; на сенсорных экранах — джойстик и кнопки.
+ * Интерфейс прогулки поверх 3D: выход, камера, подсказка действия рядом (дверь, диван, кровать);
+ * на сенсорных экранах — джойстик и кнопки. Панель «Вид» убирает то, что мешает: кнопки и
+ * подсказки с экрана, мебель, двери и верхние этажи — из дома. «Скрыть кнопки» — пустой экран:
+ * остаётся только глазок в углу, который всё возвращает.
  */
-import { h, icon } from '../../ui/dom.js';
+import { h, icon, clear } from '../../ui/dom.js';
+
+const R = 50; // ход джойстика, px
 
 export class WalkHUD {
   /**
    * @param host — контейнер панели 3D
-   * @param handlers { exit, toggleCamera, toggleCeiling, action, jump, sit, lie, run(on), move(x, y), respawn }
+   * @param opts.handlers { exit, toggleCamera, action, jump, sit, lie, run(on), move(x, y), respawn, lock, catalog, clean(on) }
+   * @param opts.ui() → { joystick, buttons, hints } — что оставить на экране (из настроек)
+   * @param opts.panel() → разделы панели «Вид»: [{ title, items: [{ id, label, icon, on?, run }] }]
    */
-  constructor(host, { touch, handlers }) {
+  constructor(host, { touch, handlers, ui, panel }) {
     this.touch = touch;
     this.handlers = handlers;
+    this.ui = ui;
+    this.panelItems = panel;
+    this.clean = false;
     const hd = handlers;
-    this.camBtn = h('button', { class: 'btn walk-btn', onclick: () => hd.toggleCamera(), 'aria-label': 'Камера', 'data-tip': 'Вид из глаз / со спины (V)' }, icon('eye', 16), h('span', {}, 'Из глаз'));
-    this.ceilBtn = h('button', { class: 'btn walk-btn', onclick: () => hd.toggleCeiling(), 'aria-label': 'Этажи выше', 'data-tip': 'Показать или скрыть этажи выше манекена' }, icon('cut', 16), h('span', {}, 'Этажи выше'));
-    const exit = h('button', { class: 'btn walk-btn walk-exit', onclick: () => hd.exit(), 'aria-label': 'Выйти из прогулки', 'data-tip': 'Выйти из прогулки (Esc)' }, icon('close', 16), h('span', {}, 'Выйти'));
-    const home = h('button', { class: 'btn walk-btn walk-home', onclick: () => hd.respawn(), 'aria-label': 'В точку появления', 'data-tip': 'Вернуться в точку появления (R)' }, icon('pin', 16), h('span', {}, 'В начало'));
-    this.lockBtn = touch ? null : h('button', { class: 'btn walk-btn walk-lock', onclick: () => hd.lock(), 'aria-label': 'Захват мыши', 'data-tip': 'Захват мыши: смотреть без зажатой кнопки (M)' }, icon('mouse', 16), h('span', {}, 'Мышь'));
-    const add = h('button', { class: 'btn walk-btn', onclick: () => hd.catalog(), 'aria-label': 'Поставить предмет', 'data-tip': 'Поставить предмет из каталога (B)' }, icon('sofa', 16), h('span', {}, 'Предмет'));
-    this.prompt = h('button', { class: 'walk-prompt', hidden: true, onclick: () => hd.action() });
+    const btn = (cls, ic, label, tip, fn) => h('button', { class: `btn walk-btn ${cls}`, onclick: fn, 'aria-label': tip, 'data-tip': tip }, icon(ic, 18), h('span', {}, label));
+    const exit = btn('walk-exit', 'close', 'Выйти', 'Выйти из прогулки (Esc)', () => hd.exit());
+    this.camBtn = btn('walk-cam', 'eye', 'Из глаз', 'Вид из глаз / со спины (V)', () => hd.toggleCamera());
+    const add = btn('walk-add', 'sofa', 'Предмет', 'Поставить предмет из каталога (B)', () => hd.catalog());
+    this.lockBtn = touch ? null : btn('walk-lock', 'mouse', 'Мышь', 'Захват мыши: смотреть без зажатой кнопки (M)', () => hd.lock());
+    this.viewBtn = btn('walk-view', 'settings', 'Вид', 'Убрать, что мешает: кнопки, мебель, двери', () => this.togglePanel());
+    this.viewBtn.append((this.badge = h('i', { class: 'walk-badge', hidden: true })));
+    const hide = btn('walk-hide', 'eyeOff', 'Скрыть', 'Скрыть все кнопки (H)', () => this.setClean(true));
     this.status = h('div', { class: 'walk-status' });
-    const children = [h('div', { class: 'walk-top' }, this.status, h('div', { class: 'walk-top-btns' }, home, add, this.lockBtn, this.ceilBtn, this.camBtn, exit)), this.prompt];
-    if (touch) {
-      children.push(this._joystick());
-      const ab = (name, ic, label, fn, cls = '') => h('button', { class: `walk-act ${cls}`, 'data-act': name, 'aria-label': label, onpointerdown: (e) => (e.stopPropagation(), fn()) }, icon(ic, 22), h('span', {}, label));
-      this.runBtn = ab('run', 'run', 'Бег', () => {
-        this.running = !this.running;
-        this.runBtn.classList.toggle('active', this.running);
-        hd.run(this.running);
-      });
-      this.useBtn = ab('use', 'hand', 'Действие', () => hd.action(), 'primary');
-      children.push(
-        h(
-          'div',
-          { class: 'walk-actions' },
-          ab('sit', 'chair', 'Сесть', () => hd.sit()),
-          ab('lie', 'bed', 'Лечь', () => hd.lie()),
-          this.runBtn,
-          this.useBtn,
-          ab('jump', 'jump', 'Прыжок', () => hd.jump(), 'big'),
-        ),
-      );
-    } else {
-      // подсказка по клавишам: через 12 секунд сворачивается в значок, наведение — раскрывает
-      const keys = [
-        ['W A S D', 'идти'],
-        ['Shift', 'бег'],
-        ['Пробел', 'прыжок / залезть'],
-        ['E', 'дверь, сесть, лечь'],
-        ['C', 'сесть'],
-        ['Z', 'лечь'],
-        ['V', 'вид из глаз'],
-        ['R', 'в точку появления'],
-        ['M', 'захват мыши'],
-        ['клик', 'выбрать предмет'],
-        ['G', 'взять выбранное'],
-        ['B', 'каталог'],
-        ['колесо', 'ближе / дальше'],
-        ['Esc', 'курсор, ещё раз — выйти'],
-      ];
-      this.keysEl = h('div', { class: 'walk-keys', title: 'Управление' }, ...keys.map(([k, t]) => h('span', { class: 'walk-key' }, h('kbd', {}, k), t)));
-      this.cross = h('div', { class: 'walk-cross', hidden: true, 'aria-hidden': 'true' });
-      children.push(this.keysEl, this.cross);
-      this._keysTimer = setTimeout(() => this.keysEl.classList.add('collapsed'), 12000);
-    }
+    this.prompt = h('button', { class: 'walk-prompt', hidden: true, onclick: () => hd.action() });
+    this.panel = h('section', { class: 'walk-panel', hidden: true, 'aria-label': 'Что показывать в прогулке' });
+    this.restore = h('button', { class: 'walk-restore', hidden: true, 'aria-label': 'Вернуть кнопки (H)', 'data-tip': 'Вернуть кнопки (H)', onclick: () => this.setClean(false) }, icon('eye', 20));
+    this.hint = h('div', { class: 'walk-hint', hidden: true });
+    const children = [h('div', { class: 'walk-top' }, h('div', { class: 'walk-left' }, touch ? exit : null, this.status), h('div', { class: 'walk-top-btns' }, add, this.lockBtn, this.camBtn, this.viewBtn, hide, touch ? null : exit)), this.prompt, this.hint];
+    if (touch) children.push(...this._touchControls());
+    else children.push(...this._desktopHelp());
+    children.push(this.panel, this.restore);
     this.el = h('div', { class: `walk-overlay ${touch ? 'touch' : ''}` }, children);
     host.append(this.el);
+    this.sync();
+  }
+
+  _touchControls() {
+    const hd = this.handlers;
+    const ab = (name, ic, label, fn, cls = '') => h('button', { class: `walk-act ${cls}`, 'data-act': name, 'aria-label': label, onpointerdown: (e) => (e.stopPropagation(), fn()) }, icon(ic, 22), h('span', {}, label));
+    this.runBtn = ab('run', 'run', 'Бег', () => {
+      this.running = !this.running;
+      this.runBtn.classList.toggle('active', this.running);
+      hd.run(this.running);
+    });
+    this.useBtn = ab('use', 'hand', 'Действие', () => hd.action(), 'primary');
+    this.actions = h('div', { class: 'walk-actions' }, this.useBtn, this.runBtn, ab('jump', 'jump', 'Прыжок', () => hd.jump()));
+    // кружок под пальцем, когда джойстик убран с экрана
+    this.float = h('div', { class: 'joystick-float', hidden: true, 'aria-hidden': 'true' }, h('div', { class: 'joystick-knob' }));
+    this.pad = this._joystick();
+    return [this.pad, this.float, this.actions];
+  }
+
+  /** Подсказка по клавишам: через 12 секунд сворачивается в значок, наведение — раскрывает. */
+  _desktopHelp() {
+    const keys = [
+      ['W A S D', 'идти'],
+      ['Shift', 'бег'],
+      ['Пробел', 'прыжок / залезть'],
+      ['E', 'дверь, сесть, лечь'],
+      ['C', 'сесть'],
+      ['Z', 'лечь'],
+      ['V', 'вид из глаз'],
+      ['R', 'в точку появления'],
+      ['M', 'захват мыши'],
+      ['клик', 'выбрать предмет'],
+      ['G', 'взять выбранное'],
+      ['B', 'каталог'],
+      ['H', 'скрыть кнопки'],
+      ['колесо', 'ближе / дальше'],
+      ['Esc', 'курсор, ещё раз — выйти'],
+    ];
+    this.keysEl = h('div', { class: 'walk-keys', title: 'Управление' }, ...keys.map(([k, t]) => h('span', { class: 'walk-key' }, h('kbd', {}, k), t)));
+    this.cross = h('div', { class: 'walk-cross', hidden: true, 'aria-hidden': 'true' });
+    this._keysTimer = setTimeout(() => this.keysEl.classList.add('collapsed'), 12000);
+    return [this.keysEl, this.cross];
   }
 
   _joystick() {
@@ -74,18 +90,10 @@ export class WalkHUD {
     const knob = h('div', { class: 'joystick-knob' });
     pad.append(knob);
     let active = null;
-    const R = 50;
     const update = (e) => {
       const r = pad.getBoundingClientRect();
-      let dx = e.clientX - (r.left + r.width / 2);
-      let dy = e.clientY - (r.top + r.height / 2);
-      const len = Math.hypot(dx, dy);
-      if (len > R) {
-        dx = (dx / len) * R;
-        dy = (dy / len) * R;
-      }
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      this.handlers.move(dx / R, -dy / R);
+      const p = this._stick(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+      knob.style.transform = `translate(${p.x}px, ${p.y}px)`;
     };
     pad.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -105,17 +113,133 @@ export class WalkHUD {
     return pad;
   }
 
+  /** Отклонение пальца от центра, px → ход манекена. */
+  _stick(dx, dy) {
+    const k = Math.min(1, R / (Math.hypot(dx, dy) || 1));
+    this.handlers.move((dx * k) / R, (-dy * k) / R);
+    return { x: dx * k, y: dy * k };
+  }
+
+  /** Джойстика на экране нет: идти можно, ведя пальцем в левой части экрана. */
+  get floating() {
+    return this.touch && (this.clean || !this.ui().joystick);
+  }
+
+  /** Кружок под пальцем: (x, y) — где начали, (dx, dy) — куда увели; без аргументов — убрать. */
+  moveFloat(x, y, dx, dy) {
+    if (!this.float) return;
+    if (x == null) {
+      this.float.hidden = true;
+      this.handlers.move(0, 0);
+      return;
+    }
+    const r = this.el.getBoundingClientRect();
+    this.float.hidden = false;
+    this.float.style.left = `${x - r.left}px`;
+    this.float.style.top = `${y - r.top}px`;
+    const p = this._stick(dx, dy);
+    this.float.firstChild.style.transform = `translate(${p.x}px, ${p.y}px)`;
+  }
+
+  // ── Что на экране ──
+
+  /** Пустой экран: всё скрыто, кроме глазка в углу. */
+  setClean(on) {
+    if (this.clean === on) return;
+    this.clean = on;
+    this.togglePanel(false);
+    this.sync();
+    this.handlers.clean(on);
+    // на компьютере фокус на спрятанной кнопке ловил бы пробел
+    document.activeElement?.blur?.();
+  }
+
+  togglePanel(on = this.panel.hidden) {
+    this.panel.hidden = !on;
+    this.viewBtn.classList.toggle('active', on);
+    this.viewBtn.setAttribute('aria-expanded', String(on));
+    if (on) {
+      this.tip('');
+      this.renderPanel();
+    }
+    this.handlers.panel?.(on);
+  }
+
+  renderPanel() {
+    if (this.panel.hidden) return;
+    const top = this.panel.scrollTop;
+    clear(this.panel);
+    this.panel.append(h('div', { class: 'walk-panel-head' }, h('strong', {}, 'Что показывать'), h('button', { class: 'icon-btn', 'aria-label': 'Закрыть', onclick: () => this.togglePanel(false) }, icon('close', 18))));
+    for (const s of this.panelItems()) {
+      const tiles = s.items.filter(Boolean).map((it) => {
+        const toggle = it.on !== undefined;
+        return h(
+          'button',
+          {
+            class: `walk-tile ${it.on ? 'on' : ''} ${toggle ? '' : 'plain'}`,
+            dataset: { id: it.id },
+            'aria-pressed': toggle ? String(!!it.on) : null,
+            onclick: () => {
+              it.run();
+              if (toggle || it.stay) this.renderPanel();
+              else this.togglePanel(false);
+            },
+          },
+          icon(it.icon, 20),
+          h('span', {}, it.label),
+        );
+      });
+      if (tiles.length) this.panel.append(h('h3', {}, s.title), h('div', { class: 'walk-tiles' }, tiles));
+    }
+    this.panel.scrollTop = top;
+  }
+
+  /** Привести экран в соответствие с настройками. */
+  sync() {
+    const ui = this.ui();
+    const { el, clean } = this;
+    el.classList.toggle('clean', clean);
+    this.restore.hidden = !clean;
+    if (this.pad) this.pad.hidden = clean || !ui.joystick;
+    if (this.actions) this.actions.hidden = clean || !ui.buttons;
+    this.status.hidden = clean || !ui.hints;
+    if (this.keysEl) this.keysEl.hidden = clean || !ui.hints;
+    if (clean || !ui.hints) this.tip('');
+    this._showPrompt();
+  }
+
+  /** Сколько объектов спрятано — числом на кнопке «Вид». */
+  setHidden(n) {
+    this.badge.hidden = !n;
+    this.badge.textContent = String(n || '');
+    this.renderPanel();
+  }
+
+  /** Крупная подсказка на несколько секунд. */
+  tip(text, ms = 6000) {
+    clearTimeout(this._hintTimer);
+    this.hint.textContent = text;
+    this.hint.hidden = !text;
+    this.el.classList.toggle('tip', !!text); // строка «где я» на это время уступает место
+    if (text) this._hintTimer = setTimeout(() => this.tip(''), ms);
+  }
+
   /** Подсказка действия рядом: { key, text } или null. */
   setPrompt(p) {
     const key = p ? `${p.key}|${p.text}` : '';
     if (key === this._promptKey) return;
     this._promptKey = key;
-    this.prompt.hidden = !p;
-    if (p) {
-      this.prompt.replaceChildren(...(this.touch ? [] : [h('kbd', {}, p.key)]), h('span', {}, p.text));
-      if (this.useBtn) this.useBtn.querySelector('span:not(.icon)').textContent = p.short || p.text;
-    } else if (this.useBtn) this.useBtn.querySelector('span:not(.icon)').textContent = 'Действие';
+    this._near = !!p;
+    if (p) this.prompt.replaceChildren(...(this.touch ? [icon('hand', 18)] : [h('kbd', {}, p.key)]), h('span', {}, p.text));
+    this._showPrompt();
+    if (this.useBtn) this.useBtn.querySelector('span:not(.icon)').textContent = p ? p.short || p.text : 'Действие';
     this.useBtn?.classList.toggle('ready', !!p);
+  }
+
+  _showPrompt() {
+    // на телефоне то же самое пишет кнопка «Действие» — подпись нужна, только когда кнопок нет
+    const dup = this.touch && !this.actions?.hidden;
+    this.prompt.hidden = !this._near || dup || (this.clean && !this.touch);
   }
 
   setStatus(text) {
@@ -132,14 +256,9 @@ export class WalkHUD {
     this.camBtn.querySelector('span:not(.icon)').textContent = firstPerson ? 'Со спины' : 'Из глаз';
   }
 
-  setCeiling(hidden, enabled) {
-    this.ceilBtn.classList.toggle('active', hidden);
-    this.ceilBtn.disabled = !enabled;
-    this.ceilBtn.setAttribute('aria-pressed', String(hidden));
-  }
-
   destroy() {
     clearTimeout(this._keysTimer);
+    clearTimeout(this._hintTimer);
     this.el.remove();
   }
 }

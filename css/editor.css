@@ -243,19 +243,6 @@
   display: grid;
 }
 
-.walk-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  padding: 8px 14px;
-  border-radius: 9px;
-  background: rgba(28, 35, 41, 0.85);
-  color: #fff;
-  font-size: var(--fs-s);
-  white-space: nowrap;
-  z-index: 10;
-}
 /* нечётная последняя карточка — во всю ширину */
 .empty-action:last-child:nth-child(odd) {
   grid-column: 1 / -1;

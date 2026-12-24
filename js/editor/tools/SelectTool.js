@@ -6,18 +6,21 @@ import { snapToFence } from '../../geometry/fence.js';
 import { isFenceGate } from '../../model/fence.js';
 import { Tool } from './Tool.js';
 import { THEME } from '../render/theme.js';
-import { computeHandles, hitHandle } from '../handles.js';
+import { computeHandles, hitHandle, bodyCloser, entityOutline, HANDLE_TOL } from '../handles.js';
 import { entitiesInRect } from '../hitTest.js';
 import { drawSnapIndicator } from '../Snapper.js';
 import { collectMoveRefs, collectPointRefs } from '../../model/operations.js';
 import { getEntity } from '../../model/project.js';
 import { snapToWall, itemSnapsToWall, findWallForOpening } from '../placement.js';
 import { alignRect, drawAlign, snapWallOffset, drawWallOffset, drawOpeningSnap } from '../smartSnap.js';
-import { add, sub, mul, dot, dist, snapValue, toWorld, toLocal, DEG, normalizeDeg, mid } from '../../core/geometry.js';
+import { add, sub, mul, dot, dist, snapValue, toWorld, toLocal, DEG, normalizeDeg, mid, bboxOf, pointInPolygon, distToPolygonEdges } from '../../core/geometry.js';
 import { fmtLen, fmtAngle } from '../../core/format.js';
-import { drawOpening } from '../render/drawOpenings.js';
+import { drawOpening, openingFrame } from '../render/drawOpenings.js';
+import { TAP_SLOP } from '../touch.js';
 
 const DRAG_START_PX = 4;
+/** Палец рядом с уже выделенным предметом тянет его, даже если попал чуть мимо, px. */
+const OWN_TOL_PX = 16;
 
 export class SelectTool extends Tool {
   constructor(editor) {
@@ -37,7 +40,23 @@ export class SelectTool extends Tool {
     this.align = null;
     this.wallSnap = null;
     this.openingSnap = null;
+    this.handlePt = null;
     this.render();
+  }
+
+  /** Лупа — когда палец тянет объект или ручку; сдвиг плана и рамка обходятся без неё. */
+  get precise() {
+    return ['move', 'opening', 'handle'].includes(this.mode);
+  }
+
+  get aim() {
+    if (this.mode === 'opening') {
+      const o = getEntity(this.project, 'opening', this.opening.id);
+      const g = o && this.editor.geomsFor(this.levelId).get(o.wallId);
+      return g ? openingFrame(g, o).center : null;
+    }
+    if (this.mode === 'handle') return this.snap?.point || this.handlePt;
+    return null;
   }
 
   get shortHint() {
@@ -46,7 +65,8 @@ export class SelectTool extends Tool {
 
   pointerDown(e) {
     const handles = computeHandles(this.editor);
-    const h = hitHandle(handles, e.world, this.px(e.touch ? 22 : 10));
+    let h = hitHandle(handles, e.world, this.px(e.touch ? HANDLE_TOL.touch : HANDLE_TOL.mouse), { touch: e.touch });
+    if (h && e.touch && bodyCloser(entityOutline(this.editor, h.ref), h, e.world)) h = null;
     this.start = e.world;
     this.startScreen = e.screen;
     this.startClient = e.client;
@@ -55,13 +75,14 @@ export class SelectTool extends Tool {
       this._beginHandle(h, e);
       return;
     }
-    const hit = this.marqueeArmed ? null : this.editor.hitTest(e.world, { tolPx: e.touch ? 14 : 6 });
+    const hit = this.marqueeArmed ? null : this.editor.hitTest(e.world, { tolPx: e.touch ? 14 : 6, touch: e.touch });
     // пальцем объект двигается, только если уже выделен: касание — выделить, затем тянуть.
     // Так случайный сдвиг плана не портит стены.
-    if (hit && e.touch && !this.state.isSelected(hit.kind, hit.id)) {
-      this.mode = 'pan';
-      this.panMoved = false;
+    if (e.touch && !this.marqueeArmed) {
       this.tapHit = hit;
+      this.pendingHit = this._ownHit(e.world);
+      this.mode = this.pendingHit ? 'pending' : 'pan'; // палец мимо выделенного двигает план
+      this.panMoved = false;
       return;
     }
     if (hit) {
@@ -75,17 +96,29 @@ export class SelectTool extends Tool {
       this.mode = 'pending';
       return;
     }
-    this.tapHit = null;
-    if (e.touch && !this.marqueeArmed) {
-      // палец по пустому месту двигает план
-      this.mode = 'pan';
-      this.panMoved = false;
-      return;
-    }
     if (!e.shift && !this.marqueeArmed) this.state.clearSelection();
     this.mode = 'marquee';
     this.marqueeAdd = e.shift || this.marqueeArmed;
     this.marquee = { a: e.world, b: e.world };
+  }
+
+  /**
+   * Выделенный объект, который потянет палец: под ним или совсем рядом (у мелкой мебели и перегородок).
+   * Пол комнаты и большая площадка пальцем не едут: они занимают пол-экрана, и сдвиг плана портил бы проект.
+   */
+  _ownHit(p) {
+    const vp = this.editor.viewport;
+    return (
+      this.state.selection.find((s) => {
+        const poly = entityOutline(this.editor, s);
+        if (!poly || s.kind === 'room' || s.kind === 'site') return false;
+        const near = distToPolygonEdges(p, poly) < this.px(OWN_TOL_PX);
+        if (s.kind === 'roof') return near;
+        const b = bboxOf(poly);
+        if (s.kind === 'zone' && (b.w > vp.px(vp.width) / 2 || b.h > vp.px(vp.height) / 2)) return false;
+        return near || pointInPolygon(p, poly);
+      }) || null
+    );
   }
 
   pointerMove(e) {
@@ -94,20 +127,28 @@ export class SelectTool extends Tool {
       return;
     }
     if (this.mode === 'pan') {
+      // дрожание пальца — ещё касание: объект выберется, план не поползёт
+      if (!this.panMoved) {
+        this.panMoved = dist(e.client, this.startClient) > TAP_SLOP;
+        this.lastClient = e.client;
+        return;
+      }
       const dx = e.client.x - this.lastClient.x;
       const dy = e.client.y - this.lastClient.y;
       this.lastClient = e.client;
-      if (dist(e.client, this.startClient) > DRAG_START_PX) this.panMoved = true;
       this.editor.panBy(dx, dy);
       return;
     }
     if (this.mode === 'pending') {
-      if (dist(e.screen, this.startScreen) < (e.touch ? 8 : DRAG_START_PX)) return;
+      if (dist(e.screen, this.startScreen) < (e.touch ? TAP_SLOP : DRAG_START_PX)) return;
       this._beginMove(e);
     }
-    if (this.mode === 'move') this._move(e);
+    if (this.mode === 'handle') {
+      if (e.touch && !this.handleMoved && dist(e.screen, this.startScreen) < TAP_SLOP) return;
+      this.handleMoved = true;
+      this._dragHandle({ ...e, world: add(e.world, this.grab) });
+    } else if (this.mode === 'move') this._move(e);
     else if (this.mode === 'opening') this._moveOpening(e);
-    else if (this.mode === 'handle') this._dragHandle(e);
     else if (this.mode === 'marquee') {
       this.marquee.b = e.world;
       this.render();
@@ -118,9 +159,12 @@ export class SelectTool extends Tool {
     if (this.mode === 'pan') {
       if (!this.panMoved) this.state.select(this.tapHit || null);
       this.tapHit = null;
+    } else if (this.mode === 'pending' && e.touch && this.tapHit && !this.state.isSelected(this.tapHit.kind, this.tapHit.id)) {
+      // палец не поехал: выбираем то, что точно под ним, а не выделенное по соседству
+      this.state.select(this.tapHit);
     } else if (this.mode === 'pending') {
       // простой клик по уже выделенному среди нескольких — оставить только его
-      if (this.state.selection.length > 1 && this.pendingHit) this.state.select(this.pendingHit);
+      if (this.state.selection.length > 1 && this.pendingHit) this.state.select((e.touch && this.tapHit) || this.pendingHit);
     } else if (this.mode === 'marquee') {
       const { a, b } = this.marquee;
       if (dist(a, b) > this.px(3)) {
@@ -138,9 +182,16 @@ export class SelectTool extends Tool {
         this.app.bus.emit('hint:show', { text: '' });
       }
     } else if (this.mode) {
-      this.store.endGesture();
+      const changed = this.store.endGesture();
+      if (e.touch && changed) this.app.bus.emit('hint:show', { text: 'Не туда? Коснитесь плана двумя пальцами — отменю', once: 'undo2' });
+      if (e.touch && this.mode === 'handle' && !this.handleMoved) {
+        // короткое касание у ручки: возможно, хотели выбрать соседний объект
+        const hit = this.editor.hitTest(e.world, { tolPx: 0, touch: true });
+        if (hit && !['room', 'zone', 'site'].includes(hit.kind)) this.state.select(hit);
+      }
     }
     this.mode = null;
+    this.handlePt = null;
     this.snap = null;
     this.info = null;
     this.align = null;
@@ -154,7 +205,7 @@ export class SelectTool extends Tool {
   contextClick(e) {
     if (this.mode && this.mode !== 'pan') this.cancel();
     this.mode = null;
-    const hit = this.editor.hitTest(e.world, { tolPx: e.touch ? 14 : 6 });
+    const hit = this.editor.hitTest(e.world, { tolPx: e.touch ? 14 : 6, touch: e.touch });
     if (hit && !this.state.isSelected(hit.kind, hit.id)) this.state.select(hit);
     this.app.openContextMenu?.({ client: e.client, world: e.world, hit, touch: e.touch });
   }
@@ -181,6 +232,17 @@ export class SelectTool extends Tool {
       this.state.select(hit);
       this.app.bus.emit('properties:focus', hit);
     }
+  }
+
+  /** Двойное касание: по объекту — его свойства, по пустому месту — приблизить. */
+  doubleTap(e) {
+    if (this.marqueeArmed) return false;
+    const hit = this.editor.hitTest(e.world, { tolPx: 14, touch: true });
+    if (hit && hit.kind !== 'site') {
+      this.state.select(hit);
+      this.app.bus.emit('properties:focus', hit);
+    } else this.editor.zoomTo(e.screen, 1.8);
+    return true;
   }
 
   keyDown(ev) {
@@ -300,9 +362,13 @@ export class SelectTool extends Tool {
 
   // ── Ручки ──────────────────────────────────────────────────────────────
 
-  _beginHandle(h) {
+  _beginHandle(h, ev) {
     this.mode = 'handle';
     this.handle = h;
+    // палец ложится рядом с ручкой: она едет вместе с ним, а не прыгает под него
+    this.handlePt = (h.type === 'resize' && h.anchor) || h.pos;
+    this.grab = ev.touch || this.handlePt !== h.pos ? sub(this.handlePt, ev.world) : { x: 0, y: 0 };
+    this.handleMoved = false;
     this.store.beginGesture();
     const e = getEntity(this.project, h.ref.kind, h.ref.id);
     this.handleEntity = e;
@@ -348,6 +414,7 @@ export class SelectTool extends Tool {
       this.store.gesture(() => {
         e.rotation = ang;
       });
+      this.handlePt = ev.world;
       this.info = { p: ev.world, text: fmtAngle(ang), offset: true };
     } else if (h.type === 'resize') {
       const o = this.resizeOrigin;
@@ -367,6 +434,7 @@ export class SelectTool extends Tool {
         e.x = c.x;
         e.y = c.y;
       });
+      this.handlePt = toWorld({ x: w, y: d }, o.x, o.y, e.rotation || 0);
       this.info = { p: ev.world, text: `${fmtLen(w)} × ${fmtLen(d)}`, offset: true };
     } else if (h.type === 'vertex' || h.type === 'edge-mid') {
       const pts = h.ref.kind === 'site' ? this.project.site.boundary : e.points;

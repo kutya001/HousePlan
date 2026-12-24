@@ -11,6 +11,7 @@ import { findWallForOpening } from '../placement.js';
 import { drawOpening, openingFrame } from '../render/drawOpenings.js';
 import { drawOpeningSnap } from '../smartSnap.js';
 import { dot, sub } from '../../core/geometry.js';
+import { fmtLen, fmtLenShort } from '../../core/format.js';
 import { DOOR_LEAF_NAMES, DOOR_SIZE, isGate } from '../../model/openings.js';
 
 const HINTS = {
@@ -87,6 +88,20 @@ export class OpeningTool extends Tool {
     });
     this.preview = { g: found.g, o, ok: found.ok && s.width < found.g.len - 0.1, snap: found.snap };
     this.render();
+  }
+
+  get precise() {
+    return !!this.touchDown;
+  }
+
+  get aim() {
+    return this.preview ? openingFrame(this.preview.g, this.preview.o).center : null;
+  }
+
+  get summary() {
+    const s = this.settings;
+    const style = OPENING_STYLES[this.kind][s.style];
+    return `${style && this.kind !== 'arch' ? `${style} · ` : ''}${fmtLenShort(s.width)} × ${fmtLen(s.height)}`;
   }
 
   get shortHint() {

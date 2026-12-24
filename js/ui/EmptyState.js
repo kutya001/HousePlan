@@ -28,11 +28,16 @@ export class EmptyState {
       ['wall', 'Нарисовать стены', 'Точка за точкой, с привязками', () => app.editor.setTool('wall')],
       ['spark', 'Описать словами', 'ИИ-помощник построит дом по описанию или фото', () => app.ui.side.ai.focus()],
     ];
+    const close = () => {
+      this.dismissed = true;
+      this.sync();
+    };
     clear(this.root);
     this.root.append(
       h(
         'div',
         { class: 'empty-card' },
+        h('button', { class: 'icon-btn empty-close', 'aria-label': 'Закрыть и осмотреться', onclick: close }, icon('close')),
         h('h2', {}, 'С чего начнём?'),
         h('p', { class: 'muted' }, 'План пока пустой. Выберите заготовку или нарисуйте дом сами — всё можно поменять позже.'),
         h(
@@ -55,17 +60,7 @@ export class EmptyState {
             ),
           ),
         ),
-        h(
-          'button',
-          {
-            class: 'link-btn',
-            onclick: () => {
-              this.dismissed = true;
-              this.sync();
-            },
-          },
-          'Закрыть и осмотреться',
-        ),
+        h('button', { class: 'link-btn', onclick: close }, 'Закрыть и осмотреться'),
       ),
     );
   }

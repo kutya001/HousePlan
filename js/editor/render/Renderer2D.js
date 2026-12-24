@@ -99,7 +99,8 @@ export class Renderer2D {
     this.printExtras?.(ctx, this);
     if (!exportMode) drawSpawn(ctx, this);
     if (!exportMode) drawCharacter(ctx, this, this.editor.character);
-    if (this.settings.compass !== false) drawCompass(ctx, this);
+    const compassTop = exportMode ? 0 : this.editor.compassTop;
+    if (this.settings.compass !== false && compassTop != null) drawCompass(ctx, this, { top: compassTop });
     if (overlay) {
       drawSelection(ctx, this);
       this.editor.tool?.drawOverlay?.(ctx, this);

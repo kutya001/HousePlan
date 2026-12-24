@@ -37,15 +37,18 @@ const TRUNK = new Set(['tree', 'conifer', 'fruit_tree', 'sun_umbrella']); // м�
 
 
 export class CollisionWorld {
-  constructor(project, { doorPassable = () => false } = {}) {
+  /** skip(ref) — объект спрятан: сквозь него можно пройти. */
+  constructor(project, { doorPassable = () => false, skip = () => false } = {}) {
     this.solids = [];
     this.pools = [];
     this.doorPassable = doorPassable;
+    this.skip = skip;
     this.build(project);
   }
 
   _add(poly, y0, y1, info = {}) {
     if (!poly || poly.length < 3 || y1 - y0 < 1e-4) return;
+    if (info.ref && this.skip(info.ref)) return;
     const bb = bboxOf(poly);
     this.solids.push({ poly, holes: info.holes || null, y0, y1, bb, kind: info.kind || 'solid', ref: info.ref || null, doorId: info.doorId || null, noSide: !!info.noSide, drape: info.drape ?? null, levelId: info.levelId ?? this._lvl, site: !!this._site });
   }

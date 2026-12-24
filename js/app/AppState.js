@@ -21,8 +21,14 @@ const DEFAULT_SETTINGS = {
   textures: true, // процедурные текстуры стен, полов, кровли
   quality: 'medium', // графика 3D: low — быстро, medium, high — чётче тени и разрешение
   theme: 'system', // light | dark | system
+  touchLoupe: true, // лупа у пальца, пока он ставит точку или тянет ручку на плане
   walkLock: true, // в прогулке мышь захвачена: взгляд без зажатой кнопки
   walkSpawn: 'entrance', // где появляется манекен: entrance | inside | point
+  walkJoystick: true, // телефон: джойстик всегда на экране (иначе — под пальцем слева)
+  walkButtons: true, // телефон: кнопки «Действие», «Прыжок», «Бег»
+  walkHints: true, // подсказки, клавиши и «где я» в прогулке
+  walkPick: true, // касание или клик в прогулке выбирает предмет
+  walkHide: '', // что убрано в прогулке: furniture, doors, garden — через запятую
   sunReal: false, // солнце по дате и времени (иначе — удобный постоянный свет)
   sunMonth: 6,
   sunDay: 21,

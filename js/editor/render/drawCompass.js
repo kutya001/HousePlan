@@ -4,10 +4,10 @@
 import { THEME, font } from './theme.js';
 import { siteGeo } from '../../geometry/sun.js';
 
-export function drawCompass(ctx, r, { x = null, y = null, size = 22 } = {}) {
+export function drawCompass(ctx, r, { x = null, y = null, size = 22, top = 0 } = {}) {
   const { north } = siteGeo(r.project.site);
   const cx = x ?? r.vp.width - size - 18;
-  const cy = y ?? size + 18;
+  const cy = y ?? top + size + 18;
   const a = (north * Math.PI) / 180;
   r.screen(ctx, () => {
     ctx.translate(cx, cy);
