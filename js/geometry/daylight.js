@@ -4,7 +4,7 @@
  * По сетке каждого этажа: вклад окна — по его площади, расстоянию и углу, стены загораживают.
  * Плюс доля отражённого света, общая на комнату. Без DOM и three: свет накладывает view3d/daylight.js.
  */
-import { bboxOf, pointInPolygon, distToPolygonEdges, segmentIntersect } from '../core/geometry.js';
+import { bboxOf, pointInPolygon, distToPolygonEdges } from '../core/geometry.js';
 import { levelElevation } from '../model/project.js';
 import { openingLook } from '../model/openings.js';
 import { wallType } from '../model/wallTypes.js';
@@ -128,6 +128,26 @@ function scan(project, walls, within) {
   return { solid, lights };
 }
 
+/**
+ * Загораживает ли глухая стена луч из (x, y) на (dx, dy). Проверок тысячи на каждую правку,
+ * поэтому всё на числах, без промежуточных точек.
+ */
+function blocked(x, y, dx, dy, solid) {
+  for (const [a, b] of solid) {
+    const sx = b.x - a.x;
+    const sy = b.y - a.y;
+    const den = dx * sy - dy * sx;
+    if (Math.abs(den) < 1e-9) continue; // вдоль стены
+    const qx = a.x - x;
+    const qy = a.y - y;
+    const t = (qx * sy - qy * sx) / den;
+    if (t < -1e-7 || t > 1 + 1e-7) continue;
+    const u = (qx * dy - qy * dx) / den;
+    if (u >= -1e-7 && u <= 1 + 1e-7) return true;
+  }
+  return false;
+}
+
 function lightAt(p, lights, solid) {
   let e = 0;
   for (const l of lights) {
@@ -146,7 +166,7 @@ function lightAt(p, lights, solid) {
       q = (l.area * cos) / (Math.PI * d2 + l.area);
     }
     if (q < 0.003) continue;
-    if (solid.some(([a, b]) => segmentIntersect(l, p, a, b))) continue;
+    if (blocked(l.x, l.y, dx, dy, solid)) continue;
     e += q;
   }
   return e;

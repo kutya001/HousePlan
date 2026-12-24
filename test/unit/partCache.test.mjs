@@ -46,6 +46,13 @@ const EDITS = {
   'дымоход': (p) => p.items.push(createItem(p.levels[0].id, 'chimney', 1, 1)),
   'сдвинуть стену': (p) => (p.walls[0].thickness += 0.05),
   'расширить окно': (p) => (p.openings.find((o) => o.kind === 'window').width += 0.2),
+  'дверь другая и сдвинута': (p) => Object.assign(p.openings.find((o) => o.kind === 'door'), { leaf: 'glass', t: p.openings.find((o) => o.kind === 'door').t + 0.1 }),
+  'окно на верхнем этаже': (p) => {
+    const up = p.levels.at(-1).id;
+    p.openings.find((o) => o.kind === 'window' && p.walls.find((w) => w.id === o.wallId).levelId === up).height -= 0.1;
+  },
+  'удалить дверь в подвал или вход': (p) => p.openings.splice(p.openings.findIndex((o) => o.kind === 'door' && p.walls.find((w) => w.id === o.wallId).kind === 'exterior'), 1),
+  'цвет стены': (p) => (p.walls[2].colorA = '#aa8866'),
   'цвет комнаты': (p) => (p.rooms[0].floor = 'tile'),
   'выше этаж': (p) => (p.levels[0].height += 0.2),
   'круче крыша': (p) => p.roofs.forEach((r) => (r.pitch = 38)),

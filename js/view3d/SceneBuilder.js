@@ -46,6 +46,11 @@ export function buildScene(project, opts, cache = null) {
   // всё, кроме мебели: стены, проёмы, комнаты, крыши, участок… Правка здесь пересобирает дом, но не мебель
   const { name, items, ...house } = project;
   const houseKey = cache ? JSON.stringify(house) : '';
+  // этажу важны свои окна и двери, крышам — никакие, участку — только двери (крыльцо, вход в подвал) и не важны крыши
+  const levelOf = new Map(project.walls.map((w) => [w.id, w.levelId]));
+  const levelKey = (id) => (cache ? JSON.stringify({ ...house, openings: house.openings.filter((o) => levelOf.get(o.wallId) === id) }) : '');
+  const roofKey = cache ? JSON.stringify({ ...house, openings: [] }) : '';
+  const siteKey = cache ? JSON.stringify({ ...house, roofs: [], openings: house.openings.filter((o) => o.kind === 'door') }) : '';
   const itemsKey = (test) => (cache ? JSON.stringify(items.filter(test)) : '');
   const onSite = (i) => i.levelId === SITE_LEVEL;
   // от этих предметов зависит сам дом: дымоход и мансардное окно режут кровлю, бассейн — землю
@@ -55,23 +60,23 @@ export function buildScene(project, opts, cache = null) {
   site.name = 'site';
   on(
     site,
-    part(`site|${houseKey}|${itemsKey(onSite)}`, () => {
-      const at = terrainOf(project)?.at || null;
-      return [
-        ...buildSite(project).children.slice(),
-        buildBlindArea(project),
-        // трава, цветы и перелески за забором — только для просмотра (в выгрузку 3D-модели не идут)
-        ...(opts.scenery !== false ? [buildLawnDetail(project, getQuality(), at), buildFarTrees(project, getQuality(), at)] : []),
-      ];
-    }),
+    part(`site|${siteKey}|${itemsKey(onSite)}`, () => [...buildSite(project).children.slice(), buildBlindArea(project)]),
   );
+  // объекты участка стоят на земле: на рельефе — на её высоте под центром
+  const terrain = terrainOf(project);
+  // трава, цветы и перелески за забором — только для просмотра (в выгрузку 3D-модели не идут)
+  if (opts.scenery !== false) {
+    const at = terrain?.at || null;
+    on(site, part(`lawn|${siteKey}|${itemsKey(onSite)}`, () => [buildLawnDetail(project, getQuality(), at)]));
+    const flat = cache && !terrain ? JSON.stringify([project.site, project.zones]) : `${siteKey}|${itemsKey(onSite)}`;
+    on(site, part(`trees|${flat}`, () => [buildFarTrees(project, getQuality(), at)]));
+  }
   root.add(site);
   // слои (электрика, сантехника, отопление) — те же переключатели, что на плане
   const shown = (it) => (opts.furniture || catalogItem(it.type)?.category === 'structure') && itemVisible(opts.layers, it);
   const addItem = (parent, it, base, elev, surf = null, more = '') =>
     on(parent, part(`item|${JSON.stringify(it)}|${base}|${elev}|${surf ? JSON.stringify(surf) : ''}|${it.model ? !!modelReady(it.model) : ''}${more}`, () => [surf ? buildItem(it, base, elev, surf) : buildItem(it, base, elev)]));
-  // объекты участка стоят на земле: на рельефе — на её высоте под центром; отметки высот в 3D не видны
-  const terrain = terrainOf(project);
+  // отметки высот в 3D не видны
   for (const it of items.filter((i) => onSite(i) && shown(i) && !isHeightMark(i))) addItem(root, it, terrain ? terrain.at(it.x, it.y) : 0);
 
   const ground = groundLevel(project);
@@ -82,9 +87,9 @@ export function buildScene(project, opts, cache = null) {
     g.name = level.id;
     on(
       g,
-      part(`level|${level.id}|${houseKey}|${itemsKey(inHouse)}`, () => [
+      part(`level|${level.id}|${levelKey(level.id)}|${itemsKey(inHouse)}`, () => [
         buildFloors(project, level, base, i),
-        buildWalls(project, level.id, base, { porch: level === ground }),
+        buildWalls(project, level.id, base, { porch: level === ground, part }),
         buildBaseboards(project, level, base),
         buildRoomPapers(project, level, base),
         buildCornices(project, level, base),
@@ -119,7 +124,7 @@ export function buildScene(project, opts, cache = null) {
   if (opts.roofs) {
     on(
       root,
-      part(`roofs|${houseKey}|${itemsKey(inHouse)}`, () => {
+      part(`roofs|${roofKey}|${itemsKey(inHouse)}`, () => {
         // потолки под крышей прячутся вместе с ней: в разрезе и без крыш видно комнаты сверху
         const out = buildTopCeilings(project).map(({ group, levelIndex: idx }) => {
           Object.assign(group.userData, { levelIndex: idx, isRoof: true, indoor: true }); // свет — как в комнате
@@ -154,7 +159,8 @@ export function buildScene(project, opts, cache = null) {
 /** Тонкие контуры по рёбрам — у сеток, которые их попросили. */
 function addEdges(part) {
   part.traverse((obj) => {
-    if (!obj.isMesh || !(obj.userData.edges || obj.userData.edgesFrom)) return;
+    if (!obj.isMesh || obj.userData.edged || !(obj.userData.edges || obj.userData.edgesFrom)) return;
+    obj.userData.edged = true;
     const src = obj.userData.edgesFrom || obj.geometry;
     const eg = new THREE.EdgesGeometry(src, 28);
     if (obj.userData.edgesSkipY) dropEdges(eg, obj.userData.edgesSkipY, obj.userData.edgesSkipAt || []);

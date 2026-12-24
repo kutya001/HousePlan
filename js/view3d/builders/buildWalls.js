@@ -46,10 +46,11 @@ function ridgeCuts(g, planes, top) {
 }
 
 /**
- * @param opts { porch — крыльцо у наружных дверей (первый надземный этаж) }
+ * @param opts { porch — крыльцо у наружных дверей (первый надземный этаж);
+ *   part(ключ, build) — взять готовые сетки стены или проёма, если они не менялись (PartCache) }
  * Цоколь и фундамент под стенами — в buildFoundation.js.
  */
-export function buildWalls(project, levelId, base, { porch = false } = {}) {
+export function buildWalls(project, levelId, base, { porch = false, part = (key, build) => build() } = {}) {
   const group = new THREE.Group();
   const level = getLevel(project, levelId);
   const walls = project.walls.filter((w) => w.levelId === levelId);
@@ -81,8 +82,6 @@ export function buildWalls(project, levelId, base, { porch = false } = {}) {
     const w = g.wall;
     const h = wallHeight(project, w);
     const ops = byWall.get(w.id) || [];
-    const parts = wallPieces3D(g, ops, h, { overlap: 0.004 }).map((p) => piece(p.poly, base + p.y0, base + p.y1));
-    const geo = mergeGeometries(parts);
     // отделка сторон стены — и для самой стены, и для углов над арочными проёмами
     const type = wallType(w);
     const side = sides.get(w.id);
@@ -91,16 +90,21 @@ export function buildWalls(project, levelId, base, { porch = false } = {}) {
     const fb = wallSideFinish(w, 'B', { ...ctx, outside: side.B.outside, underground: below });
     const surface = (f) =>
       f.glass ? mat(f.color, { roughness: 0.08, metalness: 0.1, opacity: f.glass }) : mat(f.color, { roughness: f.finish === 'concrete' ? 0.95 : 0.85, map: f.tex || undefined });
-    if (geo) {
+    const joints = straightJoints(g, walls);
+    const hasNext = !!project.levels[project.levels.indexOf(level) + 1];
+    const buildWall = () => {
+      const out = [];
+      const geo = mergeGeometries(wallPieces3D(g, ops, h, { overlap: 0.004 }).map((p) => piece(p.poly, base + p.y0, base + p.y1)));
+      if (!geo) return out;
       // стена — четыре поверхности: две стороны со своей отделкой, верхний срез (видно,
       // из чего сложена) и откосы проёмов с торцами
       const inner = side.A.outside ? fb : fa; // откосы — как сторона в помещении
       const faces = splitWallFaces(geo, g.n.x, g.n.y);
       const ref = { kind: 'wall', id: w.id };
-      const add = (part, material, cast = true) => {
-        if (!part) return null;
-        const m = mesh(TEX.on ? planarUV(part) : part, material, ref, { cast });
-        group.add(m);
+      const add = (face, material, cast = true) => {
+        if (!face) return null;
+        const m = mesh(TEX.on ? planarUV(face) : face, material, ref, { cast });
+        out.push(m);
         return m;
       };
       const first = add(faces.A, surface(fa), !fa.glass) || add(faces.B, surface(fb), !fb.glass);
@@ -108,17 +112,21 @@ export function buildWalls(project, levelId, base, { porch = false } = {}) {
       add(faces.top, type.glass ? surface(fa) : mat(below ? COLORS.plinth : type.body, { roughness: 0.95 }), !type.glass);
       add(faces.rest, type.glass ? surface(fa) : surface({ ...inner, tex: inner.tex === 'brick' || inner.tex === 'stone' ? 'plaster' : inner.tex }), !type.glass);
       // контур стены целиком, без «швов» между кусками у проёмов
-      const host = first || group.children[group.children.length - 1];
+      const host = first || out.at(-1);
       if (host) {
         host.userData.edgesFrom = piece(g.poly, base, base + h);
-        host.userData.edgesSkipAt = [...straightJoints(g, walls), ...ridgeCuts(g, coveringPlanes(roofs, roofBase, polygonCentroid(g.poly)), base + h)];
-        host.userData.edgesSkipY = [base, ...(project.levels[project.levels.indexOf(level) + 1] ? [base + h] : [])];
+        host.userData.edgesSkipAt = [...joints, ...ridgeCuts(g, coveringPlanes(roofs, roofBase, polygonCentroid(g.poly)), base + h)];
+        host.userData.edgesSkipY = [base, ...(hasNext ? [base + h] : [])];
       }
-    }
+      return out;
+    };
+    // стена зависит от своих проёмов, стыков с соседями, отделки и скатов над ней — и больше ни от чего
+    const key = JSON.stringify([g, h, base, fa, fb, below, side.A.outside, joints, hasNext, roofs, roofBase]);
+    group.add(...part(`wall|${key}|${JSON.stringify(ops)}`, buildWall));
     const wallMats = { a: surface(fa), b: surface(fb) };
     // шторы — со стороны комнаты: у наружной стены та, что не смотрит на улицу
     const inside = side?.A.outside ? -1 : 1;
-    for (const o of ops) group.add(buildOpening(g, o, base, h, wallMats, { inside }));
+    for (const o of ops) group.add(...part(`opening|${key}|${JSON.stringify(o)}`, () => [buildOpening(g, o, base, h, wallMats, { inside })]));
   }
   // крыльцо у наружных дверей, если пол поднят на цоколь
   if (porch) {
