@@ -1,5 +1,5 @@
 /** Телефон 390×780: план под пальцем, меню, нижняя панель, шторка. Касания — настоящие (CDP). */
-import { test, before, after } from 'node:test';
+import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openApp } from '../support/browser.mjs';
 
@@ -38,6 +38,14 @@ before(async () => {
     houseplan.commands.loadProject(m.importProject(await (await fetch('houses/semejnyj-14x12.houseplan-ai.json')).text()).project);
   });
 });
+// каждый сценарий — с чистого плана: упавший не должен ронять следующие
+beforeEach(() =>
+  page.evaluate(() => {
+    houseplan.ui.side.close();
+    houseplan.state.clearSelection();
+    houseplan.editor.setTool('select');
+  }),
+);
 after(() => app?.close());
 
 test('выделенное: все действия видны без прокрутки, свойства не закрывают сам предмет', async () => {
@@ -46,13 +54,15 @@ test('выделенное: все действия видны без прокр
   const r = await inside('.selection-bar .sel-btn');
   assert.ok(r.n >= 6 && !r.out.length, JSON.stringify(r));
   await page.evaluate(() => houseplan.ui.side.open('properties'));
-  await page.waitForTimeout(900);
-  const y = await page.evaluate((i) => {
+  // шторка доехала (верх больше не меняется), и план сдвинулся следом
+  await page.waitForFunction((i) => {
+    const top = document.getElementById('side').getBoundingClientRect().top;
+    const still = Math.abs(top - (window.__top ?? 0)) < 0.5;
+    window.__top = top;
     const it = houseplan.project.items.find((x) => x.id === i);
     const e = houseplan.editor;
-    return [e.canvas.getBoundingClientRect().y + e.viewport.toScreen(it).y, document.getElementById('side').getBoundingClientRect().top];
-  }, id);
-  assert.ok(y[0] < y[1], `предмет ${y[0]} под шторкой ${y[1]}`);
+    return still && top < innerHeight * 0.5 && e.canvas.getBoundingClientRect().y + e.viewport.toScreen(it).y < top;
+  }, id, { polling: 200 });
   await page.evaluate(() => houseplan.ui.side.close());
 });
 
