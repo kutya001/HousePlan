@@ -48,6 +48,43 @@ beforeEach(() =>
 );
 after(() => app?.close());
 
+test('на весь экран: с первого касания; «назад» закрывает окно; «Обычный экран» запоминается', async () => {
+  const full = (on) => page.waitForFunction((v) => !!document.fullscreenElement === v, on);
+  const tap = async () => {
+    const [x, y] = await page.evaluate(() => ((r) => [r.x + r.width / 2, r.y + 40])(document.getElementById('plan-host').getBoundingClientRect()));
+    await touch('touchStart', [[x, y]]);
+    await touch('touchEnd', []);
+  };
+  assert.equal(await page.evaluate(() => !!document.fullscreenElement), false);
+  await tap();
+  await full(true);
+  // браузер сбросил полный экран, окон нет — вернётся со следующего касания
+  await page.evaluate(() => document.exitFullscreen());
+  await full(false);
+  await tap();
+  await full(true);
+  // «назад» при открытой шторке: браузер вышел из полного экрана — шторка закрывается
+  await page.evaluate(() => houseplan.ui.side.open('catalog'));
+  await page.evaluate(() => document.exitFullscreen());
+  await page.waitForFunction(() => !document.body.classList.contains('sheet-open'));
+  await tap();
+  await full(true);
+  // выключили в меню — касания больше не разворачивают
+  await page.locator('#topbar .only-phone[aria-label="Меню"]').tap();
+  await page.locator('.ctx-sheet button', { hasText: 'Обычный экран' }).tap();
+  await full(false);
+  await page.waitForFunction(() => !document.querySelector('.ctx-sheet'));
+  await tap();
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => !!document.fullscreenElement), false);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage['houseplan.settings.v1']).fullscreen), false);
+  // частые касания приблизили план — вернуть, как был
+  await page.evaluate(() => {
+    houseplan.state.clearSelection();
+    houseplan.editor.fitToContent();
+  });
+});
+
 test('выделенное: все действия видны без прокрутки, свойства не закрывают сам предмет', async () => {
   const id = await select('dining_table');
   await page.waitForSelector('.selection-bar .sel-row');

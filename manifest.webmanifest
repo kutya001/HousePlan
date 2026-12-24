@@ -5,7 +5,7 @@
   "lang": "ru",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#fbfcfc",
   "theme_color": "#fbfcfc",

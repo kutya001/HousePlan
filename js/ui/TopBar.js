@@ -127,6 +127,7 @@ export class TopBar {
   /** Меню ☰ телефона: сверху название проекта и плитки частого, ниже — короткие группы. */
   _phoneMenu() {
     const app = this.app;
+    const wide = app.fullscreen.wanted;
     const later = (fn) => () => setTimeout(fn, 0); // следующая шторка — после того, как закроется эта
     openMenu(app, {
       sheet: true,
@@ -152,6 +153,7 @@ export class TopBar {
         { heading: 'Вид' },
         { label: 'Слои: мебель, электрика, вода…', icon: 'layers', onClick: later(() => openLayersMenu(app)) },
         { label: 'Просмотр сетей: план и рентген 3D', icon: 'xray', onClick: later(() => app.ui.mep.menu()) },
+        app.fullscreen.canToggle ? { label: wide ? 'Обычный экран' : 'Во весь экран', icon: 'fit', onClick: () => app.fullscreen.set(!wide) } : null,
         { heading: 'Выгрузить' },
         { label: 'Импорт и экспорт…', icon: 'swap', onClick: () => app.ui.exchange.open('import') },
         { label: 'Картинка плана (PNG)', icon: 'image', onClick: () => app.file.exportPlanPNG() },
@@ -161,7 +163,7 @@ export class TopBar {
         { heading: 'Помощь' },
         { label: 'Как пользоваться', icon: 'help', onClick: () => app.ui.help.open() },
         { label: 'Промпт для другой нейросети', icon: 'chat', onClick: () => app.ui.exchange.open('ai') },
-        app.pwa?.canInstall ? { label: 'Установить на телефон', icon: 'download', onClick: () => app.pwa.install() } : null,
+        app.pwa?.canInstall ? { label: 'Установить: открывается сразу во весь экран', icon: 'download', onClick: () => app.pwa.install() } : null,
         { label: `О программе · версия ${APP_VERSION}`, icon: 'info', onClick: () => openAbout(app) },
       ],
     });

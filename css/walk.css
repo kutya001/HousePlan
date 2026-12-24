@@ -21,6 +21,7 @@ body.walking.coarse {
 }
 body.walking.coarse .app {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0; /* картинка — до самых краёв, от выреза отступают сами кнопки */
   grid-template-areas: 'stage';
 }
 body.walking.coarse .topbar,

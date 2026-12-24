@@ -1,7 +1,7 @@
 {
   "name": "houseplan",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "HousePlan — планировщик дома в браузере: 2D-план, 3D, смета, чертежи",
   "type": "module",
   "scripts": {

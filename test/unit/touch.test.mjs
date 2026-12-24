@@ -1,6 +1,8 @@
 /** План под пальцем: лупа, свободное место, касания, ручки, крестовина — всё, что считается без DOM. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { onBack, closeTop } from '../../js/ui/dismiss.js';
 import { placeLoupe } from '../../js/editor/Loupe.js';
 import { freeRect, shiftIntoFree, isDoubleTap, isTwoFingerTap, repeatDelay } from '../../js/editor/touch.js';
 import { hitTest, hitTestTouch } from '../../js/editor/hitTest.js';
@@ -228,4 +230,32 @@ test('крестовина двигает стену вместе с примы�
   assert.ok(Math.abs(top.x1 + 0.2) < 1e-9, 'угол с верхней стеной не разошёлся');
   assert.equal(other.x1, -0.1, 'чужой угол остался на месте');
   assert.equal(commandsOf(p, [{ kind: 'opening', id: p.openings[0].id }]).commands.nudgeSeries(0.05, 0), null);
+});
+
+test('«назад» закрывает верхнее окно; закрытое иначе второй раз не закрывается', () => {
+  const app = { state: { compact: true } };
+  const log = [];
+  const open = (name) => {
+    const forget = onBack(app, () => {
+      forget();
+      log.push(name);
+    });
+    return forget;
+  };
+  open('шторка');
+  const menu = open('меню');
+  open('окно');
+  assert.equal(closeTop(), true);
+  menu(); // меню закрыли крестиком
+  assert.equal(closeTop(), true);
+  assert.equal(closeTop(), false);
+  assert.deepEqual(log, ['окно', 'шторка']);
+  onBack({ state: { compact: false } }, () => log.push('ПК'));
+  assert.equal(closeTop(), false, 'на компьютере окна закрывает Escape');
+});
+
+test('установленное приложение открывается на весь экран, под вырез камеры заходит сама страница', () => {
+  const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+  assert.equal(JSON.parse(read('manifest.webmanifest')).display, 'fullscreen');
+  assert.match(read('index.html'), /name="viewport"[^>]*viewport-fit=cover/);
 });

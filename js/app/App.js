@@ -13,6 +13,7 @@ import { FileActions } from './fileActions.js';
 import { setupShortcuts } from './shortcuts.js';
 import { buildContextItems, contextTitle } from './contextActions.js';
 import { setupPWA } from './pwa.js';
+import { setupFullscreen } from './fullscreen.js';
 import { createEmptyProject } from '../model/project.js';
 import { loadSavedProject, setupAutosave } from '../io/storage.js';
 import { Editor2D } from '../editor/Editor2D.js';
@@ -94,6 +95,7 @@ export class App {
     setupShortcuts(this);
     setupAutosave(this.bus, this.store);
     this.pwa = setupPWA(this);
+    this.fullscreen = setupFullscreen(this);
     this._setupFileDrop();
     this.editor.setTool('select');
     this.checks.run();

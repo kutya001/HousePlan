@@ -4,7 +4,7 @@
  *  телефон — шторка снизу в двух высотах (половина и весь экран): её тянут за шапку,
  *  смахивание вниз закрывает, вверх — раскрывает; под клавиатурой активное поле остаётся на виду.
  */
-import { h, icon } from './dom.js';
+import { h, icon, TYPING } from './dom.js';
 import { onBack } from './dismiss.js';
 import { LevelsPanel } from './LevelsPanel.js';
 import { PropertiesPanel } from './PropertiesPanel.js';
@@ -23,8 +23,6 @@ const TABS = [
 
 /** Шторка телефона: сдвиг, после которого палец «тянет», а не нажимает вкладку, и сдвиги для смены высоты, px. */
 const DRAG = { start: 8, step: 48, flick: 0.45 };
-/** Поля, для которых телефон показывает клавиатуру. */
-const TYPING = 'textarea, input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=file])';
 
 export class SidePanel {
   constructor(app, root) {

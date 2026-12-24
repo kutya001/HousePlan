@@ -483,9 +483,9 @@ body.resizing-rows * {
   }
   .side {
     position: fixed;
-    top: var(--top-h);
+    top: calc(var(--top-h) + var(--safe-top));
     right: 0;
-    bottom: var(--status-h);
+    bottom: calc(var(--status-h) + var(--safe-bottom));
     width: min(var(--side-w), 92vw);
     transform: translateX(calc(100% + 24px));
     transition: transform 0.24s var(--ease-out);
@@ -497,7 +497,7 @@ body.resizing-rows * {
   }
   .side-backdrop {
     position: fixed;
-    inset: var(--top-h) 0 var(--status-h) 0;
+    inset: calc(var(--top-h) + var(--safe-top)) 0 calc(var(--status-h) + var(--safe-bottom)) 0;
     background: var(--overlay);
     opacity: 0;
     pointer-events: none;
@@ -544,6 +544,26 @@ body.resizing-rows * {
 @media (max-width: 1100px) {
   .topbar-ai span:not(.icon) {
     display: none;
+  }
+}
+
+/* Планшет и телефон боком на весь экран: панели не заходят под вырез камеры и скруглённые углы
+   (на телефоне стоя отступы — у шапки и нижней панели, см. mobile.css) */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .app {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: var(--surface);
+  }
+  .side {
+    width: calc(min(var(--side-w), 92vw) + var(--safe-right));
+    padding-right: var(--safe-right);
+  }
+  /* сцена уже отступила: внутри неё второй раз не нужно (в прогулке она до краёв) */
+  body:not(.walking.coarse) .stage {
+    --safe-left: 0px;
+    --safe-right: 0px;
+    --safe-top: 0px;
+    --safe-bottom: 0px;
   }
 }
 

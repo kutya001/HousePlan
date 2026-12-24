@@ -161,6 +161,7 @@ export class CharacterMode {
     this._emitPosition(true);
     // «назад» на телефоне заканчивает прогулку, а не закрывает страницу
     this._forget = onBack(app, () => this.stop());
+    this._offFull = app.bus.on('fullscreen:changed', () => this.hud?.renderPanel());
     this.lock();
   }
 
@@ -168,6 +169,7 @@ export class CharacterMode {
     if (!this.active) return;
     this.unlock();
     this._forget?.();
+    this._offFull?.();
     document.removeEventListener('pointerlockchange', this._onLock);
     this.active = false;
     const el = this.view.renderer.domElement;
@@ -446,7 +448,8 @@ export class CharacterMode {
       this.hud.sync();
     };
     const groups = hidden.groups;
-    const full = document.fullscreenEnabled;
+    const { fullscreen } = this.app;
+    const wide = fullscreen.wanted;
     return [
       {
         title: 'На экране',
@@ -455,7 +458,7 @@ export class CharacterMode {
           touch && { id: 'buttons', label: 'Кнопки', icon: 'jump', on: st.walkButtons, run: set('walkButtons') },
           { id: 'hints', label: 'Подсказки', icon: 'chat', on: st.walkHints, run: set('walkHints') },
           { id: 'pick', label: 'Выбор предметов', icon: 'touch', on: st.walkPick, run: set('walkPick') },
-          full && { id: 'full', label: document.fullscreenElement ? 'Обычный экран' : 'Весь экран', icon: 'fit', stay: true, run: () => this._fullscreen() },
+          fullscreen.canToggle && { id: 'full', label: wide ? 'Обычный экран' : 'Весь экран', icon: 'fit', stay: true, run: () => fullscreen.set(!wide) },
         ],
       },
       {
@@ -476,16 +479,6 @@ export class CharacterMode {
         ],
       },
     ];
-  }
-
-  async _fullscreen() {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    } catch {
-      this.app.toast('Браузер не разрешил полный экран', 'warn');
-    }
-    this.hud?.renderPanel();
   }
 
   keyDown(ev) {

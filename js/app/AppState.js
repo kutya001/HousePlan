@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
   textures: true, // процедурные текстуры стен, полов, кровли
   quality: 'medium', // графика 3D: low — быстро, medium, high — чётче тени и разрешение
   theme: 'system', // light | dark | system
+  fullscreen: true, // телефон и планшет: приложение на весь экран, без строк браузера и системы
   touchLoupe: true, // лупа у пальца, пока он ставит точку или тянет ручку на плане
   walkLock: true, // в прогулке мышь захвачена: взгляд без зажатой кнопки
   walkSpawn: 'entrance', // где появляется манекен: entrance | inside | point

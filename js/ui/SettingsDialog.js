@@ -97,7 +97,7 @@ export class SettingsDialog {
     const content = h(
       'div',
       { class: 'settings' },
-      h('section', {}, h('h3', {}, 'Оформление'), seg(THEMES, st.theme, (v) => app.state.setSetting('theme', v))),
+      h('section', {}, h('h3', {}, 'Оформление'), seg(THEMES, st.theme, (v) => app.state.setSetting('theme', v)), app.state.coarse && app.fullscreen.canToggle ? toggle('fullscreen', 'Во весь экран, без строк браузера и телефона') : null),
       h(
         'section',
         {},

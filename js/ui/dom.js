@@ -1,6 +1,9 @@
 /** Мини-помощник для создания DOM без фреймворка. */
 import { ICONS } from './icons.js';
 
+/** Поля, для которых телефон показывает клавиатуру. */
+export const TYPING = 'textarea, input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=file])';
+
 /**
  * h('button', { class: 'btn', onclick: fn, title: '…' }, 'Текст', childEl)
  * Атрибуты on* становятся обработчиками, class/className — классами, dataset — data-*.
