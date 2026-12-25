@@ -6,6 +6,7 @@
  *   version, name,
  *   foundation,                       // высота цоколя
  *   foundationType, plinthFinish, plinthColor, blindArea,  // вид фундамента, отделка цоколя, отмостка (model/foundation.js)
+ *   facadeDecor,                      // декор фасада: none | classic (model/finishes.js)
  *   site:   { boundary:[{x,y}], fence:{ enabled, height } },
  *   levels: [{ id, name, kind, height, slab, kneeWall }], // kind: floor | basement | attic
  *   walls:    [{ id, levelId, x1,y1,x2,y2, thickness, height|null, kind, color|null }],
@@ -17,6 +18,7 @@
  *   zones:    [{ id, material, points:[{x,y}] }]   // ландшафт участка
  * }
  */
+import { FACADE_DECORS } from './finishes.js';
 import { normalizeMaterials } from './ownMaterials.js';
 import { uid } from '../core/ids.js';
 import { DEFAULTS, COLORS } from './defaults.js';
@@ -78,6 +80,7 @@ export function createEmptyProject(name = 'Новый проект') {
     foundationType: 'strip',
     plinthFinish: 'stone',
     blindArea: 0.8,
+    facadeDecor: 'none',
     site: {
       boundary: rectPoints(-12.5, -20, 25, 40), // 10 соток
       fence: { enabled: true, height: 1.8, color: COLORS.fence },
@@ -112,6 +115,7 @@ export function normalizeProject(raw) {
   p.openings = p.openings.filter((o) => wallIds.has(o.wallId));
   for (const key of ['rooms', 'stairs', 'roofs']) p[key] = p[key].filter((e) => levelIds.has(e.levelId));
   p.items = p.items.filter((e) => e.levelId === SITE_LEVEL || levelIds.has(e.levelId));
+  if (!FACADE_DECORS[p.facadeDecor]) p.facadeDecor = 'none';
   p.materials = normalizeMaterials(p.materials);
   return p;
 }

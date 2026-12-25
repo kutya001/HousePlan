@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { buildHouseDetails, facadeEdges, mainDoor } from '../../js/view3d/builders/houseDetails.js';
+import { buildHouseDetails, mainDoor } from '../../js/view3d/builders/houseDetails.js';
+import { facadeEdges } from '../../js/view3d/builders/facade.js';
 import { buildRoof } from '../../js/view3d/builders/buildRoof.js';
 import { buildFence } from '../../js/view3d/builders/buildFence.js';
 import { buildGate } from '../../js/view3d/builders/buildGates.js';
@@ -25,6 +26,8 @@ const HOUSES = [
   ...readdirSync(DIR).filter((f) => f.endsWith('.houseplan-ai.json')).map((f) => [f, () => house(f.replace('.houseplan-ai.json', ''))]),
   ...HOUSE_PRESETS.map((h) => [h.id, () => buildHousePreset(h.id)]),
 ];
+// те же дома с классическим декором: он подстраивается под любую высоту этажа
+HOUSES.push(...HOUSES.map(([name, make]) => [`${name} + классика`, () => Object.assign(make(), { facadeDecor: 'classic' })]));
 
 /** Обойти треугольники сеток: fn(три вершины, сетка). */
 function triangles(root, fn) {
@@ -66,7 +69,7 @@ test('детали дома: есть у каждого дома, без NaN, н
         assert.equal(hits.length, 0);
       });
     }
-    assert.ok(tris < 8000 && meshes <= 14, `${name}: ${tris} треугольников, ${meshes} сеток`);
+    assert.ok(tris < (p.facadeDecor === 'classic' ? 42000 : 8000) && meshes <= 18, `${name}: ${tris} треугольников, ${meshes} сеток`);
   }
 });
 
@@ -79,12 +82,16 @@ test('детали фасада не заходят в проёмы и внут�
       const walls = p.walls.filter((w) => w.levelId === level.id);
       const fps = levelFootprints(walls);
       const edges = facadeEdges(p, level);
+      // порог открытой лоджии лежит в толще стены на уровне пола
+      const floor = levelElevation(p, level.id);
+      const loggia = edges.some((e) => e.blocks.some((b) => b.o.kind === 'arch')) && levelIndex > 0;
       triangles(group, (v) => {
         const c = v[0].clone().add(v[1]).add(v[2]).divideScalar(3);
         for (const q of [...v, c]) {
           const at = { x: q.x, y: q.z };
           const inside = fps.some((f) => pointInPolygon(at, f) && distToPolygonEdges(at, f) > 0.03);
-          assert.ok(!inside, `${name}: деталь внутри дома ${JSON.stringify(q)}`);
+          const threshold = loggia && q.y > floor - 0.06 && q.y < floor + 0.02;
+          assert.ok(!inside || threshold, `${name}: деталь внутри дома ${JSON.stringify(q)}`);
           assert.ok(q.y > -0.05, `${name}: деталь под землёй`);
           for (const e of edges) {
             const dx = q.x - e.a.x;

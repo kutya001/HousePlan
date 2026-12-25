@@ -104,7 +104,7 @@ export function formatRules() {
 - kind: "floor" — обычный этаж; "basement" — подвал или цокольный этаж (только в начале списка, под первым этажом); "attic" — мансарда (только последней).
 - height — высота в чистоте (обычно 2.7–3.0; подвал 2.2–2.6), slab — толщина перекрытия над этажом (0.2–0.3).
 - foundation (в корне) — на сколько пол первого этажа выше земли (цоколь, 0.3–0.6). Для цокольного этажа с окнами над землёй — 1.0–1.5. Отметки этажей программа считает сама; подвал уходит в землю на (height + slab − foundation).
-- Фундамент и цоколь (в корне, всё необязательно): "foundationType" — ${list(FOUNDATION_TYPES, (v) => v.name)} (по умолчанию "strip"; сваи — для лёгких домов и уклона: под домом остаётся просвет; если есть подвал, поле не нужно); "plinth": { "finish", "color" } — отделка цоколя: ${list(PLINTH_FINISHES, (v) => v.name)}; "blindArea" — ширина отмостки вокруг дома, м (по умолчанию ${BLIND_AREA}, 0 — без неё). "facade" — отделка фасада всего дома: ${list(FACADE_FINISHES)}.
+- Фундамент и цоколь (в корне, всё необязательно): "foundationType" — ${list(FOUNDATION_TYPES, (v) => v.name)} (по умолчанию "strip"; сваи — для лёгких домов и уклона: под домом остаётся просвет; если есть подвал, поле не нужно); "plinth": { "finish", "color" } — отделка цоколя: ${list(PLINTH_FINISHES, (v) => v.name)}; "blindArea" — ширина отмостки вокруг дома, м (по умолчанию ${BLIND_AREA}, 0 — без неё). "facade" — отделка фасада всего дома: ${list(FACADE_FINISHES)}. "facadeDecor": "classic" — классический декор: карниз на кронштейнах, пояс между этажами, пилястры, наличники с сандриками (для особняка с высокими потолками; по умолчанию без декора).
 - Мансарда: kind "attic", kneeWall — высота «колена» (от пола до начала скатов, 0.8–1.5). Её наружные стены задай как у этажа ниже (те же координаты) — программа сама поднимет их до конька и срежет скатами, получатся фронтоны. Крышу (roofs) ставь на мансарду, уклон 35–45°.
 - Каждый этаж описывает СВОИ стены полностью. Наружные стены верхних этажей обычно повторяют координаты этажа ниже.
 
@@ -159,7 +159,7 @@ ${catalogText()}
 
 УЧАСТОК
 - site.boundary — углы участка; fence — забор (true/false), fenceHeight — его высота, fenceType — вид: ${list(FENCE_TYPES, (v) => v.name)}.
-- Отдельная сторона забора: site.fenceSides: [{ "side": 0, "type": "picket", "height": 1.2 }, { "side": 2, "off": true }] — side — номер стороны (от угла boundary[side] к следующему); off — без забора на этой стороне.
+- Отдельная сторона забора: site.fenceSides: [{ "side": 0, "type": "picket", "height": 1.2 }, { "side": 2, "off": true }] — side — номер стороны (от угла boundary[side] к следующему); off — без забора на этой стороне. site.fenceColor — цвет забора "#rrggbb".
 - Ворота и калитка — предметы в outdoor: "gate_swing" (распашные), "gate_slide" (откатные), "wicket" (калитка). Ставь центр ТОЧНО на линию границы участка, rotation — вдоль этой стороны (0 — сторона идёт по x, 90 — по y); забор под ними размыкается сам. Ворота — напротив въезда и площадки для машины, калитка — у дорожки к входу.
 - Навесы для машины: "carport" (односкатный), "carport_gable", "carport_arch", "carport_flat", "pergola". Козырёк над входом (в furniture этажа, вплотную к наружной стене над дверью): "canopy", "canopy_gable", "canopy_arch", "canopy_glass". Ограждение террасы, балкона, крыши — прямыми участками "railing" (балясины), "railing_wood", "railing_glass", "railing_lines", "railing_forged": w — длина участка, ставь по краю встык.
 - zones — покрытия на участке (points — многоугольник): ${list(ZONE_MATERIALS, (v) => v.name)}. Дорожка от калитки к входу, площадка под машину, терраса у дома.
@@ -176,7 +176,7 @@ ${catalogText()}
 Программа сама проверяет это при загрузке и покажет ошибки красным — лучше сразу ответить без них.
 
 СТРУКТУРА JSON
-- Корень: { "format": "houseplan-ai", "version": 1, "name", "units": "m", "foundation", "foundationType", "plinth", "blindArea", "facade", "site", "levels": [ … ], "outdoor": [ … ], "zones": [ … ] }.
+- Корень: { "format": "houseplan-ai", "version": 1, "name", "units": "m", "foundation", "foundationType", "plinth", "blindArea", "facade", "facadeDecor", "site", "levels": [ … ], "outdoor": [ … ], "zones": [ … ] }.
 - Этаж: { "name", "kind", "height", "slab", "kneeWall" (только мансарда), "walls", "openings", "rooms", "stairs", "furniture", "roofs" }.
 - color — необязательный цвет "#rrggbb" у стены, предмета или крыши (когда просят покрасить). model и name у предмета type "custom" — своя 3D-модель пользователя: не меняй их и не придумывай новые.
 - Значения по умолчанию: толщина наружной стены ${DEFAULTS.wall.exterior.thickness}, перегородки ${DEFAULTS.wall.interior.thickness}, высота этажа ${DEFAULTS.levelHeight}, перекрытие ${DEFAULTS.slab}, цоколь ${DEFAULTS.foundation}.`;

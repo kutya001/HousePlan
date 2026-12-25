@@ -3,6 +3,9 @@ import { COLORS } from './defaults.js';
 
 export const FACADE_FINISHES = { plaster: 'Штукатурка', brick: 'Кирпич', siding: 'Сайдинг, доска', stone: 'Камень' };
 
+/** Декор фасада: classic — карниз на кронштейнах, пилястры, наличники с сандриками (view3d/builders/classicDecor.js). */
+export const FACADE_DECORS = { none: 'Без декора', classic: 'Классический: карнизы, пилястры, наличники' };
+
 /** Покрытия кровли: id — и название рисунка в view3d/textures.js. */
 export const ROOF_COVERS = {
   metal: 'Металлочерепица',

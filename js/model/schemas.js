@@ -21,12 +21,12 @@ import {
 } from './defaults.js';
 import { catalogItem, familyOptions } from './catalog.js';
 import { LAYERS, itemLayer } from './layers.js';
-import { FACADE_FINISHES, roofCover, roofCoverOptions, setRoofCover } from './finishes.js';
+import { FACADE_DECORS, FACADE_FINISHES, roofCover, roofCoverOptions, setRoofCover } from './finishes.js';
 import { roofPeak, isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
 import { setRoofType } from './factories.js';
 import { foundationOf, FOUNDATION_TYPES, FOUNDATION_NAMES, PLINTH_NAMES } from './foundation.js';
 import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, WINDOW_DRESSINGS, doorLeaf, isGate, openingLook, canArchDoor, setDoorArch } from './openings.js';
-import { FENCE_NAMES, fenceOf, setFenceSide } from './fence.js';
+import { FENCE_NAMES, fenceOf, setFenceSide, setFenceType } from './fence.js';
 import { RAIL_STYLE_NAMES, railLook } from './railings.js';
 import { roofSurfaceAt, slopeAngle } from '../geometry/roofSurface.js';
 import { roomNetArea } from '../geometry/roomDetect.js';
@@ -378,7 +378,7 @@ export const SCHEMAS = {
   site: [
     readonly('Площадь', (s) => `${fmtArea(polygonArea(s.boundary))} · ${fmtSotki(polygonArea(s.boundary))}`),
     { type: 'checkbox', label: 'Забор', get: (s) => !!s.fence.enabled, set: (s, v) => (s.fence.enabled = v), rebuild: true },
-    { type: 'select', label: 'Вид забора', options: FENCE_NAMES, get: (s) => fenceOf(s).type, set: (s, v) => (s.fence.type = v), visible: (s) => s.fence.enabled },
+    { type: 'select', label: 'Вид забора', options: FENCE_NAMES, get: (s) => fenceOf(s).type, set: setFenceType, visible: (s) => s.fence.enabled },
     {
       ...num('height', 'Высота забора', { min: 0.3, max: 4 }),
       get: (s) => s.fence.height,
@@ -482,6 +482,7 @@ const onBasement = (p) => isBasement(p.levels[0]);
 export const PROJECT_SCHEMA = [
   { type: 'text', label: 'Название проекта', get: (p) => p.name, set: (p, v) => (p.name = v) },
   select('facade', 'Отделка фасада', FACADE_FINISHES, { get: (p) => p.facade || 'plaster' }),
+  select('facadeDecor', 'Декор фасада', FACADE_DECORS, { get: (p) => p.facadeDecor || 'none', hint: 'Виден в 3D снаружи дома, в смету не входит' }),
   select('foundationType', 'Фундамент', FOUNDATION_NAMES, {
     get: (p) => foundationOf(p).type,
     hint: (p) => FOUNDATION_TYPES[foundationOf(p).type].hint,

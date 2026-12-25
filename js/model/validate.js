@@ -18,7 +18,7 @@ import { cellarEntries } from '../geometry/cellarEntry.js';
 import { rectCorners, circlePolygon, pointInPolygon, polygonArea, polygonSignedArea, clipPolygonHalfPlane, bboxOf, dist, add, mul, segmentIntersect, projectOnSegment, polygonLabelPoint, distToPolygonEdges } from '../core/geometry.js';
 import { catalogItem } from './catalog.js';
 import { stairStyle, TREAD } from './defaults.js';
-import { SITE_LEVEL, groundLevel, getLevel, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic } from './project.js';
+import { SITE_LEVEL, groundLevel, getLevel, levelIndex, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic } from './project.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
 import { isGate } from './openings.js';
@@ -383,8 +383,12 @@ function checkItemPairs(items, shapes, lid, push) {
   }
 }
 
+/** Ограждение в открытом проёме наружной стены верхнего этажа (лоджия, балкон): там и должно стоять. */
+const guardsArch = (it, o, wall, upper) => upper && o.kind === 'arch' && wall.kind === 'exterior' && it.type.startsWith('railing');
+
 /** Предметы в стенах и в дверных проёмах. */
 function checkItemsWalls(project, items, shapes, geoms, openingsByWall, lid, push) {
+  const upper = levelIndex(project, lid) > levelIndex(project, groundLevel(project).id);
   for (const g of geoms.values()) {
     const ops = openingsByWall.get(g.wall.id) || [];
     const h = wallHeight(project, g.wall);
@@ -422,7 +426,7 @@ function checkItemsWalls(project, items, shapes, geoms, openingsByWall, lid, pus
       // в дверном проёме: проход загорожен
       if (sh.y0 > LOW) continue;
       for (const o of ops) {
-        if (o.kind === 'window' || o.sill > 0.05) continue;
+        if (o.kind === 'window' || o.sill > 0.05 || guardsArch(it, o, g.wall, upper)) continue;
         const poly = ccw(hull(clipWallRange(g, o.t - o.width / 2, o.t + o.width / 2)));
         if (poly.length < 3) continue;
         const r = deepest(sh.parts, [poly]);
@@ -565,7 +569,7 @@ function checkDoors(project, level, geoms, rooms, items, shapes, stairs, lid, pu
         const nn = mul(g.n, side);
         const zone = ccw([add(pointOnWall(g, s0), mul(nn, g.half)), add(pointOnWall(g, s1), mul(nn, g.half)), add(pointOnWall(g, s1), mul(nn, g.half + 0.6)), add(pointOnWall(g, s0), mul(nn, g.half + 0.6))]);
         for (const it of pool) {
-          if (SOFT.has(it.type) || it.type === 'plant' || isAttached(it)) continue;
+          if (SOFT.has(it.type) || it.type === 'plant' || isAttached(it) || guardsArch(it, o, g.wall, level !== ground && !outside)) continue;
           const sh = shapesOf.get(it.id);
           if (sh.y0 > LOW) continue;
           const r = deepest(sh.parts, [zone]);

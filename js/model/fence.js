@@ -18,6 +18,7 @@ export const FENCE_TYPES = {
   mesh: { name: 'Сетка (3D-панели)', see: true, color: '#4f6b57' },
   forged: { name: 'Кованый', see: true, color: '#2f3134' },
   brick: { name: 'Кирпичные столбы', tex: 'profsheet' },
+  masonry: { name: 'Кирпичная стена с ковкой', tex: 'brick', color: '#c4694c' },
   concrete: { name: 'Бетонные панели', tex: 'concrete', color: '#b5b2ab' },
 };
 
@@ -43,6 +44,15 @@ export function fenceSide(site, i) {
   // у стороны со своим видом — привычный цвет этого вида, иначе общий цвет забора
   const color = type !== f.type ? FENCE_TYPES[type].color || COLORS.fence : f.color;
   return { type, height: Number.isFinite(s.height) && s.height > 0 ? s.height : f.height, color, off: !f.enabled || !!s.off };
+}
+
+/** Сменить вид забора; цвет меняется вместе с ним, если его не выбирали сами. */
+export function setFenceType(site, type) {
+  const f = site.fence;
+  const stock = [COLORS.fence, ...Object.values(FENCE_TYPES).map((t) => t.color)].filter(Boolean).map((c) => c.toLowerCase());
+  const own = isColor(f.color) && !stock.includes(f.color.toLowerCase());
+  f.type = type;
+  if (!own) f.color = FENCE_TYPES[type]?.color || COLORS.fence;
 }
 
 /** Записать настройку стороны; пустые записи не храним. */

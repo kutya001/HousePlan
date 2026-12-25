@@ -14,7 +14,7 @@ import { createEmptyProject, createLevel, normalizeProject, SITE_LEVEL, getLevel
 import { createWall, createOpening, createRoom, createStair, createItem, createRoof, createZone } from '../model/factories.js';
 import { CATALOG, catalogItem } from '../model/catalog.js';
 import { DESCENTS } from '../geometry/cellarEntry.js';
-import { FACADE_FINISHES, ROOF_COVERS } from '../model/finishes.js';
+import { FACADE_DECORS, FACADE_FINISHES, ROOF_COVERS } from '../model/finishes.js';
 import { RAILINGS } from '../geometry/stairRails.js';
 import { DEFAULTS, COLORS, FLOOR_MATERIALS, ZONE_MATERIALS, ROOF_TYPES, STAIR_SHAPES, STAIR_STYLES, stairStyle, OPENING_STYLES } from '../model/defaults.js';
 import { WALL_TYPES, WALL_FINISHES } from '../model/wallTypes.js';
@@ -92,11 +92,13 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
     foundation: r3(project.foundation ?? DEFAULTS.foundation),
     ...foundationOut(project),
     ...(project.facade && project.facade !== 'plaster' ? { facade: project.facade } : {}),
+    ...(project.facadeDecor === 'classic' ? { facadeDecor: 'classic' } : {}),
     site: {
       boundary: project.site.boundary.map(pt),
       fence: !!project.site.fence?.enabled,
       fenceHeight: r3(project.site.fence?.height ?? 1.8),
       ...(FENCE_TYPES[project.site.fence?.type] && project.site.fence.type !== 'profsheet' ? { fenceType: project.site.fence.type } : {}),
+      ...(isColor(project.site.fence?.color) && project.site.fence.color.toLowerCase() !== COLORS.fence.toLowerCase() ? { fenceColor: project.site.fence.color } : {}),
       // стороны со своим забором: номер стороны (от угла i границы к следующему)
       ...(project.site.fence?.sides && Object.keys(project.site.fence.sides).length
         ? { fenceSides: Object.entries(project.site.fence.sides).map(([i, v]) => ({ side: Number(i), ...(v.off ? { off: true } : {}), ...(FENCE_TYPES[v.type] ? { type: v.type } : {}), ...(v.height ? { height: r3(v.height) } : {}) })) }
@@ -381,6 +383,7 @@ export function fromExchange(data) {
   project.levels = [];
   project.foundation = num(data.foundation, DEFAULTS.foundation / k) * k;
   if (FACADE_FINISHES[data.facade]) project.facade = data.facade;
+  if (FACADE_DECORS[data.facadeDecor]) project.facadeDecor = data.facadeDecor;
   if (FOUNDATION_TYPES[data.foundationType]) project.foundationType = data.foundationType;
   const plinth = data.plinth && typeof data.plinth === 'object' ? data.plinth : {};
   if (PLINTH_FINISHES[plinth.finish]) project.plinthFinish = plinth.finish;
@@ -392,6 +395,7 @@ export function fromExchange(data) {
   if (site.fence !== undefined) project.site.fence.enabled = typeof site.fence === 'object' ? site.fence.enabled !== false : !!site.fence;
   if (site.fenceHeight || site.fence?.height) project.site.fence.height = num(site.fenceHeight ?? site.fence?.height, 1.8 / k) * k;
   if (FENCE_TYPES[site.fenceType]) project.site.fence.type = site.fenceType;
+  if (isColor(site.fenceColor)) project.site.fence.color = site.fenceColor;
   for (const fs of Array.isArray(site.fenceSides) ? site.fenceSides : []) {
     const i = Math.round(num(fs?.side, -1));
     if (i < 0 || i >= project.site.boundary.length) continue;

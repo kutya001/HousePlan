@@ -1,6 +1,6 @@
 /**
  * Забор участка в 3D: пролёты между воротами по видам (model/fence.js) —
- * профнастил, дерево, штакетник, сетка, ковка, кирпичные столбы, бетонные панели.
+ * профнастил, дерево, штакетник, сетка, ковка, кирпичные столбы, кирпичная стена, бетонные панели.
  * У сплошных заборов и штакетника полотно — снаружи, а столбы и лаги — со стороны участка.
  */
 import * as THREE from 'three';
@@ -19,6 +19,45 @@ const POST_Z = 0.05; // столб — внутрь участка, лага м�
 export function postCap(w, x, y, z = 0) {
   const top = new THREE.CylinderGeometry(0.004, (w / 2) * Math.SQRT2, w * 0.32, 4).rotateY(Math.PI / 4);
   return [box(w, 0.012, w, x, y, z), top.translate(x, y + 0.012 + w * 0.16, z)];
+}
+
+/**
+ * Кирпичная стена: каменный цоколь, кладка с карнизом под крышкой, столбы в два кирпича
+ * с шатровыми колпаками и кованая решётка поверху. h — высота с решёткой и колпаками.
+ */
+function masonry({ height: h, color }, { L, inward, fine, bin, place }) {
+  const brick = bin(`masonry|${color}`, () => mat(color, { roughness: 0.9, map: 'brick' }), true);
+  const stone = bin('masonry-stone', () => mat('#8b8078', { roughness: 0.95, map: 'stone' }), true);
+  const cap = bin('masonry-cap', () => mat('#7d3a33', { roughness: 0.7 }));
+  const iron = bin('masonry-iron', () => mat('#232527', { roughness: 0.5, metalness: 0.5 }));
+  const grille = Math.min(0.55, h * 0.16);
+  const wall = h - grille - 0.1;
+  const n = Math.max(1, Math.round(L / 3.3));
+  const out = -inward * 0.04; // столбы выступают на улицу
+  stone.push(place(box(L, 0.4, 0.36, 0, 0, 0)));
+  brick.push(place(box(L, wall - 0.4, 0.25, 0, 0.4, 0)));
+  // карниз: два напуска и крышка
+  brick.push(place(box(L, 0.16, 0.31, 0, wall - 0.3, 0)));
+  cap.push(place(box(L, 0.03, 0.4, 0, wall - 0.03, 0)));
+  for (let k = 0; k <= n; k++) {
+    const x = -L / 2 + (L * k) / n;
+    brick.push(place(box(0.51, h - 0.02, 0.51, x, 0, out)));
+    cap.push(place(box(0.6, 0.06, 0.6, x, h - 0.02, out)));
+    cap.push(place(new THREE.CylinderGeometry(0.01, 0.31 * Math.SQRT2, 0.26, 4).rotateY(Math.PI / 4).translate(x, h + 0.17, out)));
+    if (k === n) continue;
+    const span = L / n - 0.51;
+    const x0 = x + 0.255;
+    for (const y of [wall + 0.08, wall + grille * 0.72]) iron.push(place(box(span, 0.02, 0.02, x0 + span / 2, y, 0)));
+    const m = Math.max(2, Math.round(span / (fine ? 0.13 : 0.26)));
+    for (let i = 0; i < m; i++) {
+      const xi = x0 + (span * (i + 0.5)) / m;
+      const top = grille * (i % 2 ? 1 : 0.86);
+      iron.push(place(box(0.016, top, 0.016, xi, wall, 0)));
+      // пика и завиток
+      if (fine) iron.push(place(new THREE.CylinderGeometry(0.001, 0.02, 0.07, 4).translate(xi, wall + top + 0.03, 0)));
+      if (fine && i % 2) iron.push(place(new THREE.TorusGeometry(0.045, 0.007, 4, 8).translate(xi, wall + grille * 0.4, 0)));
+    }
+  }
 }
 
 export function buildFence(project) {
@@ -48,6 +87,10 @@ export function buildFence(project) {
     const t = FENCE_TYPES[type];
     const posts = bin('post', () => mat(POST, { roughness: 0.7 }));
     const panel = (tex, opts = {}) => bin(`panel|${color}|${tex}|${opts.opacity ?? 1}`, () => mat(color, { roughness: 0.6, map: tex || undefined, opacity: opts.opacity }), !!tex);
+    if (type === 'masonry') {
+      masonry(run, { L, inward, fine, bin, place });
+      continue;
+    }
     const n = Math.max(1, Math.round(L / (type === 'brick' ? 3 : 2.5)));
     const postAt = (k) => -L / 2 + (L * k) / n;
     if (type === 'brick') {

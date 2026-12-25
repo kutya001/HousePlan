@@ -215,6 +215,18 @@ export function subtractConvex(poly, hole) {
   return out;
 }
 
+/** Общая часть многоугольника и выпуклого «окна». */
+export function intersectConvex(poly, convex) {
+  const c = polygonSignedArea(convex) < 0 ? [...convex].reverse() : convex;
+  let out = poly;
+  for (let i = 0; i < c.length && out.length >= 3; i++) {
+    const a = c[i];
+    const b = c[(i + 1) % c.length];
+    out = clipPolygonHalfPlane(out, a, { x: -(b.y - a.y), y: b.x - a.x });
+  }
+  return out;
+}
+
 /** Простой ли многоугольник (без самопересечений рёбер). */
 export function isSimplePolygon(poly) {
   const n = poly.length;

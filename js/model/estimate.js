@@ -135,6 +135,7 @@ export const PRICE_DEFAULTS = {
   fence_mesh: 2600,
   fence_forged: 9500,
   fence_brick: 12000,
+  fence_masonry: 26000,
   fence_concrete: 5200,
   site_gate_swing: 48000,
   site_gate_slide: 85000,

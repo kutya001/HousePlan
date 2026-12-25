@@ -22,6 +22,7 @@ import { fenceRuns } from '../../geometry/fence.js';
 import { isFenceGate } from '../../model/fence.js';
 import { openingLook } from '../../model/openings.js';
 import { roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
+import { storeysAbove } from '../../geometry/roofClip.js';
 import { stairStyle, TREAD } from '../../model/defaults.js';
 import { stairRails, RAIL_HEIGHT, GUARD_HEIGHT, stairFootprintsAbove, stairFootprintsOverOpening } from '../../geometry/stairRails.js';
 import { stairRise3D, wallPolys } from '../builders/buildStructure.js';
@@ -64,7 +65,7 @@ export class CollisionWorld {
     // самое низкое место, где можно стоять: ниже него манекен считается провалившимся
     this.minY = Math.min(0, this.terrain?.min ?? 0, ...this.levels.map((l) => l.base));
     // скаты крыш — «потолок» мансарды: под низким скатом не пройти во весь рост
-    this.roofs = project.roofs.map((r) => roofPlanes(r, levelTop(project, r.levelId)));
+    this.roofs = project.roofs.map((r) => ({ ...roofPlanes(r, levelTop(project, r.levelId)), above: storeysAbove(project, r) }));
     const ground = groundLevel(project);
     this.groundId = ground?.id ?? project.levels[0]?.id ?? null;
     project.levels.forEach((level, i) => {
@@ -340,6 +341,7 @@ export class CollisionWorld {
   _roofAbove(x, z, fromY) {
     let best = Infinity;
     for (const rp of this.roofs) {
+      if (rp.above.some((q) => pointInPolygon({ x, y: z }, q))) continue; // здесь стоит этаж выше
       const h = roofHeightAt(rp, { x, y: z }) - 0.25;
       if (h >= fromY && h < best) best = h;
     }

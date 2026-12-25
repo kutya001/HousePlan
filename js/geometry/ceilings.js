@@ -2,7 +2,7 @@
  * Где над комнатой есть потолок. На крыше-террасе крыша может стоять только над
  * надстройкой: открытая часть этажа остаётся под небом.
  */
-import { convexParts, clipPolygonHalfPlane, subtractConvex, polygonArea, polygonSignedArea } from '../core/geometry.js';
+import { convexParts, intersectConvex, subtractConvex, polygonArea } from '../core/geometry.js';
 import { roofOutline } from './roofGeometry.js';
 
 /** Меньшая доля — это лишь край чужой крыши над комнатой, а не потолок. */
@@ -30,15 +30,4 @@ export function roomUnderRoof(project, room) {
   if (share < MIN_COVER) return { parts: [], share: 0 };
   if (share > 0.97) return { parts: [room.points], share: 1 };
   return { parts, share };
-}
-
-function intersectConvex(poly, convex) {
-  const c = polygonSignedArea(convex) < 0 ? [...convex].reverse() : convex;
-  let out = poly;
-  for (let i = 0; i < c.length && out.length >= 3; i++) {
-    const a = c[i];
-    const b = c[(i + 1) % c.length];
-    out = clipPolygonHalfPlane(out, a, { x: -(b.y - a.y), y: b.x - a.x });
-  }
-  return out;
 }

@@ -13,7 +13,8 @@ import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { wallSides } from '../../geometry/wallSides.js';
 import { wallSideFinish } from '../../model/wallTypes.js';
 import { roofCover } from '../../model/finishes.js';
-import { insetPolygon, distToPolygonEdges } from '../../core/geometry.js';
+import { insetPolygon, distToPolygonEdges, subtractConvex, pointInPolygon } from '../../core/geometry.js';
+import { buriedOverhang, storeysAbove } from '../../geometry/roofClip.js';
 import { levelTop, getLevel, isAttic } from '../../model/project.js';
 
 export const ROOF_T = 0.2; // толщина кровли со стропилами
@@ -27,6 +28,8 @@ const GUTTER_OUT = GUTTER_R + 0.02; // желоб висит перед карн
  * стен, и без зазора контур стены «просвечивает» сквозь скат пунктиром.
  */
 export const ROOF_LIFT = 0.02;
+/** Цвет лепнины классического фасада (classicDecor.js). */
+export const STUCCO_COLOR = '#f5f2ea';
 
 const shade = (hex, k) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 
@@ -90,6 +93,9 @@ export function buildRoof(project, roof) {
   const flat = roof.type === 'flat';
   const fine = getQuality() !== 'low';
   const trims = []; // планки, коньки, фальцы — один материал
+  // у классического фасада карнизные планки, подшивка и водостоки светлые, под лепнину
+  const eaveColor = project.facadeDecor === 'classic' ? STUCCO_COLOR : null;
+  const fascia = eaveColor ? [] : trims;
   const add = (geos, material, { uv = false, edges = false, lift = 0, skipY = null } = {}) => {
     let g = mergeGeometries(geos.filter(Boolean));
     if (!g) return;
@@ -108,20 +114,24 @@ export function buildRoof(project, roof) {
   const surfMat = mat(color, { roughness: steel || cover === 'metal' ? 0.55 : 0.8, metalness: steel ? 0.25 : 0, map: cover === 'plain' || ribs ? null : cover });
   const walls = [];
   const soffit = [];
+  // этаж поуже (башенка, второй этаж над частью дома) проходит сквозь крышу нижнего
+  const upper = [...storeysAbove(project, roof), ...buriedOverhang(project, roof)];
   if (flat) flatRoof({ geo, H, roof, walls, trims, add, surfMat, uv: cover !== 'plain' });
   else {
     const outline = geo.plan.outline;
     const tops = [];
     for (const { poly } of geo.surfaces) {
-      tops.push(sheet(poly, 0));
-      soffit.push(sheet(poly, -ROOF_T));
-      if (ribs) trims.push(...seamRibs(poly));
+      for (const part of cutRoof(poly, upper)) {
+        tops.push(sheet(part, 0));
+        soffit.push(sheet(part, -ROOF_T));
+        if (ribs) trims.push(...seamRibs(part));
+      }
       // карнизные и торцевые планки — только по краю крыши (коньки и рёбра — ниже)
       poly.forEach((a, i) => {
         const b = poly[(i + 1) % poly.length];
         const mid = { x: (a.x + b.x) / 2, y: (a.z + b.z) / 2 };
         if (distToPolygonEdges(mid, outline) > 1e-3) return;
-        trims.push(...edgeTrim(a, b, roof));
+        for (const [p, q] of cutEdge(a, b, upper)) fascia.push(...edgeTrim(p, q, roof));
       });
     }
     add(tops, surfMat, { uv: cover !== 'plain', edges: true });
@@ -151,7 +161,7 @@ export function buildRoof(project, roof) {
       if (Math.hypot(b.x - a.x, b.z - a.z) > 0.1) soffit.push(bar(a, b, { x: -nx, z: -nz }, [[-0.02, -0.03], [0.02, -0.03], [0.02, 0.045], [-0.02, 0.045]]));
     }
   }
-  add(soffit, mat(soffitColor(color), { roughness: 0.75, map: fine ? 'soffit' : null }), { uv: true });
+  add(soffit, mat(eaveColor || soffitColor(color), { roughness: 0.75, map: fine ? 'soffit' : null }), { uv: true });
   const face = facadeLook(project, roof.levelId);
   add(walls, mat(face.color, { map: face.tex || undefined }), { uv: true, edges: true, lift: ROOF_LIFT, skipY: H - ROOF_LIFT }); // на стыке со стеной линии нет
 
@@ -159,7 +169,7 @@ export function buildRoof(project, roof) {
   if (!flat) {
     const rp = roofPlanes(roof, H);
     const folded = cover === 'seam' || cover === 'profsheet' || cover === 'plain';
-    for (const [a, b] of geo.plan.lines) {
+    for (const [a, b] of geo.plan.lines.flatMap((l) => cutLine(l, upper))) {
       const ha = roofHeightAt(rp, a);
       const hb = roofHeightAt(rp, b);
       if (!Number.isFinite(ha) || !Number.isFinite(hb)) continue;
@@ -189,12 +199,65 @@ export function buildRoof(project, roof) {
     }
   }
   add(trims, mat(roofTrimColor(roof), { roughness: 0.55, metalness: 0.1 }));
+  if (eaveColor) add(fascia, mat(eaveColor, { roughness: 0.8 }));
 
-  const gut = buildGutters(project, roof, color, fine);
+  const gut = buildGutters(project, roof, eaveColor ? mat(shade(eaveColor, 0.9), { roughness: 0.6 }) : mat(shade(color, 0.6), { roughness: 0.5, metalness: 0.3 }), fine);
   if (gut) group.add(gut);
   group.position.y = ROOF_LIFT;
   group.userData.ref = ref;
   return group;
+}
+
+/** Скат без того, что закрыто верхним этажом: плоские 3D-многоугольники. */
+function cutRoof(poly, holes) {
+  if (!holes.length) return [poly];
+  const flat = poly.map((p) => ({ x: p.x, y: p.z }));
+  let parts = [flat];
+  for (const hole of holes) parts = parts.flatMap((p) => subtractConvex(p, hole));
+  if (parts.length === 1 && parts[0] === flat) return [poly];
+  // высота — по плоскости ската
+  const [a, b, c] = [poly[0], ...farthest(poly)];
+  const n = { x: (b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y), y: (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z), z: (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) };
+  return parts.map((part) => part.map((p) => ({ x: p.x, z: p.y, y: a.y - (n.x * (p.x - a.x) + n.z * (p.y - a.z)) / n.y })));
+}
+
+/** Две вершины, с которыми первая образует самый большой треугольник: плоскость считается точнее. */
+function farthest(poly) {
+  let best = null;
+  for (let i = 1; i < poly.length - 1; i++) {
+    for (let j = i + 1; j < poly.length; j++) {
+      const s = Math.abs((poly[i].x - poly[0].x) * (poly[j].z - poly[0].z) - (poly[i].z - poly[0].z) * (poly[j].x - poly[0].x));
+      if (!best || s > best.s) best = { s, pair: [poly[i], poly[j]] };
+    }
+  }
+  return best.pair;
+}
+
+/** Кромка ската (3D) без закрытых отрезков. */
+function cutEdge(a, b, holes) {
+  if (!holes.length) return [[a, b]];
+  const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const up = (p) => ({ x: p.x, y: a.y + ((b.y - a.y) * Math.hypot(p.x - a.x, p.y - a.z)) / L, z: p.y });
+  return cutLine([{ x: a.x, y: a.z }, { x: b.x, y: b.z }], holes).map(([p, q]) => [up(p), up(q)]);
+}
+
+/** Конёк или ребро без отрезков внутри верхнего этажа. */
+function cutLine([a, b], holes) {
+  if (!holes.length) return [[a, b]];
+  const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.05));
+  const P = (i) => ({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n });
+  const out = [];
+  let from = null;
+  for (let i = 0; i <= n; i++) {
+    const free = !holes.some((h) => pointInPolygon(P(i), h));
+    if (free && from === null) from = i;
+    if ((!free || i === n) && from !== null) {
+      const to = free ? i : i - 1;
+      if (to > from) out.push([P(from), P(to)]);
+      from = null;
+    }
+  }
+  return out;
 }
 
 /** Плоская крыша: фасад без перерыва доходит до верха парапета, кровля внутри, по краям — отливы. */
@@ -386,7 +449,7 @@ function trough(a, b, n, fine, joinA, joinB) {
 }
 
 /** Водостоки крыши: желоба с крюками, воронки, трубы с хомутами — темнее кровли, чтобы читались на фасаде. */
-function buildGutters(project, roof, color, fine) {
+function buildGutters(project, roof, material, fine) {
   const { gutters, pipes } = roofGutters(project, roof);
   if (!gutters.length) return null;
   const parts = [];
@@ -431,7 +494,7 @@ function buildGutters(project, roof, color, fine) {
   }
   const geo = mergeGeometries(parts.filter(Boolean).map((g) => (g.index ? g.toNonIndexed() : g)));
   if (!geo) return null;
-  return mesh(geo, mat(shade(color, 0.6), { roughness: 0.5, metalness: 0.3 }), { kind: 'roof', id: roof.id });
+  return mesh(geo, material, { kind: 'roof', id: roof.id });
 }
 
 /** Наружу от того желоба, на котором стоит труба (у крыши без свеса труба прямо под ним). */
