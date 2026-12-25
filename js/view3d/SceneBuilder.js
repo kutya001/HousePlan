@@ -143,12 +143,15 @@ export function buildScene(project, opts, cache = null) {
   }
 
   // то, чего нет в проекте, но есть у каждого дома: вентрешётки, фонарь у входа, отливы, аэраторы…
-  const details = part(`details|${houseKey}|${itemsKey((i) => onSite(i) || inHouse(i))}`, () =>
-    buildHouseDetails(project).map(({ group, levelIndex: idx, isRoof }) => {
+  const detailsOf = (what) =>
+    buildHouseDetails(project, what).map(({ group, levelIndex: idx, isRoof }) => {
       Object.assign(group.userData, { levelIndex: idx, isRoof: !!isRoof });
       return group;
-    }),
-  );
+    });
+  const details = [
+    ...part(`details|${houseKey}|${itemsKey((i) => onSite(i) || inHouse(i))}`, () => detailsOf({ decor: false })),
+    ...part(`decor|${houseKey}`, () => detailsOf({ small: false })),
+  ];
   for (const g of details) if (opts.roofs || !g.userData.isRoof) root.add(g);
 
   cache?.commit();

@@ -28,20 +28,22 @@ const METAL = '#767b80'; // отливы и решётки
 const PLANTS = new Set(['tree', 'conifer', 'fruit_tree', 'bush', 'height_mark']);
 
 /**
+ * @param opts { decor — классический декор фасада, small — мелочи } — по отдельности, чтобы сцена
+ *   не перестраивала декор из-за мебели: он от предметов не зависит
  * @returns {Array<{ group: THREE.Group, levelIndex: number, isRoof: boolean }>}
  *   группы по этажам и по крышам — видимость в разрезе как у этажа или крыши
  */
-export function buildHouseDetails(project) {
+export function buildHouseDetails(project, { decor = true, small = true } = {}) {
   const classic = hasClassicDecor(project);
-  const fine = getQuality() !== 'low';
-  if ((!fine && !classic) || !project.walls.length) return [];
+  const fine = small && getQuality() !== 'low';
+  if ((!fine && !(classic && decor)) || !project.walls.length) return [];
   const out = [];
   const facades = new Map(project.levels.map((l) => [l.id, facadeEdges(project, l)]));
   const ground = groundLevel(project);
   project.levels.forEach((level, i) => {
     if (isBasement(level) || !facades.get(level.id).length) return;
     const bins = newBins();
-    if (classic) classicDecor(project, level, facades, bins);
+    if (classic && decor) classicDecor(project, level, facades, bins);
     if (!fine) return pushGroup(out, bins, i, false);
     if (level === ground) {
       plinth(project, level, facades, bins);
@@ -55,7 +57,7 @@ export function buildHouseDetails(project) {
     const i = levelIndex(project, roof.levelId);
     if (i < 0) continue;
     const bins = newBins();
-    if (classic) classicPediments(project, roof, bins);
+    if (classic && decor) classicPediments(project, roof, bins);
     if (!fine) {
       pushGroup(out, bins, i, true);
       continue;
