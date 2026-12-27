@@ -9,6 +9,8 @@ export class DoorAnimator {
   constructor() {
     this.state = new Map(); // id → { target: 0|1, amount }
     this.nodes = new Map(); // id → parts[]
+    this.place = new Map(); // дверь типового этажа → на каком повторе она сейчас
+    this.saved = new Map(); // «дверь@повтор» → её состояние там
   }
 
   /** Найти двери в новой сцене и поставить створки в текущее положение. */
@@ -19,6 +21,34 @@ export class DoorAnimator {
       if (d) this.nodes.set(d.id, d.parts);
     });
     for (const id of this.nodes.keys()) this._apply(id);
+  }
+
+  /**
+   * Двери типового этажа: у каждого повтора они открыты по-своему.
+   * @param storeys — Map: дверь → который повтор её этажа сейчас настоящий; остальных дверей в нём нет
+   */
+  at(storeys) {
+    for (const id of new Set([...this.place.keys(), ...storeys.keys()])) {
+      const was = this.place.get(id) || 0;
+      const now = storeys.get(id) || 0;
+      if (now === was) continue;
+      if (this.state.has(id)) this.saved.set(`${id}@${was}`, this.state.get(id));
+      const s = this.saved.get(`${id}@${now}`);
+      if (s) this.state.set(id, s);
+      else this.state.delete(id);
+      this.place.set(id, now);
+      this._apply(id);
+    }
+  }
+
+  /** Прикрыть все створки на время снятия копий этажа: на других повторах двери закрыты. */
+  shut(run) {
+    const { state } = this;
+    this.state = new Map();
+    for (const id of state.keys()) this._apply(id);
+    run();
+    this.state = state;
+    for (const id of state.keys()) this._apply(id);
   }
 
   amount(id) {

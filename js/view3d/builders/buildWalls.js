@@ -4,18 +4,19 @@
  * Наружные стены подвала — бетонные, как цоколь.
  */
 import * as THREE from 'three';
-import { computeWallGeometry, wallPieces3D } from '../../geometry/wallGeometry.js';
+import { computeWallGeometry, wallPieces3D, pointOnWall } from '../../geometry/wallGeometry.js';
 import { coveringPlanes, splitByLowestPlane, planeAt } from '../../geometry/roofClip.js';
 import { porchSteps } from '../../geometry/porch.js';
 import { polygonCentroid } from '../../core/geometry.js';
-import { wallHeight, getLevel, isAttic, isBasement, levelTop } from '../../model/project.js';
+import { wallHeight, getLevel, isAttic, isBasement, levelTop, levelWallHeight, repeatOf } from '../../model/project.js';
 import { COLORS } from '../../model/defaults.js';
 import { extrudePolygon, prismVarTop, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
 import { mat, TEX } from '../materials.js';
 import { buildOpening } from './buildOpenings.js';
 import { splitWallFaces } from './wallFaces.js';
 import { wallSides } from '../../geometry/wallSides.js';
-import { wallType, wallSideFinish } from '../../model/wallTypes.js';
+import { WALL_TYPES, wallType, wallSideFinish } from '../../model/wallTypes.js';
+import { curtainFrame } from './curtainWall.js';
 import { foundationOf } from '../../model/foundation.js';
 
 /** Концы стены, где её продолжает другая по прямой: вертикальной линии на фасаде там быть не должно. */
@@ -91,13 +92,19 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
     const surface = (f) =>
       f.glass ? mat(f.color, { roughness: 0.08, metalness: 0.1, opacity: f.glass }) : mat(f.color, { roughness: f.finish === 'concrete' ? 0.95 : 0.85, map: f.tex || undefined });
     const joints = straightJoints(g, walls);
-    const hasNext = !!project.levels[project.levels.indexOf(level) + 1];
+    const hasNext = repeatOf(project, level) > 1 || !!project.levels[project.levels.indexOf(level) + 1];
     const buildWall = () => {
       const out = [];
       const geo = mergeGeometries(wallPieces3D(g, ops, h, { overlap: 0.004 }).map((p) => piece(p.poly, base + p.y0, base + p.y1)));
       if (!geo) return out;
       // стена — четыре поверхности: две стороны со своей отделкой, верхний срез (видно,
       // из чего сложена) и откосы проёмов с торцами
+      if (type === WALL_TYPES.curtain) {
+        // в мансарде стойки кончаются под скатом
+        const planes = roofs.length ? coveringPlanes(roofs, roofBase, polygonCentroid(g.poly)) : [];
+        const topAt = planes.length ? (s) => Math.min(...planes.map((pl) => planeAt(pl, pointOnWall(g, s)))) - base : null;
+        out.push(...curtainFrame(g, ops, h, base, { slab: level.slab, tall: h >= levelWallHeight(level) - 0.01, frame: w.color, topAt }));
+      }
       const inner = side.A.outside ? fb : fa; // откосы — как сторона в помещении
       const faces = splitWallFaces(geo, g.n.x, g.n.y);
       const ref = { kind: 'wall', id: w.id };
@@ -121,7 +128,7 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
       return out;
     };
     // стена зависит от своих проёмов, стыков с соседями, отделки и скатов над ней — и больше ни от чего
-    const key = JSON.stringify([g, h, base, fa, fb, below, side.A.outside, joints, hasNext, roofs, roofBase]);
+    const key = JSON.stringify([g, h, base, fa, fb, below, side.A.outside, joints, hasNext, roofs, roofBase, level.slab]);
     group.add(...part(`wall|${key}|${JSON.stringify(ops)}`, buildWall));
     const wallMats = { a: surface(fa), b: surface(fb) };
     // шторы — со стороны комнаты: у наружной стены та, что не смотрит на улицу

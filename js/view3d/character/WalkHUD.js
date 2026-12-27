@@ -76,7 +76,7 @@ export class WalkHUD {
       ['W A S D', 'идти'],
       ['Shift', 'бег'],
       ['Пробел', 'прыжок / залезть'],
-      !this.city && ['E', 'дверь, сесть, лечь'],
+      !this.city && ['E', 'дверь, лифт, сесть, лечь'],
       ['C', 'сесть; в полёте — ниже'],
       ['Z', 'лечь'],
       ['V', 'вид из глаз'],
@@ -203,6 +203,28 @@ export class WalkHUD {
       if (tiles.length) this.panel.append(h('h3', {}, s.title), h('div', { class: 'walk-tiles' }, tiles));
     }
     this.panel.scrollTop = top;
+  }
+
+  /** Кнопки лифта: этажи снизу вверх, текущий отмечен. */
+  openFloors(labels, here, pick) {
+    this.closeFloors();
+    const go = (i) => {
+      this.closeFloors();
+      pick(i);
+    };
+    this.floors = h(
+      'section',
+      { class: 'walk-floors', role: 'dialog', 'aria-label': 'Этажи' },
+      h('div', { class: 'walk-panel-head' }, h('strong', {}, 'Какой этаж?'), h('button', { class: 'icon-btn', 'aria-label': 'Закрыть', onclick: () => this.closeFloors() }, icon('close', 18))),
+      h('div', { class: 'walk-floor-keys' }, labels.map((t, i) => h('button', { class: `walk-floor ${i === here ? 'on' : ''}`, 'aria-current': i === here ? 'true' : null, onclick: () => go(i) }, t))),
+    );
+    this.el.append(this.floors);
+    this.floors.querySelector('.on')?.scrollIntoView?.({ block: 'center' });
+  }
+
+  closeFloors() {
+    this.floors?.remove();
+    this.floors = null;
   }
 
   /** Привести экран в соответствие с настройками. */

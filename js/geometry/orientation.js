@@ -6,14 +6,28 @@ import { computeWallGeometry, pointOnWall } from './wallGeometry.js';
 import { pointInPolygon } from '../core/geometry.js';
 import { siteGeo, vectorAzimuth, compassPoint } from './sun.js';
 import { catalogItem } from '../model/catalog.js';
+import { wallType } from '../model/wallTypes.js';
 import { roofSurfaceAt } from './roofSurface.js';
+
+/** Окна и двери этажа и стеклянные наружные стены — «окном» на каждые полтора метра. */
+export function lightOpenings(project, levelId) {
+  const walls = new Map(project.walls.filter((w) => w.levelId === levelId).map((w) => [w.id, w]));
+  const out = project.openings.filter((o) => walls.has(o.wallId));
+  for (const w of walls.values()) {
+    if (w.kind !== 'exterior' || !wallType(w).glass) continue;
+    const L = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+    const n = Math.max(1, Math.round(L / 1.5));
+    for (let k = 0; k < n; k++) out.push({ wallId: w.id, kind: 'window', t: (L * (k + 0.5)) / n, width: L / n, height: 2.4, sill: 0 });
+  }
+  return out;
+}
 
 /** Список сторон света (по порядку обхода С→СЗ) для окон комнаты. */
 export function roomWindowDirections(project, room) {
   const geoms = computeWallGeometry(project.walls.filter((w) => w.levelId === room.levelId));
   const { north } = siteGeo(project.site);
   const found = new Set();
-  for (const o of project.openings) {
+  for (const o of lightOpenings(project, room.levelId)) {
     if (o.kind !== 'window') continue;
     const g = geoms.get(o.wallId);
     if (!g) continue;

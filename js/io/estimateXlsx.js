@@ -65,12 +65,12 @@ export function estimateWorkbook(project, est, prices) {
   const rooms = [
     [{ v: 'Экспликация помещений', s: 't' }],
     [],
-    ['№', 'Этаж', 'Помещение', 'Площадь, м²', 'Пол', 'Тёплый пол', 'Окна на', 'Солнце 21 декабря, ч', 'Солнце 21 июня, ч'].map((v) => ({ v, s: 'h' })),
+    ['№', 'Этаж', 'Помещение', 'Площадь, м²', 'Пол', 'Тёплый пол', 'Окна на', 'Солнце 21 декабря, ч', 'Солнце 21 июня, ч', 'Таких этажей'].map((v) => ({ v, s: 'h' })),
   ];
   const r0 = rooms.length + 1;
-  for (const r of est.rooms) rooms.push([r.no, r.level, r.name, { v: r.area, s: 'n' }, r.floor, r.heated ? 'да' : '', r.windows || '', { v: r.sunWinter, s: 'n' }, { v: r.sunSummer, s: 'n' }]);
+  for (const r of est.rooms) rooms.push([r.no, r.level, r.name, { v: r.area, s: 'n' }, r.floor, r.heated ? 'да' : '', r.windows || '', { v: r.sunWinter, s: 'n' }, { v: r.sunSummer, s: 'n' }, r.repeat]);
   const r1 = rooms.length;
-  rooms.push([null, null, { v: 'Всего', s: 'b' }, { v: est.rooms.reduce((a, r) => a + r.area, 0), f: `SUM(D${r0}:D${r1})`, s: 'n' }]);
+  rooms.push([null, null, { v: 'Всего', s: 'b' }, { v: est.rooms.reduce((a, r) => a + r.area * r.repeat, 0), f: `SUMPRODUCT(D${r0}:D${r1},J${r0}:J${r1})`, s: 'n' }]);
 
   // ── Проёмы ──
   const ops = [

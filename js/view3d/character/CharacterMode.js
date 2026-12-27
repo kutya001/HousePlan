@@ -17,7 +17,8 @@ import { WalkHUD } from './WalkHUD.js';
 import { findSpot } from './seats.js';
 import { entranceSpawn, insideSpawn, customSpawn } from './spawn.js';
 import { computeWallGeometry, pointOnWall } from '../../geometry/wallGeometry.js';
-import { levelElevation, SITE_LEVEL, getLevel, groundLevel } from '../../model/project.js';
+import { SITE_LEVEL, getLevel, groundLevel, repeatOf, storeyNumber } from '../../model/project.js';
+import { inCabin, isLift, liftStops } from '../../geometry/lift.js';
 import { TOOL_KEYS } from '../../app/shortcuts.js';
 import { HIDE_GROUPS } from '../HiddenObjects.js';
 import { onBack } from '../../ui/dismiss.js';
@@ -262,7 +263,7 @@ export class CharacterMode {
   _placeAt(sp) {
     const { project, state } = this.app;
     // на участке — от поверхности земли в этой точке: на рельефе она выше или ниже нуля
-    const maxY = sp.onSite ? this.world.groundAt(sp.x, sp.y) + 0.4 : levelElevation(project, sp.levelId || state.activeLevelId) + 0.3;
+    const maxY = sp.onSite ? this.world.groundAt(sp.x, sp.y) + 0.4 : this.view.floorOf(sp.levelId || state.activeLevelId) + 0.3;
     this.ctrl.place(sp.x, sp.y, maxY);
     if (sp.yaw != null) {
       this.cam.yaw = sp.yaw;
@@ -274,6 +275,8 @@ export class CharacterMode {
     const c = this.ctrl.pos;
     this.levelId = this.world.levelAt(c.y, c.x, c.z);
     this._lvlHold = null;
+    this._ride = null;
+    this._syncStorey();
     if (this.levelId && this.levelId !== state.activeLevelId) state.setLevel(this.levelId);
     if (this.active) this._emitPosition(true);
   }
@@ -570,7 +573,8 @@ export class CharacterMode {
         return true;
       case 'Escape':
         // первый Esc отдаёт курсор, второй — выходит из прогулки
-        if (this.locked) this.unlock();
+        if (this.hud?.floors) this.hud.closeFloors();
+        else if (this.locked) this.unlock();
         else if (performance.now() - (this._unlockedAt ?? -1e4) > 250) this.stop();
         return true;
       default:
@@ -659,6 +663,9 @@ export class CharacterMode {
     if (c.flying) return null;
     if (c.mode === 'sit' || c.mode === 'lie') return { type: 'stand', key: 'E', text: 'Встать', short: 'Встать' };
     if (c.mode !== 'move') return null;
+    const lift = this._ride ? null : this._liftHere();
+    if (this._ride || this.hud?.floors) return null;
+    if (lift?.inside) return { type: 'floors', item: lift.item, key: 'E', text: 'Выбрать этаж', short: 'Этаж' };
     const door = this._nearestDoor();
     const items = this._itemsHere();
     const seat = this._spot(items, 'sit', 0.7);
@@ -666,7 +673,7 @@ export class CharacterMode {
     // дверь за спиной не перебивает стул, к которому подошли
     if (door && !((seat || bed) && door.facing < 0.2 && door.d > 0.7)) {
       const open = this.view.doors.isOpen(door.id);
-      return { type: 'door', id: door.id, key: 'E', text: open ? 'Закрыть дверь' : 'Открыть дверь', short: open ? 'Закрыть' : 'Открыть' };
+      return { type: 'door', id: door.id, key: 'E', text: door.lift ? (open ? 'Закрыть лифт' : 'Вызвать лифт') : open ? 'Закрыть дверь' : 'Открыть дверь', short: door.lift && !open ? 'Лифт' : open ? 'Закрыть' : 'Открыть' };
     }
     if (bed && (!seat || bed.item.type.startsWith('bed'))) return { type: 'lie', spot: bed, key: 'E', text: `Лечь: ${bed.name}`, short: 'Лечь' };
     if (seat) return { type: 'sit', spot: seat, key: 'E', text: `Сесть: ${seat.name}`, short: 'Сесть' };
@@ -698,6 +705,16 @@ export class CharacterMode {
       const score = d - 0.4 * facing;
       if (!best || score < best.score) best = { id: it.id, score, d, facing };
     }
+    for (const it of project.items) {
+      if (it.levelId !== lvl || !isLift(it) || this.view.hidden.has({ kind: 'item', id: it.id })) continue;
+      const r = ((it.rotation || 0) * Math.PI) / 180;
+      const dx = it.x - (Math.sin(r) * it.d) / 2 - c.pos.x;
+      const dz = it.y + (Math.cos(r) * it.d) / 2 - c.pos.z;
+      const d = Math.hypot(dx, dz);
+      const facing = (dx * f.x + dz * f.z) / (d || 1);
+      const score = d - 0.4 * facing;
+      if (d < 1.7 && (!best || score < best.score)) best = { id: it.id, score, d, facing, lift: true };
+    }
     const walls = project.walls.filter((w) => w.levelId === lvl);
     if (!walls.length) return best;
     if (this._doorGeomsFor !== project) {
@@ -723,6 +740,79 @@ export class CharacterMode {
     return best;
   }
 
+  // ── Лифт ───────────────────────────────────────────────────────────────
+
+  /** Лифт этого этажа, в кабине которого стоит манекен. */
+  _liftHere() {
+    const c = this.ctrl;
+    const p = { x: c.pos.x, y: c.pos.z };
+    const item = this.app.project.items.find((it) => isLift(it) && it.levelId === this.levelId && inCabin(it, p));
+    return item ? { item, inside: true } : null;
+  }
+
+  /** Кнопки этажей на экране; одна остановка — ехать некуда. */
+  chooseFloor(item) {
+    const stops = liftStops(this.app.project, item);
+    if (stops.length < 2) return void this.app.toast('Лифту некуда ехать: поставьте его на то же место на других этажах');
+    const here = stops.findIndex((s) => s.levelId === this.levelId && s.storey === this.storey);
+    this.unlock();
+    this.hud.openFloors(stops.map((s) => s.label), here, (i) => i !== here && this.rideTo(item, stops[i]));
+  }
+
+  /** Поехали: двери закрываются, табло считает этажи, кабина открывается на нужном. */
+  rideTo(item, stop) {
+    const from = storeyNumber(this.app.project, this.levelId, this.storey);
+    const to = storeyNumber(this.app.project, stop.levelId, stop.storey);
+    this.view.doors.set(item.id, false);
+    this.ctrl.vel = { x: 0, z: 0 };
+    // до пятого этажа — пара секунд, до пятидесятого — не дольше семи
+    this._ride = { item, stop, from, to, t: 0, time: Math.min(7, 1.2 + Math.abs(to - from) * 0.35) };
+  }
+
+  _rideStep(dt) {
+    const r = this._ride;
+    if (this.view.doors.amount(r.item.id) > 0.02) return;
+    r.t += dt;
+    const k = Math.min(1, r.t / r.time);
+    const n = Math.round(r.from + (r.to - r.from) * k * k * (3 - 2 * k));
+    this.hud.tip(`${r.to > r.from ? '▲' : '▼'} ${n || 1} этаж`.replace('-', '−'), 900);
+    if (k < 1) return;
+    // кабины на всех этажах одинаковые: переставляем манекена на то же место в другой
+    const c = this.ctrl;
+    const y = r.stop.y - this.view.floorOf(this.levelId);
+    this._ride = null;
+    c.pos.x += r.stop.item.x - r.item.x;
+    c.pos.z += r.stop.item.y - r.item.y;
+    c.pos.y += y;
+    c.visualY = c.pos.y;
+    c.safe = { ...c.pos };
+    c.vy = 0;
+    this.cam.pivot.y += y;
+    this.view.camera.position.y += y;
+    this.levelId = r.stop.levelId;
+    this._lvlHold = null;
+    this._near = null;
+    this._syncStorey();
+    if (this.levelId !== this.app.state.activeLevelId) this.app.state.setLevel(this.levelId);
+    this.view.doors.set(r.stop.item.id, true);
+    this.hud.tip(`${this._floorName()} — приехали`, 1800);
+    this._emitPosition(true);
+  }
+
+  /** Повтор типового этажа, на котором стоит манекен, — настоящий: с дверями и мебелью. */
+  _syncStorey() {
+    this.storey = this.world.storeyAt?.(this.ctrl.pos.y, this.levelId) ?? 0;
+    if (this.levelId) this.view.setStorey?.(this.levelId, this.storey);
+  }
+
+  /** Название этажа под ногами: у типового — номер. */
+  _floorName() {
+    const { project } = this.app;
+    const lv = getLevel(project, this.levelId);
+    if (!lv) return 'Дом';
+    return repeatOf(project, lv) > 1 ? `${storeyNumber(project, lv.id, this.storey)} этаж` : lv.name;
+  }
+
   _itemsHere() {
     const { project } = this.app;
     const lvl = this.levelId;
@@ -738,6 +828,7 @@ export class CharacterMode {
       return;
     }
     if (n.type === 'stand') this.ctrl.standUp();
+    else if (n.type === 'floors') this.chooseFloor(n.item);
     else if (n.type === 'door') this.view.doors.toggle(n.id);
     else if (n.type === 'sit') this._rest('sit', n.spot);
     else if (n.type === 'lie') this._rest('lie', n.spot);
@@ -769,7 +860,9 @@ export class CharacterMode {
   update(dt) {
     if (!this.active) return;
     const c = this.ctrl;
-    const ev = c.update(dt, this._input());
+    if (this._ride) this._rideStep(dt);
+    const input = this._input();
+    const ev = c.update(dt, this._ride ? { ...input, x: 0, y: 0, z: 0, jump: false } : input);
     if (ev.doorBump) {
       // упёрся в закрытую дверь — открыть её
       this._bump = this._bump?.id === ev.doorBump ? { id: ev.doorBump, t: this._bump.t + dt } : { id: ev.doorBump, t: 0 };
@@ -833,9 +926,15 @@ export class CharacterMode {
       if (this._lvlHold.t >= 0.15) {
         this.levelId = lvl;
         this._lvlHold = null;
+        this._syncStorey();
+        this._near = null;
         if (lvl !== this.app.state.activeLevelId) this.app.state.setLevel(lvl);
       }
     } else this._lvlHold = null;
+    if (lvl === this.levelId && this.world.storeyAt && this.world.storeyAt(c.pos.y, lvl) !== this.storey && (c.grounded || c.flying)) {
+      this._syncStorey();
+      this._near = null;
+    }
 
     if (c.flying) {
       const under = Number.isFinite(this.world.ceilingAt(c.pos.x, c.pos.z, c.pos.y + 1));
@@ -848,8 +947,8 @@ export class CharacterMode {
     // подсказки
     const n = this._nearby();
     this.hud.setPrompt(n);
-    const lv = getLevel(this.app.project, this.levelId);
-    const place = c.flying ? (this._indoors ? lv?.name || 'Дом' : `Высота ${Math.max(0, c.pos.y).toFixed(1).replace('.', ',')} м`) : c.grounded && this.world.outsideAt(c.pos.x, c.pos.z, c.pos.y) ? 'Участок' : lv?.name || 'Участок';
+    const name = this._floorName();
+    const place = c.flying ? (this._indoors ? name : `Высота ${Math.max(0, c.pos.y).toFixed(1).replace('.', ',')} м`) : c.grounded && this.world.outsideAt(c.pos.x, c.pos.z, c.pos.y) ? 'Участок' : this.levelId ? name : 'Участок';
     const what = { stand: 'стоит', walk: 'идёт', run: 'бежит', climb: 'шагает по ступеням', air: 'в прыжке', fly: 'летит', mantle: 'залезает', sit: 'сидит', sitFloor: 'сидит на полу', lie: 'лежит', lieFloor: 'лежит на полу' }[st.mode] || '';
     this.hud.setStatus(this.keyFocus || this.app.state.coarse ? `${place} · ${what}` : 'Клавиши у плана · клик по 3D — идти');
   }

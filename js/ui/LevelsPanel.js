@@ -1,6 +1,6 @@
 /** Этажи: переключение, добавление (этаж, мансарда, цокольный, подвал), удаление. */
 import { h, icon, clear } from './dom.js';
-import { levelElevation, kneeWall } from '../model/project.js';
+import { levelElevation, kneeWall, repeatOf, storeyNumber } from '../model/project.js';
 import { fmtLenShort, fmtElev } from '../core/format.js';
 
 /** Пункты меню «+ Этаж»: [подпись, пояснение, действие] */
@@ -9,6 +9,8 @@ export function levelAddItems(app) {
   return [
     ['Этаж сверху', 'наружные стены копируются', () => c.addLevel('exterior')],
     ['Этаж с планировкой', 'копия всех стен и комнат', () => c.addLevel('all')],
+    ['Типовой этаж', 'рисуете один раз — повторяется по высоте', () => c.addTypicalLevel()],
+    ...(repeatOf(app.project, app.state.level) > 1 ? [['Отделить верхний из типовых', 'чтобы изменить только его', () => c.detachTopStorey(app.state.activeLevelId)]] : []),
     ['Пустой этаж', '', () => c.addLevel('empty')],
     null,
     ['Мансарда', 'стены до скатов крыши', () => c.addAttic()],
@@ -27,7 +29,18 @@ export class LevelsPanel {
       if (this.menu) this.menu.hidden = true;
     });
     for (const e of ['project:changed', 'level:changed']) app.bus.on(e, ({ reason } = {}) => reason !== 'gesture' && this.render());
+    app.bus.on('storey:changed', () => this.render());
     this.render();
+  }
+
+  /** Какой из повторов типового этажа сейчас перед глазами в 3D: с мебелью, дверями и разрезом по нему. */
+  _storeys(level) {
+    const { app } = this;
+    const n = repeatOf(app.project, level);
+    const k = app.view3d?.storeyOf(level.id) ?? 0;
+    const step = (d, ic, label) =>
+      h('button', { class: 'icon-btn icon-btn-small', 'aria-label': label, 'data-tip': label, disabled: k + d < 0 || k + d >= n, onclick: () => app.view3d?.setStorey(level.id, k + d) }, icon(ic, 16));
+    return h('li', { class: 'level-storey' }, h('span', {}, `В 3D: ${storeyNumber(app.project, level.id, k)} этаж`), step(-1, 'chevronDown', 'Этажом ниже'), step(1, 'chevronUp', 'Этажом выше'));
   }
 
   render() {
@@ -81,7 +94,7 @@ export class LevelsPanel {
         h(
           'button',
           { class: 'level-pick', onclick: () => app.state.setLevel(l.id), 'aria-current': active ? 'true' : null },
-          h('span', { class: 'level-name' }, l.name, KIND_BADGE[l.kind] ? h('span', { class: `level-badge level-badge-${l.kind}` }, KIND_BADGE[l.kind]) : null),
+          h('span', { class: 'level-name' }, l.name, KIND_BADGE[l.kind] ? h('span', { class: `level-badge level-badge-${l.kind}` }, KIND_BADGE[l.kind]) : null, repeatOf(project, l) > 1 ? h('span', { class: 'level-badge level-badge-repeat' }, `× ${l.repeat}`) : null),
           h(
             'span',
             { class: 'level-meta' },
@@ -96,6 +109,7 @@ export class LevelsPanel {
           : null,
       );
       list.append(item);
+      if (active && repeatOf(project, l) > 1) list.append(this._storeys(l));
     });
     this.root.append(head, list);
   }

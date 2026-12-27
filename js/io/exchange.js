@@ -10,7 +10,7 @@
  */
 import { roofSurfaceAt, slopeRotation } from '../geometry/roofSurface.js';
 import { isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
-import { createEmptyProject, createLevel, normalizeProject, SITE_LEVEL, getLevel } from '../model/project.js';
+import { createEmptyProject, createLevel, normalizeProject, renumberLevels, repeatOf, MAX_REPEAT, SITE_LEVEL, getLevel } from '../model/project.js';
 import { createWall, createOpening, createRoom, createStair, createItem, createRoof, createZone } from '../model/factories.js';
 import { CATALOG, catalogItem } from '../model/catalog.js';
 import { DESCENTS } from '../geometry/cellarEntry.js';
@@ -118,6 +118,7 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
       kind: level.kind || 'floor',
       height: r3(level.height),
       slab: r3(level.slab),
+      ...(repeatOf(project, level) > 1 ? { repeat: repeatOf(project, level) } : {}),
       ...(level.kind === 'attic' ? { kneeWall: r3(level.kneeWall ?? 1.2) } : {}),
       walls: walls.map((w) => {
         const id = pick('w', w, wallIds, wallCount);
@@ -416,9 +417,12 @@ export function fromExchange(data) {
       slab: clamp(num(l.slab, DEFAULTS.slab / k) * k, 0.1, 0.6),
       ...(kind === 'attic' ? { kneeWall: clamp(num(l.kneeWall, 1.2 / k) * k, 0.3, 2.5) } : {}),
     });
+    const times = Math.round(num(l.repeat, 1));
+    if (kind === 'floor' && times > 1) lvl.repeat = clamp(times, 2, MAX_REPEAT);
     project.levels.push(lvl);
     importLevel(project, lvl, l, k, warnings, mark);
   }
+  if (project.levels.some((l) => l.repeat > 1)) renumberLevels(project); // «2 этаж» с повторами — «2–17 этажи»
 
   for (const it of [...(data.outdoor || []), ...(data.items || []).filter((x) => x?.outdoor)]) mark(addItem(project, SITE_LEVEL, it, k, warnings), it);
   for (const z of data.zones || []) {
@@ -683,6 +687,7 @@ export function summarize(project) {
       const o = ops(l.id);
       return {
         name: l.name,
+        repeat: repeatOf(project, l),
         kind: getLevel(project, l.id)?.kind || 'floor',
         walls: by('walls', l.id),
         rooms: by('rooms', l.id),

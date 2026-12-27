@@ -602,3 +602,46 @@ body.coarse .hidden-chip {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Кнопки лифта */
+.walk-floors {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100% - 32px));
+  max-height: min(440px, calc(100% - 120px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-modal);
+  pointer-events: auto;
+  z-index: 3;
+}
+.walk-floor-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 8px;
+  overflow: auto;
+}
+.walk-floor {
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: 600 16px/1 var(--font);
+  cursor: pointer;
+}
+.walk-floor:hover {
+  border-color: var(--accent);
+}
+.walk-floor.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}

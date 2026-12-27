@@ -13,6 +13,7 @@ import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
 import { Placer3D } from './Placer3D.js';
 import { Batcher } from './batcher.js';
+import { StoreyCopies } from './storeyCopies.js';
 import { PartCache } from './PartCache.js';
 import { WarmUp } from './warmup.js';
 import { Pace } from './pace.js';
@@ -27,7 +28,14 @@ import { setQuality, getQuality } from './materials.js';
 import { applyDaylight, setDaylight, daylightAtPoint } from './daylight.js';
 import { setTextureAnisotropy } from './textures.js';
 import { onModelLoaded } from './models.js';
-import { levelElevation, getEntity, SITE_LEVEL, groundLevel } from '../model/project.js';
+import { levelElevation, levelTop, repeatOf, getEntity, SITE_LEVEL, groundLevel } from '../model/project.js';
+import { isLift } from '../geometry/lift.js';
+
+/** Объект проекта, которому принадлежит сетка. */
+function refOf(o) {
+  while (o && !o.userData.ref) o = o.parent;
+  return o?.userData.ref || null;
+}
 
 /** Яркость кадра на улице. */
 const EXPOSURE = 1.1;
@@ -94,6 +102,7 @@ export class View3D {
     this.hidden = new HiddenObjects(this);
     this.lamps = new Lamps(this);
     this.batcher = new Batcher();
+    this.storeys = new StoreyCopies(this); // повторы типового этажа
     this.parts = new PartCache(); // готовые части сцены: пересобирается только изменившееся
     this.mirrors = new Mirrors(this);
     this.warm = new WarmUp(this);
@@ -291,6 +300,7 @@ export class View3D {
     const moving = new Set();
     for (const parts of this.doors.nodes.values()) for (const p of parts) moving.add(p.node);
     this.batcher.build(this.root, moving);
+    this.storeys.build(this.root);
     const s = this.app.state;
     applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
   }
@@ -316,9 +326,53 @@ export class View3D {
     if (!this.root) return;
     const s = this.app.state;
     applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
+    this.storeys.sync();
+    this._solid = null;
     this._syncDaylight();
     this.character.cam?.resetFade();
     this.lamps?._assign();
+  }
+
+  // ── Типовой этаж ───────────────────────────────────────────────────────
+
+  /** Который из повторов этажа сейчас настоящий: с кликом, дверями и мебелью. */
+  storeyOf(levelId) {
+    return this.storeys.of(levelId);
+  }
+
+  /** Высота пола этажа, с которым сейчас работают: у типового — активного повтора. */
+  floorOf(levelId) {
+    return levelElevation(this.app.project, levelId) + this.storeys.lift(levelId);
+  }
+
+  /** Сделать активным другой повтор типового этажа. */
+  setStorey(levelId, k) {
+    const was = this.storeyOf(levelId);
+    this.storeys.current.set(levelId, Math.max(0, k));
+    if (this.storeyOf(levelId) === was) return;
+    this._forceDraw = true;
+    this.app.bus.emit('storey:changed', { levelId, storey: this.storeyOf(levelId) });
+    if (!this.root || this.dirty) return;
+    this.mirrors.off();
+    this.storeys.sync();
+    this._solid = null;
+    this.doors.at(this._doorStoreys());
+    this.mirrors.collect(this.root);
+    this.lamps._assign();
+    this.character.cam?.resetFade();
+  }
+
+  /** Двери и лифты типовых этажей → повтор, на котором они сейчас: на соседнем они закрыты. */
+  _doorStoreys() {
+    const { project } = this.app;
+    const out = new Map();
+    for (const { level } of this.storeys.levels) {
+      const k = this.storeyOf(level.id);
+      const walls = new Set(project.walls.filter((w) => w.levelId === level.id).map((w) => w.id));
+      for (const o of project.openings) if (walls.has(o.wallId)) out.set(o.id, k);
+      for (const it of project.items) if (it.levelId === level.id && isLift(it)) out.set(it.id, k);
+    }
+    return out;
   }
 
   /**
@@ -336,6 +390,7 @@ export class View3D {
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         this._solid.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) });
       });
+      for (const o of this.storeys.slabs()) this._solid.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) });
     }
     return this._solid.filter(({ s }) => s.center.distanceTo(p) < s.radius + reach).map((x) => x.o);
   }
@@ -356,6 +411,7 @@ export class View3D {
     const { state, project } = this.app;
     const s = state.settings;
     this._unmark();
+    this.storeys.release();
     this.batcher.release();
     // «рентген» перекрашивает сами сетки: такие части назад не берём
     if (s.mepView || this._xray) this.parts.clear();
@@ -369,6 +425,7 @@ export class View3D {
       textures: s.textures !== false,
       layers: s,
       edges: s.edges,
+      copies: false,
     }, this.parts);
     // в прежней сцене осталось только то, что не пригодилось
     if (was) {
@@ -392,11 +449,13 @@ export class View3D {
     });
     this.lamps.collect();
     this.applySun(); // и тени подгоняет под дом
-    this._applyHighlight();
     this.doors.attach(this.root);
     this.hidden.apply();
+    this.doors.shut(() => this._batch());
+    this._fitShadow(); // ещё раз: теперь известна высота с повторами
+    this._applyHighlight(); // после копий — иначе подсветка достанется всем повторам
     this.mirrors.collect(this.root);
-    this._batch();
+    this.doors.at(this._doorStoreys());
     this._solid = null;
     this.warm.schedule();
     this.character.onProjectChanged();
@@ -428,25 +487,31 @@ export class View3D {
     // на всю карту — она выходила размытой и «лесенкой»
     const box = new THREE.Box3();
     for (const ch of this.root.children) if (ch.name !== 'site' && !ch.userData.batch) box.expandByObject(ch);
+    for (const e of this.storeys.levels) box.expandByPoint(new THREE.Vector3(e.box.min.x, e.base + e.n * e.step, e.box.min.z));
     if (box.isEmpty()) box.setFromObject(this.root);
     if (box.isEmpty()) return;
     const c = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
-    const r = Math.min(80, Math.max(size.x, size.z, size.y) * 0.7 + 5);
+    // дымка рассчитана на обычный дом: большое здание в ней тонет
+    this.scene.fog.density = 0.0042 * Math.min(1, 32 / Math.max(size.x, size.y, size.z));
+    // высотка: тень длинная, и солнце надо ставить выше крыши
+    const tall = size.y > 40;
+    const r = Math.min(tall ? 140 : 80, Math.max(size.x, size.z, size.y) * 0.7 + 5);
+    const away = Math.max(80, size.y * 1.2 + 40);
     const cam = this.sun.shadow.camera;
     cam.left = -r;
     cam.right = r;
     cam.top = r;
     cam.bottom = -r;
     cam.near = 1;
-    cam.far = 260;
+    cam.far = tall ? away * 3 : 260;
     cam.updateProjectionMatrix();
     // отступ тени — с точку карты: на «Быстро» карта грубее, и стены покрывались косой штриховкой
     this.sun.shadow.normalBias = Math.min(0.08, Math.max(0.02, ((2 * r) / this.sun.shadow.mapSize.x) * 1.2));
     // низкое солнце даёт длинные тени — свет ставим по направлению на солнце
     const d = this._sunDir.clone();
     if (d.y < 0.08) d.y = 0.08;
-    d.normalize().multiplyScalar(80);
+    d.normalize().multiplyScalar(away);
     this.sun.position.set(c.x + d.x, c.y + d.y, c.z + d.z);
     this.sun.target.position.set(c.x, 0, c.z);
   }
@@ -524,9 +589,10 @@ export class View3D {
   frame() {
     const { project } = this.app;
     const box = new THREE.Box3();
+    const tops = new Map(project.levels.map((l) => [l.id, repeatOf(project, l) > 1 ? levelTop(project, l.id) : 0]));
     for (const w of project.walls) {
       box.expandByPoint(new THREE.Vector3(w.x1, 0, w.y1));
-      box.expandByPoint(new THREE.Vector3(w.x2, levelElevation(project, w.levelId) + 3, w.y2));
+      box.expandByPoint(new THREE.Vector3(w.x2, Math.max(levelElevation(project, w.levelId) + 3, tops.get(w.levelId)), w.y2));
     }
     if (box.isEmpty()) for (const p of project.site.boundary) box.expandByPoint(new THREE.Vector3(p.x, 0, p.y));
     if (box.isEmpty()) box.set(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 3, 10));
@@ -537,7 +603,7 @@ export class View3D {
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
     const distance = (r / Math.sin(Math.min(vfov, hfov) / 2)) * 1.05;
     const dir = new THREE.Vector3(0.62, 0.55, 0.85).normalize();
-    this.controls.target.set(c.x, Math.min(c.y, 2), c.z);
+    this.controls.target.set(c.x, size.y > 15 ? c.y * 0.85 : Math.min(c.y, 2), c.z);
     this.camera.position.copy(this.controls.target).addScaledVector(dir, distance);
     this.controls.update();
   }
@@ -582,6 +648,7 @@ export class View3D {
       this.controls.update();
       this._fitDepth();
     }
+    if (this.storeys.sync()) this._forceDraw = true;
     this._adaptEye(dt);
     this.lamps.tick();
     this.edit.tick();
@@ -756,15 +823,17 @@ export class View3D {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
     ray.layers.enableAll();
+    const other = this.storeys.hit(ray, (h) => isShown(h.object) && h.object.isMesh && refOf(h.object));
     for (const h of ray.intersectObject(this.root, true)) {
       if (!isShown(h.object) || (!refOnly && !h.object.isMesh)) continue;
       // стена, которую камера прогулки сделала прозрачной, клик не перехватывает
       if (h.object.material?.userData?.fadedFrom) continue;
+      if (other && other.hit.distance < h.distance) break;
       let o = h.object;
       while (o && !o.userData.ref) o = o.parent;
       if (o || !refOnly) return Object.assign(h, { ref: o?.userData.ref || null });
     }
-    return null;
+    return other ? Object.assign(other.hit, { ref: refOf(other.hit.object), storey: { levelId: other.levelId, k: other.storey } }) : null;
   }
 
   _pick(ev) {
@@ -776,8 +845,11 @@ export class View3D {
     if (this.placer.active) return void this.placer.confirm(ev.shiftKey || this.placer.origin === 'tool');
     if (this.edit.move) return this.edit.confirmMove();
     const { state, project } = this.app;
-    const ref = this.pickRef(ev);
+    const hit = this.pickHit(ev, true);
+    const ref = hit?.ref;
     if (ref) {
+      // клик по повтору типового этажа: теперь настоящий — он
+      if (hit.storey && !this.walking) this.setStorey(hit.storey.levelId, hit.storey.k);
       if (ref.kind === 'site') {
         state.clearSelection();
         return;

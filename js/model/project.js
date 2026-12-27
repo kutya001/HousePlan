@@ -108,6 +108,11 @@ export function normalizeProject(raw) {
   for (const key of Object.values(COLLECTION)) if (!Array.isArray(p[key])) p[key] = [];
   if (!Array.isArray(p.levels) || p.levels.length === 0) p.levels = [createLevel(0)];
   p.levels = p.levels.map((l, i) => ({ ...createLevel(i), ...l }));
+  for (const l of p.levels) {
+    const n = repeatOf(p, l);
+    if (n > 1) l.repeat = n;
+    else delete l.repeat;
+  }
   const levelIds = new Set(p.levels.map((l) => l.id));
   // Удаляем «висящие» объекты
   p.walls = p.walls.filter((w) => levelIds.has(w.levelId));
@@ -138,20 +143,75 @@ export function groundLevel(project) {
   return project.levels.find((l) => !isBasement(l)) || project.levels[0];
 }
 
+/** Больше повторов типового этажа не бывает: выше в Бишкеке не строят, а 3D остаётся быстрым. */
+export const MAX_REPEAT = 60;
+
+/** Может ли этаж быть типовым: обычный надземный, не первый — у первого вход, крыльцо и пол по грунту. */
+export function canRepeat(project, level) {
+  return !!level && !isBasement(level) && !isAttic(level) && groundLevel(project)?.id !== level.id;
+}
+
+/** Сколько раз этаж повторяется по высоте: 1 — обычный, 16 — типовой на шестнадцать этажей. */
+export function repeatOf(project, level) {
+  const n = Math.round(Number(level?.repeat));
+  return n > 1 && canRepeat(project, level) ? Math.min(MAX_REPEAT, n) : 1;
+}
+
+/** Шаг этажа по высоте: от пола до пола следующего. */
+export const levelStep = (level) => level.height + level.slab;
+
+/** Этажей над землёй с учётом типовых (мансарда тоже этаж). */
+export function floorCount(project) {
+  return project.levels.reduce((n, l) => n + (isBasement(l) ? 0 : repeatOf(project, l)), 0);
+}
+
+/** Номер этажа в доме: первый надземный — 1, подвал — −1. storey — который из повторов типового, с нуля. */
+export function storeyNumber(project, levelId, storey = 0) {
+  const i = levelIndex(project, levelId);
+  const g = project.levels.indexOf(groundLevel(project));
+  if (i < g) return i - g;
+  let n = 1 + storey;
+  for (let k = g; k < i; k++) n += repeatOf(project, project.levels[k]);
+  return n;
+}
+
+/**
+ * Проект, где каждый повтор типового этажа — отдельный этаж со своими стенами и мебелью.
+ * Для разреза и проверок; обычная работа идёт с одним этажом.
+ */
+export function expandLevels(project) {
+  if (!project.levels.some((l) => repeatOf(project, l) > 1)) return project;
+  const out = { ...project, levels: [], walls: [], openings: [], rooms: [], stairs: [], items: project.items.filter((i) => i.levelId === SITE_LEVEL), roofs: [] };
+  for (const level of project.levels) {
+    const n = repeatOf(project, level);
+    const walls = new Set(project.walls.filter((w) => w.levelId === level.id).map((w) => w.id));
+    for (let k = 0; k < n; k++) {
+      // последний повтор — под своим id: на нём крыша, над ним следующий этаж
+      const id = (x) => (k === n - 1 ? x : `${x}~${k}`);
+      out.levels.push({ ...level, id: id(level.id), repeat: 1, name: n > 1 ? `${storeyNumber(project, level.id, k)} этаж` : level.name });
+      for (const key of ['walls', 'rooms', 'stairs', 'items']) out[key].push(...project[key].filter((e) => e.levelId === level.id).map((e) => ({ ...e, id: id(e.id), levelId: id(level.id) })));
+      out.openings.push(...project.openings.filter((o) => walls.has(o.wallId)).map((o) => ({ ...o, id: id(o.id), wallId: id(o.wallId) })));
+    }
+    out.roofs.push(...project.roofs.filter((r) => r.levelId === level.id));
+  }
+  return out;
+}
+
 /**
  * Отметка пола этажа относительно земли. Первый надземный этаж стоит на цоколе,
- * этажи выше — над ним, подвалы — ниже (отметка отрицательная).
+ * этажи выше — над ним, подвалы — ниже (отметка отрицательная). У типового — пол нижнего
+ * из повторов, storey — который по счёту, с нуля.
  */
-export function levelElevation(project, levelId) {
+export function levelElevation(project, levelId, storey = 0) {
   if (levelId === SITE_LEVEL) return 0;
   const levels = project.levels;
   const g = Math.max(0, levels.indexOf(groundLevel(project)));
   let i = levels.findIndex((l) => l.id === levelId);
   if (i < 0) i = levels.length;
   let z = project.foundation ?? DEFAULTS.foundation;
-  if (i >= g) for (let k = g; k < i; k++) z += levels[k].height + levels[k].slab;
-  else for (let k = i; k < g; k++) z -= levels[k].height + levels[k].slab;
-  return z;
+  if (i >= g) for (let k = g; k < i; k++) z += levelStep(levels[k]) * repeatOf(project, levels[k]);
+  else for (let k = i; k < g; k++) z -= levelStep(levels[k]);
+  return storey && levels[i] ? z + storey * levelStep(levels[i]) : z;
 }
 
 /** Высота стен этажа по умолчанию (до низа следующего пола). */
@@ -192,11 +252,11 @@ export function isRoofTerrace(project, levelId) {
   return project.rooms.some((r) => r.levelId === levelId);
 }
 
-/** Отметка, на которой лежит крыша: верх стен этажа, у мансарды — верх «колена». */
+/** Отметка, на которой лежит крыша: верх стен этажа (у типового — последнего повтора), у мансарды — верх «колена». */
 export function levelTop(project, levelId) {
   const level = getLevel(project, levelId);
   if (!level) return 0;
-  return levelElevation(project, levelId) + (isAttic(level) ? kneeWall(level) : levelWallHeight(level));
+  return levelElevation(project, levelId, repeatOf(project, level) - 1) + (isAttic(level) ? kneeWall(level) : levelWallHeight(level));
 }
 
 export function levelAbove(project, levelId) {
@@ -229,12 +289,14 @@ export function isGroundLevel(project, levelId) {
   return groundLevel(project)?.id === levelId;
 }
 
-/** Обычные этажи нумеруются от первого надземного: «1 этаж», «2 этаж»… */
+/** Обычные этажи нумеруются от первого надземного: «1 этаж», «2–17 этажи», «18 этаж»… Свои названия не трогаем. */
 export function renumberLevels(project) {
-  const g = project.levels.indexOf(groundLevel(project));
-  project.levels.forEach((l, i) => {
-    if (/^\d+ этаж$/.test(l.name) && !isBasement(l) && !isAttic(l)) l.name = `${i - g + 1} этаж`;
-  });
+  for (const l of project.levels) {
+    if (!/^\d+(–\d+)? этаж[аи]?$/.test(l.name) || isBasement(l) || isAttic(l)) continue;
+    const from = storeyNumber(project, l.id);
+    const n = repeatOf(project, l);
+    l.name = n > 1 ? `${from}–${from + n - 1} этажи` : `${from} этаж`;
+  }
 }
 
 /** Удаляет объект и всё, что от него зависит. */

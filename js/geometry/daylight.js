@@ -5,7 +5,7 @@
  * Плюс доля отражённого света, общая на комнату. Без DOM и three: свет накладывает view3d/daylight.js.
  */
 import { bboxOf, pointInPolygon, distToPolygonEdges } from '../core/geometry.js';
-import { levelElevation } from '../model/project.js';
+import { levelElevation, levelTop } from '../model/project.js';
 import { openingLook } from '../model/openings.js';
 import { wallType } from '../model/wallTypes.js';
 import { catalogItem } from '../model/catalog.js';
@@ -29,7 +29,7 @@ function passes(o) {
 /** Что влияет на карту — для кэша: перестановка мебели её не меняет. */
 export function daylightKey(project) {
   return JSON.stringify([
-    project.levels.map((l) => [l.id, l.height, l.slab, l.kind]),
+    project.levels.map((l) => [l.id, l.height, l.slab, l.kind, l.repeat]),
     project.foundation,
     project.walls.map((w) => [w.levelId, w.x1, w.y1, w.x2, w.y2, w.thickness, w.type]),
     project.openings.map((o) => [o.wallId, o.kind, o.t, o.width, o.height, o.style, o.leaf]),
@@ -83,8 +83,10 @@ export function daylightMap(project) {
     }
   });
   const levels = project.levels.map((l) => levelElevation(project, l.id));
+  // повторы типового этажа идут подряд: карта у них одна, до пола следующего этажа
   const last = project.levels[project.levels.length - 1];
-  return { minX, minY, cell, nx, ny, levels, top: levels[levels.length - 1] + last.height + 0.05, data };
+  const top = (last.kind === 'attic' ? levels[levels.length - 1] + last.height : levelTop(project, last.id) - last.slab) + 0.05;
+  return { minX, minY, cell, nx, ny, levels, top, data };
 }
 
 /** Глухие отрезки стен и окна на улицу. */

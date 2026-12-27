@@ -20,6 +20,7 @@ import { FURNITURE } from './itemsFurniture.js';
 import { HOME, HOME_KIND } from './itemsHome.js';
 import { YARD, YARD_KIND } from './itemsYard.js';
 import { buildGate } from './buildGates.js';
+import { buildLift } from './buildLift.js';
 
 /**
  * Материалы мебели. Деталь получает вид по подсказке kind, по своему цвету
@@ -383,6 +384,33 @@ const B = {
       add(box(0.05, 0.7, 0.05, x, -0.6, -d / 2 + 0.03), RAIL);
     }
   },
+  loggia(add, w, d, h, c) {
+    // плита, глухой парапет, остекление с трёх сторон и крыша (у нижних её закрывает плита соседа сверху)
+    add(plainBox(w, 0.16, d, 0, -0.16, 0), c);
+    const P = 1.05; // верх парапета
+    const T = 0.1;
+    const top = h - 0.08;
+    add(plainBox(w, P, T, 0, 0, d / 2 - T / 2), c);
+    for (const s of [-1, 1]) add(plainBox(T, P, d - T, s * (w / 2 - T / 2), 0, -T / 2), c);
+    add(plainBox(w, 0.08, d, 0, top, 0), c);
+    const F = '#eceff1';
+    const n = Math.max(2, Math.round(w / 0.8));
+    const m = Math.max(1, Math.round(d / 0.8));
+    const zf = d / 2 - T / 2;
+    for (let i = 0; i <= n; i++) add(plainBox(0.06, top - P, 0.06, -w / 2 + T / 2 + ((w - T) * i) / n, P, zf), F, { kind: 'plastic' });
+    for (const s of [-1, 1]) for (let i = 0; i < m; i++) add(plainBox(0.06, top - P, 0.06, s * (w / 2 - T / 2), P, -d / 2 + 0.03 + ((d - T) * i) / m), F, { kind: 'plastic' });
+    for (const y of [P, top - 0.06]) {
+      add(plainBox(w - T - 0.06, 0.05, 0.05, 0, y + 0.005, zf), F, { kind: 'plastic' });
+      for (const s of [-1, 1]) add(plainBox(0.05, 0.05, d - T - 0.03, s * (w / 2 - T / 2), y + 0.005, -T / 2), F, { kind: 'plastic' });
+    }
+    add(plainBox(w - T, top - P, 0.012, 0, P, zf), c, { glass: true });
+    for (const s of [-1, 1]) add(plainBox(0.012, top - P, d - T, s * (w / 2 - T / 2), P, -T / 2), c, { glass: true });
+  },
+  parking_place(add, w, d, h, c) {
+    // разметка краской: две боковые линии и торец
+    for (const s of [-1, 1]) add(box(0.1, h, d, s * (w / 2 - 0.05), 0, 0), c);
+    add(box(w - 0.2, h, 0.1, 0, 0, -d / 2 + 0.05), c);
+  },
   carport(add, w, d, h, c) {
     const n = d > 4.5 ? 3 : 2;
     for (let i = 0; i < n; i++) {
@@ -646,6 +674,7 @@ function paintVertices(g, tints) {
 
 export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = null) {
   if (item.type === 'custom') return buildCustom(item, baseY, elevation);
+  if (item.type === 'lift') return buildLift(item, baseY + elevation);
   if (catalogItem(item.type)?.fenceGate) return buildGate(item, baseY + elevation);
   setSoft(getQuality() !== 'low');
   const parts = new Map();

@@ -116,7 +116,7 @@ test('из здания получается проект в редакторе,
     return b.id;
   });
   await page.click('.city-card button:has-text("Сделать проект дома")');
-  await page.waitForFunction(() => !houseplan.city && houseplan.project.levels.length === 5);
+  await page.waitForFunction(() => !houseplan.city && houseplan.project.levels[1]?.repeat === 4);
   await openCity();
   await page.evaluate((x) => houseplan.city.select(x), id);
   await page.click('.city-card button:has-text("Поставить мой текущий проект")');

@@ -5,7 +5,7 @@ import { CityDoc, buildingView, cityBounds, cityGround, completeBuildings, decod
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../js/geometry/cityBuilding.js';
 import { buildingProject } from '../../js/model/cityHouse.js';
 import { pointInPolygon, polygonArea, toWorld } from '../../js/core/geometry.js';
-import { normalizeProject } from '../../js/model/project.js';
+import { normalizeProject, floorCount } from '../../js/model/project.js';
 import { checkProject } from '../../js/model/validate.js';
 import { importProject } from '../../js/io/exchange.js';
 import { CityWorld } from '../../js/view3d/city/CityWorld.js';
@@ -236,10 +236,12 @@ test('земля и квадраты: высота плавная, за крае
 test('проект из здания: стены по контуру, этажи и окна; встаёт обратно на своё место', () => {
   const b = all.filter((x) => x.floors === 9 && x.points.length === 4).sort((p, q) => q.area - p.area)[0];
   const p = normalizeProject(buildingProject(b, { lat: meta.lat, lon: meta.lon }));
-  assert.equal(p.levels.length, 9);
-  assert.equal(p.walls.length, 9 * b.points.length);
+  // первый этаж и типовой, повторённый восемь раз
+  assert.deepEqual(p.levels.map((l) => l.repeat || 1), [1, 8]);
+  assert.equal(floorCount(p), 9);
+  assert.equal(p.walls.length, 2 * b.points.length);
   assert.equal(p.openings.filter((o) => o.kind === 'door').length, 1);
-  assert.ok(p.openings.length > 9 * 10);
+  assert.ok(p.openings.length > 2 * 10);
   assert.ok(p.roofs.length >= 1);
   assert.ok(Math.abs(polygonArea(p.rooms[0].points) - b.area) < b.area * 0.08);
   for (const o of p.openings) {

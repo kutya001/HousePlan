@@ -5,6 +5,7 @@
  */
 import { PRICES_HOME } from './catalogHome.js';
 import { PRICES_YARD } from './catalogYard.js';
+import { PRICES_TOWER } from './catalogTower.js';
 
 export const ITEM_PRICES = {
   // гостиная
@@ -28,6 +29,7 @@ export const ITEM_PRICES = {
   bench: 9000, bbq: 14000, gazebo: 95000, greenhouse: 42000, playground: 48000, pool: 420000, well: 85000,
   ...PRICES_HOME,
   ...PRICES_YARD,
+  ...PRICES_TOWER,
 };
 
 /** Предметы, которые считаются в разделе «Мебель и техника». */

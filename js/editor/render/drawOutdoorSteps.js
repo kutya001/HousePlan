@@ -36,6 +36,7 @@ export function drawOutdoorSteps(ctx, r) {
     if (!r.ground && e.levelId !== r.levelId) continue;
     step(e.landing.poly);
     for (const st of e.steps) step(st.poly);
+    if (e.ramp) step(e.ramp.poly);
     for (const w of e.walls) {
       r.path(ctx, w.poly);
       ctx.fillStyle = w.rail ? wall : withAlpha(wall, 0.6);
@@ -56,7 +57,7 @@ export function drawOutdoorSteps(ctx, r) {
     ctx.lineWidth = r.px(1.6);
     ctx.strokeStyle = THEME.muted;
     ctx.stroke();
-    if (r.vp.scale > 22) r.label(ctx, { x: c.x, y: c.y }, r.ground && e.levelId !== r.levelId ? 'спуск в подвал' : 'вход с улицы', { size: 10, color: THEME.muted });
+    if (r.vp.scale > 22) r.label(ctx, { x: c.x, y: c.y }, r.ground && e.levelId !== r.levelId ? (e.ramp ? 'въезд в паркинг' : 'спуск в подвал') : e.ramp ? 'пандус' : 'вход с улицы', { size: 10, color: THEME.muted });
   }
   ctx.restore();
 }

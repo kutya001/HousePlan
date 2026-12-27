@@ -85,6 +85,11 @@ export async function loadCityHouse(ref) {
     if (!h) throw new Error('этот дом сохранён в другом браузере');
     return normalizeProject(structuredClone(h.project));
   }
+  if (kind === 'preset') {
+    const { HOUSE_PRESETS, buildHousePreset } = await import('../model/presets.js');
+    if (!HOUSE_PRESETS.some((p) => p.id === id)) throw new Error('такого здания нет среди пресетов');
+    return normalizeProject(buildHousePreset(id));
+  }
   const { loadHouseIndex, loadLibraryHouse } = await import('./houseLibrary.js');
   const entry = (await loadHouseIndex()).find((h) => h.id === id);
   if (!entry) throw new Error('такого дома нет в библиотеке');

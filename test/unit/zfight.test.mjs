@@ -23,12 +23,13 @@ function coplanarPairs(root, accept) {
       for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(pos, i + k).applyMatrix4(o.matrixWorld);
       const n = new THREE.Vector3().subVectors(v[1], v[0]).cross(new THREE.Vector3().subVectors(v[2], v[0]));
       if (n.lengthSq() < 1e-12 || Math.abs(n.normalize().y) > 0.01) continue; // только вертикальные
-      if (n.x < -1e-6 || (Math.abs(n.x) < 1e-6 && n.z < 0)) n.negate();
+      const back = n.x < -1e-6 || (Math.abs(n.x) < 1e-6 && n.z < 0);
+      if (back) n.negate();
       const key = `${n.x.toFixed(3)},${n.z.toFixed(3)}|${n.dot(v[0]).toFixed(3)}`;
       const t = new THREE.Vector3(-n.z, 0, n.x);
       const tri = v.map((p) => [p.dot(t), p.y]);
       if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key).push({ tri, plane: { n: [n.x, n.z], d: n.dot(v[0]) }, meshId, mat: o.material.uuid, kind: o.userData.ref?.kind || '-', color: `#${o.material.color.getHexString()}` });
+      buckets.get(key).push({ tri, plane: { n: [n.x, n.z], d: n.dot(v[0]) }, meshId, back, mat: o.material.uuid, kind: o.userData.ref?.kind || '-', color: `#${o.material.color.getHexString()}` });
     }
   });
   const found = [];
@@ -125,4 +126,16 @@ test('3D: у приямка входа в подвал грунт котлова
   const onHole = (q) => entry.hole.some((h) => Math.abs(q.plane.n[0] * h.x + q.plane.n[1] * h.y - q.plane.d) < 1e-3);
   const visible = pairs.filter((q) => !onHole(q) && Math.abs(q.plane.d) < 15); // и край участка
   assert.deepEqual(visible, []);
+});
+
+test('3D: высотные здания — стены, витражи, лифты и лоджии не мерцают', () => {
+  for (const id of ['panel9', 'complex', 'tower']) {
+    const p = buildHousePreset(id, id === 'tower' ? { floors: 12 } : { sections: 1, floors: 9 });
+    // повторы — сдвинутые копии: этажа и его соседей сверху и снизу достаточно
+    for (const l of p.levels) if (l.repeat > 2) l.repeat = 2;
+    // мерцают грани, глядящие в одну сторону; спина к спине их не видно
+    const found = coplanarPairs(scene(p), (A, B) => A.back === B.back && ![A, B].some((x) => x.kind === 'zone') && ![A, B].every((x) => x.kind === 'item'));
+    const area = found.reduce((n, x) => n + x.area, 0);
+    assert.ok(area < 0.4, `${id}: ${found.length} пар, ${area.toFixed(2)} м², например ${JSON.stringify(found.sort((x, y) => y.area - x.area)[0])}`);
+  }
 });

@@ -1,12 +1,12 @@
 /** Земля, газон участка, зоны ландшафта с бордюрами и обвязкой настила; забор — в buildFence.js. */
 import * as THREE from 'three';
-import { extrudePolygon, mergeGeometries, mesh, box, planarUV } from '../meshUtils.js';
+import { extrudePolygon, mergeGeometries, mesh, box, planarUV, prismVarTop } from '../meshUtils.js';
 import { mat, TEX, getQuality } from '../materials.js';
 import { ZONE_TEXTURE } from '../textures.js';
 import { COLORS, ZONE_MATERIALS } from '../../model/defaults.js';
 import { bboxOf, dist, pointInPolygon, polygonsOverlap, subtractPolygons, segmentIntersect, insetPolygon, distToPolygonEdges } from '../../core/geometry.js';
 import { foundationOf } from '../../model/foundation.js';
-import { groundLevel, levelElevation } from '../../model/project.js';
+import { groundLevel, levelElevation, levelTop } from '../../model/project.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { levelFootprints } from '../../geometry/roomDetect.js';
 import { porchSteps } from '../../geometry/porch.js';
@@ -23,7 +23,8 @@ export function buildSite(project) {
   const b = project.site.boundary;
   const bb = bboxOf(b);
   // земля тянется дальше самого дальнего перелеска (scenery.js, до 135 м от участка): иначе он висит в воздухе
-  const size = Math.max(bb.w, bb.h) + 290;
+  // у высотки камера отходит дальше, а дымка реже — края земли не должно быть видно
+  const size = Math.max(bb.w, bb.h) + 290 + Math.max(0, levelTop(project, project.levels.at(-1).id) - 15) * 8;
 
   // над подвалом в земле вырезан котлован — его видно при разрезе по этажу
   const pitList = excavationPits(project);
@@ -289,6 +290,7 @@ function buildCellarEntries(project, group) {
   for (const e of cellarEntries(project)) {
     steps.push(extrudePolygon(e.landing.poly, e.base - 0.12, e.base));
     for (const st of e.steps) steps.push(extrudePolygon(st.poly, e.base - 0.12, st.top));
+    if (e.ramp) steps.push(prismVarTop(e.ramp.poly, e.base - 0.12, e.ramp.topAt));
     for (const w of e.walls) {
       walls.push(extrudePolygon(w.poly, w.y0, w.y1));
       if (w.rail) rails.push(...railing(w.rail[0], w.rail[1]));

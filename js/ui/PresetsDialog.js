@@ -13,6 +13,7 @@ export class PresetsDialog {
     const app = this.app;
     let modal;
     const housesPane = h('div', { class: 'preset-grid' });
+    const tallPane = h('div', { class: 'preset-grid' });
     for (const p of HOUSE_PRESETS) {
       const canvas = h('canvas', { class: 'preset-thumb', 'aria-hidden': 'true' });
       const values = {};
@@ -55,7 +56,7 @@ export class PresetsDialog {
           'Создать',
         ),
       );
-      housesPane.append(card);
+      (p.group === 'tall' ? tallPane : housesPane).append(card);
       requestAnimationFrame(() => drawPlanPreview(canvas, buildHousePreset(p.id, values)));
     }
 
@@ -126,7 +127,7 @@ export class PresetsDialog {
     };
 
     const tabs = h('div', { class: 'seg modal-tabs', role: 'tablist' });
-    const panes = { houses: housesPane, library: libraryPane, site: sitePane };
+    const panes = { houses: housesPane, tall: tallPane, library: libraryPane, site: sitePane };
     const show = (id) => {
       if (id === 'library') loadLibrary();
       for (const [k, el] of Object.entries(panes)) el.hidden = k !== id;
@@ -134,12 +135,13 @@ export class PresetsDialog {
     };
     for (const [id, label, ic] of [
       ['houses', 'Дома и коробки', 'box'],
+      ['tall', 'Высотные здания', 'city'],
       ['library', 'Готовые дома', 'presets'],
       ['site', 'Размер участка', 'site'],
     ]) {
       tabs.append(h('button', { class: 'seg-btn', dataset: { tab: id }, onclick: () => show(id) }, icon(ic, 18), label));
     }
-    const content = h('div', {}, tabs, housesPane, libraryPane, sitePane);
+    const content = h('div', {}, tabs, housesPane, tallPane, libraryPane, sitePane);
     show(tab);
     modal = openModal(app, { title: 'Пресеты', content, wide: true });
   }

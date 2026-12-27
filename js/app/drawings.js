@@ -12,7 +12,7 @@ import { stairLayout } from '../geometry/stairGeometry.js';
 import { outsideSide } from '../geometry/porch.js';
 import { polygonLabelPoint, bboxOf, toWorld, DEG } from '../core/geometry.js';
 import { roofGeometry } from '../geometry/roofGeometry.js';
-import { groundLevel, levelElevation, levelTop, isBasement, isAttic, levelWallHeight, levelBelow, wallHeight } from '../model/project.js';
+import { groundLevel, levelElevation, levelTop, isBasement, isAttic, levelWallHeight, levelBelow, wallHeight, expandLevels, repeatOf, storeyNumber } from '../model/project.js';
 import { siteGeo, vectorAzimuth, compassPoint } from '../geometry/sun.js';
 
 /** Миллиметров бумаги на «экранный» пиксель плана: подписи 12 px ≈ 2,5 мм. */
@@ -260,17 +260,23 @@ export function facadeViews(project) {
 export function elevationMarks(project) {
   const zero = levelElevation(project, groundLevel(project).id);
   const marks = [{ y: 0, text: fmtMark(-zero), note: 'земля' }];
+  const all = expandLevels(project).levels.length <= 26; // в небоскрёбе подписи этажей слиплись бы
   for (const l of project.levels) {
     const y = levelElevation(project, l.id);
     if (isBasement(l) && y < 0) {
       marks.push({ y, text: fmtMark(y - zero), note: l.name, below: true });
       continue;
     }
-    marks.push({ y, text: fmtMark(y - zero), note: l.name });
+    const n = repeatOf(project, l);
+    if (n === 1) marks.push({ y, text: fmtMark(y - zero), note: l.name });
+    for (let k = 0; n > 1 && k < n; k++) {
+      const z = levelElevation(project, l.id, k);
+      if (all || k === 0 || k === n - 1) marks.push({ y: z, text: fmtMark(z - zero), note: `${storeyNumber(project, l.id, k)} этаж` });
+    }
   }
   const top = project.levels[project.levels.length - 1];
   if (top) {
-    const eave = project.roofs.some((r) => r.levelId === top.id && r.type !== 'flat') ? levelTop(project, top.id) : levelElevation(project, top.id) + levelWallHeight(top);
+    const eave = project.roofs.some((r) => r.levelId === top.id && r.type !== 'flat') ? levelTop(project, top.id) : levelElevation(project, top.id, repeatOf(project, top) - 1) + levelWallHeight(top);
     marks.push({ y: eave, text: fmtMark(eave - zero), note: 'верх стен' });
   }
   return { marks, zero };
@@ -458,7 +464,8 @@ function subtractIntervals(list, holes) {
  * Что режет плоскость разреза: куски стен (с проёмами), полы и перекрытия
  * (с проёмами лестниц), кровля. Фигуры — списки [точка плана, высота].
  */
-export function sectionCuts(project, sec) {
+export function sectionCuts(source, sec) {
+  const project = expandLevels(source); // разрез режет все этажи, и повторы типового тоже
   const u = { x: -sec.n.y, y: sec.n.x };
   const at = (t) => ({ x: sec.p.x + u.x * t, y: sec.p.y + u.y * t });
   const rect = (t0, t1, y0, y1) => [

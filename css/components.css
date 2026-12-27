@@ -518,6 +518,21 @@ kbd {
   background: var(--surface-2);
   color: var(--ink-2);
 }
+.level-badge-repeat {
+  background: var(--accent-soft-2);
+  color: var(--accent-ink);
+}
+.level-storey {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 4px 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.level-storey span {
+  flex: 1;
+}
 .level-badge-basement {
   background: rgba(143, 139, 133, 0.22);
 }

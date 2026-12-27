@@ -11,6 +11,7 @@
 
 import { CATALOG_HOME } from './catalogHome.js';
 import { CATALOG_YARD } from './catalogYard.js';
+import { CATALOG_TOWER } from './catalogTower.js';
 
 export const CATEGORIES = [
   { id: 'living', name: 'Гостиная' },
@@ -118,7 +119,7 @@ export const CATALOG = [
   { type: 'treadmill', name: 'Беговая дорожка', category: 'leisure', w: 0.8, d: 1.9, h: 1.4, color: '#4a4d52' },
 
   // Конструкции: балкон и козырёк крепятся к наружной стене снаружи дома
-  { type: 'balcony', name: 'Балкон', category: 'structure', w: 3.0, d: 1.2, h: 1.0, color: '#c9c3b8', wallSnap: true, attached: true },
+  { type: 'balcony', name: 'Балкон', category: 'structure', w: 3.0, d: 1.2, h: 1.0, color: '#c9c3b8', wallSnap: true, attached: true, family: 'balcony' },
   // family — виды одного предмета: в свойствах переключаются списком «Вид», размеры и место остаются
   { type: 'canopy', name: 'Козырёк односкатный', category: 'structure', w: 2.2, d: 1.3, h: 0.16, color: '#8a4b3a', wallSnap: true, attached: true, elevation: 2.4, family: 'canopy' },
   { type: 'canopy_gable', name: 'Козырёк двускатный', category: 'structure', w: 2.2, d: 1.3, h: 0.5, color: '#8a4b3a', wallSnap: true, attached: true, elevation: 2.4, family: 'canopy' },
@@ -185,6 +186,7 @@ export const CATALOG = [
   // большие наборы — в своих файлах, вместе с ценами и знаками на плане
   ...CATALOG_HOME,
   ...CATALOG_YARD,
+  ...CATALOG_TOWER,
 ];
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));

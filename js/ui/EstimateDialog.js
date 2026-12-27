@@ -147,8 +147,8 @@ export class EstimateDialog {
           h(
             'tbody',
             {},
-            est.rooms.map((r) => h('tr', {}, h('td', {}, r.no), h('td', {}, r.level), h('td', {}, r.name), h('td', { class: 'num' }, m2(r.area)), h('td', {}, r.floor), h('td', {}, r.heated ? 'да' : ''), h('td', {}, r.windows), h('td', {}, fmtSunHours(r.sunWinter)), h('td', {}, fmtSunHours(r.sunSummer)))),
-            h('tr', { class: 'est-sec' }, h('td', { colspan: 3 }, 'Всего'), h('td', { class: 'num' }, m2(est.rooms.reduce((a, r) => a + r.area, 0))), h('td', { colspan: 5 })),
+            est.rooms.map((r) => h('tr', {}, h('td', {}, r.no), h('td', {}, r.level), h('td', {}, r.name), h('td', { class: 'num' }, r.repeat > 1 ? `${m2(r.area)} × ${r.repeat}` : m2(r.area)), h('td', {}, r.floor), h('td', {}, r.heated ? 'да' : ''), h('td', {}, r.windows), h('td', {}, fmtSunHours(r.sunWinter)), h('td', {}, fmtSunHours(r.sunSummer)))),
+            h('tr', { class: 'est-sec' }, h('td', { colspan: 3 }, 'Всего'), h('td', { class: 'num' }, m2(est.rooms.reduce((a, r) => a + r.area * r.repeat, 0))), h('td', { colspan: 5 })),
           ),
         ),
       ),

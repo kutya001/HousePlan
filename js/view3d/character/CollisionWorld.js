@@ -12,10 +12,12 @@ import { isDugPool, poolDepth, poolHole, poolSteps, poolRims, poolWater } from '
 import { catalogItem } from '../../model/catalog.js';
 import { computeWallGeometry, wallPieces3D, clipWallRange } from '../../geometry/wallGeometry.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
+import { stairsUnder } from '../../geometry/stairHoles.js';
 import { porchSteps } from '../../geometry/porch.js';
 import { pointInPolygon, projectOnSegment, rectCorners, circlePolygon, bboxOf, toWorld } from '../../core/geometry.js';
-import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, SITE_LEVEL } from '../../model/project.js';
+import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
 import { excavationOutlines, inExcavation, basementShapes } from '../../geometry/excavation.js';
+import { isLift, liftSolids } from '../../geometry/lift.js';
 import { cellarEntries, RAIL_H } from '../../geometry/cellarEntry.js';
 import { terrainOf, isHeightMark } from '../../geometry/terrain.js';
 import { fenceRuns } from '../../geometry/fence.js';
@@ -28,7 +30,9 @@ import { stairRails, RAIL_HEIGHT, GUARD_HEIGHT, stairFootprintsAbove, stairFootp
 import { stairRise3D, wallPolys } from '../builders/buildStructure.js';
 
 /** Предметы, сквозь которые можно пройти, — только опора (ковёр) или вовсе ничего. */
-const FLAT = new Set(['rug', 'round_rug', 'yoga_mat']);
+const FLAT = new Set(['rug', 'round_rug', 'yoga_mat', 'parking_place']);
+/** Полоса высот для поиска тел в высотке, м. */
+const BAND = 8;
 const POSTS = new Set(['gazebo', 'greenhouse', 'playground']);
 const SOLID_MEP = new Set(['water_heater', 'el_panel', 'heat_pump', 'pump_station']);
 const SIDES = new Set(['garden_arch', 'clothesline']);
@@ -62,8 +66,9 @@ export class CollisionWorld {
 
   build(project) {
     this.solids = [];
+    this.bands = new Map(); // высота → тела рядом (_near)
     this._site = false;
-    this.levels = project.levels.map((l) => ({ id: l.id, base: levelElevation(project, l.id) }));
+    this.levels = project.levels.map((l) => ({ id: l.id, base: levelElevation(project, l.id), step: levelStep(l), repeat: repeatOf(project, l) }));
     // котлованы под подвалами: там нет грунта на отметке 0
     this.pits = excavationOutlines(project);
     // рельеф участка: земля и объекты участка — на своей высоте
@@ -76,6 +81,7 @@ export class CollisionWorld {
     this.groundId = ground?.id ?? project.levels[0]?.id ?? null;
     project.levels.forEach((level, i) => {
       const base = levelElevation(project, level.id);
+      const from = this.solids.length;
       this._lvl = level.id; // все тела этажа помнят свой этаж — по опоре под ногами видно, где манекен
       const walls = project.walls.filter((w) => w.levelId === level.id);
       const geoms = computeWallGeometry(walls);
@@ -120,9 +126,9 @@ export class CollisionWorld {
 
       // полы с вырезами под лестницы с этажа ниже
       const below = levelBelow(project, level.id);
-      const holes = [];
-      if (below) for (const s of project.stairs.filter((x) => x.levelId === below.id)) holes.push(stairLayout(s, stairRise3D(project, s)).outline);
-      const y0 = i === 0 ? (base > 0.01 ? 0 : base - 0.1) : base - (below?.slab ?? 0.25);
+      const under = stairsUnder(project, level.id);
+      const holes = under.map((u) => u.outline);
+      const y0 = i === 0 ? (base > 0.01 ? 0 : base - 0.1) : base - ((repeatOf(project, level) > 1 ? level : below)?.slab ?? 0.25);
       for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
         const inner = holes.filter((hl) => hl.every((p) => pointInPolygon(p, room.points)));
         this._add(room.points, y0, base, { kind: 'floor', holes: inner, noSide: true, ref: { kind: 'room', id: room.id } });
@@ -142,17 +148,19 @@ export class CollisionWorld {
         for (const l of rails.sides) this._addRail(l, base, RAIL_HEIGHT + 0.1);
       }
       // ограждение проёмов над лестницами с этажа ниже
-      if (below) {
+      if (under.length) {
         const upper = wallPolys(project, level.id);
-        for (const s of project.stairs.filter((x) => x.levelId === below.id)) {
-          const lay = stairLayout(s, stairRise3D(project, s));
+        for (const { stair: s, lay } of under) {
           const { guards } = stairRails(s, lay, [], upper, { blocked: stairFootprintsOverOpening(project, level.id, lay.outline) });
           for (const l of guards) this._addRail(l.map((p) => ({ ...p, h: 0 })), base, GUARD_HEIGHT + 0.05);
         }
       }
 
       // мебель этажа
-      for (const it of project.items.filter((x) => x.levelId === level.id)) this._addItem(it, base);
+      for (const it of project.items.filter((x) => x.levelId === level.id)) this._addItem(it, base, level);
+      // повторы типового этажа — те же тела выше на шаг этажа
+      const own = this.solids.slice(from);
+      for (let k = 1; k < repeatOf(project, level); k++) for (const s of own) this.solids.push({ ...s, y0: s.y0 + k * levelStep(level), y1: s.y1 + k * levelStep(level) });
     });
 
     // зоны участка (терраса чуть выше газона) и объекты участка, забор — это земля первого этажа
@@ -167,7 +175,7 @@ export class CollisionWorld {
     // приямки входов в подвал: площадка и ступени — опора, стенки с ограждением — препятствия
     for (const e of cellarEntries(project)) {
       this._add(e.landing.poly, e.base - 0.12, e.base, { kind: 'porch', noSide: true });
-      for (const st of e.steps) this._add(st.poly, e.base - 0.12, st.top, { kind: 'porch' });
+      for (const st of e.ramp?.slices || e.steps) this._add(st.poly, e.base - 0.12, st.top, { kind: 'porch' });
       for (const w of e.walls) this._add(w.poly, w.y0, w.rail ? RAIL_H : w.y1, { kind: 'wall' });
     }
     // забор — по пролётам (в воротах разрыв); сами ворота — «дверь»: открыты — можно пройти
@@ -237,6 +245,23 @@ export class CollisionWorld {
       this._add(circlePolygon(it.x, it.y, Math.max(0.12, Math.min(it.w, it.d) * 0.06), 8), y0, y0 + it.h, { kind: 'item', ref });
       return;
     }
+    if (isLift(it)) {
+      for (const s of liftSolids(it)) this._add(s.poly, y0 + s.y0, y0 + s.y1, s.door ? { kind: 'door', doorId: it.id, ref } : { kind: 'wall', ref });
+      return;
+    }
+    if (it.type === 'loggia') {
+      // плита, крыша и три стороны до потолка: парапет и стекло
+      const side = (x, y, w, d) => {
+        const p = toWorld({ x, y }, it.x, it.y, it.rotation || 0);
+        this._add(rectCorners(p.x, p.y, w, d, it.rotation || 0), y0, y0 + it.h, { kind: 'glass', ref });
+      };
+      const all = rectCorners(it.x, it.y, it.w, it.d, it.rotation || 0);
+      this._add(all, y0 - 0.16, y0, { kind: 'floor', ref, noSide: true });
+      this._add(all, y0 + it.h - 0.08, y0 + it.h, { kind: 'floor', ref, noSide: true });
+      side(0, it.d / 2 - 0.05, it.w, 0.1);
+      for (const s of [-1, 1]) side(s * (it.w / 2 - 0.05), 0, 0.1, it.d);
+      return;
+    }
     if (it.type === 'balcony') {
       // плита — пол, по трём сторонам — ограждение
       const pts = [
@@ -288,6 +313,17 @@ export class CollisionWorld {
     this._add(poly, y0, y0 + h, { kind: FLAT.has(it.type) ? 'floor' : 'item', ref, noSide: FLAT.has(it.type) });
   }
 
+  /**
+   * Тела на высотах [y0, y1]. В высотке их десятки тысяч: перебираем только те, что рядом
+   * по высоте, — списки по полосам, собираются по мере надобности.
+   */
+  _near(y0, y1) {
+    if (this.solids.length < 2500 || !(y1 - y0 < BAND)) return this.solids;
+    const k = Math.floor(y0 / BAND);
+    if (!this.bands.has(k)) this.bands.set(k, this.solids.filter((s) => s.drape != null || (s.y1 >= k * BAND && s.y0 <= (k + 2) * BAND)));
+    return this.bands.get(k);
+  }
+
   _contains(s, x, z) {
     if (x < s.bb.minX || x > s.bb.maxX || z < s.bb.minY || z > s.bb.maxY) return false;
     const p = { x, y: z };
@@ -308,11 +344,17 @@ export class CollisionWorld {
     // земля — везде, кроме котлована подвала; ниже — «бездна», чтобы не падать вечно
     const g = this.groundAt(x, z);
     let best = maxY >= g - 1e-4 && !inExcavation(this.pits, { x, y: z }) ? { y: g, solid: null } : { y: -50, solid: null };
-    for (const s of this.solids) {
-      const top = s.drape == null ? s.y1 : g + s.drape;
-      if (top > maxY + 1e-4 || top <= best.y || s.kind === 'rail' || !this._active(s)) continue;
-      if (this._contains(s, x, z)) best = { y: top, solid: s };
-    }
+    const from = this._near(maxY - BAND * 0.9, maxY);
+    const scan = (list) => {
+      for (const s of list) {
+        const top = s.drape == null ? s.y1 : g + s.drape;
+        if (top > maxY + 1e-4 || top <= best.y || s.kind === 'rail' || !this._active(s)) continue;
+        if (this._contains(s, x, z)) best = { y: top, solid: s };
+      }
+    };
+    scan(from);
+    // рядом опоры нет (летит вниз с крыши) — ищем до самой земли
+    if (from !== this.solids && best.y < maxY - BAND * 0.9) scan(this.solids);
     return best;
   }
 
@@ -335,10 +377,15 @@ export class CollisionWorld {
   /** Самый низкий «потолок» над точкой выше fromY (для прыжка). */
   ceilingAt(x, z, fromY) {
     let best = Infinity;
-    for (const s of this.solids) {
-      if (s.y0 < fromY || s.y0 >= best || !this._active(s)) continue;
-      if (this._contains(s, x, z)) best = s.y0;
-    }
+    const near = this._near(fromY, fromY + BAND * 0.9);
+    const scan = (list) => {
+      for (const s of list) {
+        if (s.y0 < fromY || s.y0 >= best || !this._active(s)) continue;
+        if (this._contains(s, x, z)) best = s.y0;
+      }
+    };
+    scan(near);
+    if (near !== this.solids && best > fromY + BAND * 0.9) scan(this.solids);
     const r = this._roofAbove(x, z, fromY);
     return Math.min(best, r);
   }
@@ -367,7 +414,7 @@ export class CollisionWorld {
     const contacts = [];
     for (let it = 0; it < iterations; it++) {
       let moved = false;
-      for (const s of this.solids) {
+      for (const s of this._near(yLo, yHi)) {
         if (s.noSide || s.y1 <= yLo || s.y0 >= yHi) continue;
         if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
         const isDoor = s.kind === 'door';
@@ -387,7 +434,7 @@ export class CollisionWorld {
   /** Насколько глубоко круг сидит в препятствиях (0 — свободен). */
   depthAt(x, z, r, yLo, yHi) {
     let depth = 0;
-    for (const s of this.solids) {
+    for (const s of this._near(yLo, yHi)) {
       if (s.noSide || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
       if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
       const out = pushOut(x, z, r, s.poly);
@@ -399,7 +446,7 @@ export class CollisionWorld {
   /** Есть ли между точками стена, стекло или закрытая дверь в диапазоне высот [yLo, yHi]. */
   wallBetween(a, b, yLo, yHi) {
     const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.04));
-    for (const s of this.solids) {
+    for (const s of this._near(yLo, yHi)) {
       if (!BARRIER.has(s.kind) || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
       for (let i = 0; i <= n; i++) if (this._contains(s, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return true;
     }
@@ -408,7 +455,7 @@ export class CollisionWorld {
 
   /** Есть ли свободное место для тела в точке (для залезания наверх). */
   freeAt(x, z, r, yLo, yHi) {
-    for (const s of this.solids) {
+    for (const s of this._near(yLo, yHi)) {
       if (s.noSide || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
       if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
       if (pushOut(x, z, r, s.poly)) return false;
@@ -422,6 +469,12 @@ export class CollisionWorld {
     if (Math.abs(sup.y - y) > 0.25) return false;
     const s = sup.solid;
     return (!s && y > Math.min(-0.6, this.terrain?.min - 0.6 || 0)) || !!s?.site || s?.kind === 'porch';
+  }
+
+  /** Который из повторов типового этажа на этой высоте (0 — нижний или этаж не типовой). */
+  storeyAt(y, levelId) {
+    const l = this.levels.find((x) => x.id === levelId);
+    return l?.repeat > 1 ? Math.max(0, Math.min(l.repeat - 1, Math.floor((y - l.base + 0.6) / l.step))) : 0;
   }
 
   /**

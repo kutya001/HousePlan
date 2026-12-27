@@ -48,6 +48,9 @@ function bakedMaterial(key, m) {
   return merged.get(key);
 }
 
+/** Мебель, а не часть дома: лифт, балкон, колонна — дом (userData.fixed ставит SceneBuilder). */
+const isRoomItem = (o) => o.userData.ref?.kind === 'item' && !o.userData.fixed && !o.parent?.userData.fixed;
+
 const hasMaps = (m) => !!(m.map || m.bumpMap || m.normalMap || m.roughnessMap || m.metalnessMap || m.alphaMap);
 
 export class Batcher {
@@ -90,22 +93,17 @@ export class Batcher {
     const visit = (o, home, item) => {
       if (skip.has(o)) return;
       // мебель и дом — в разных сетках: правка мебели не трогает стены, и наоборот
-      item ||= o.userData.ref?.kind === 'item';
+      item ||= isRoomItem(o);
       const line = o.isLineSegments && o.material === edgeMaterial;
       if (line || (o.isMesh && this._fits(o))) {
         before++;
-        const m = o.material;
-        const bake = !line && canBake(m);
-        const key = line ? 'edges' : bake ? bakeKey(m) : m.uuid;
-        const id = [home.key, item, key, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.noAO].join('#');
-        if (!bins.has(id)) bins.set(id, { home, list: [], line, bake, material: line ? m : bake ? bakedMaterial(key, m) : m, sample: o });
-        bins.get(id).list.push(o);
+        this._bin(bins, o, home, item, line);
       }
       for (const c of o.children) visit(c, home, item);
     };
     for (const ch of [...root.children]) {
       const level = ch.userData.levelIndex;
-      visit(ch, { key: `${level ?? 'site'}|${!!ch.userData.isRoof}`, level, isRoof: !!ch.userData.isRoof }, false);
+      visit(ch, { key: `${level ?? 'site'}|${!!ch.userData.isRoof}|${!!ch.userData.once}`, level, isRoof: !!ch.userData.isRoof, once: !!ch.userData.once }, false);
     }
     const old = this.bins;
     this.bins = new Map();
@@ -118,7 +116,7 @@ export class Batcher {
       if (!groups.has(bin.home.key)) {
         const g = new THREE.Group();
         g.name = 'batch';
-        Object.assign(g.userData, { batch: true, levelIndex: bin.home.level, isRoof: bin.home.isRoof });
+        Object.assign(g.userData, { batch: true, levelIndex: bin.home.level, isRoof: bin.home.isRoof, once: bin.home.once });
         groups.set(bin.home.key, g);
       }
       const was = old.get(id);
@@ -147,6 +145,45 @@ export class Batcher {
     return { before, after, kept };
   }
 
+  /** Положить сетку к таким же: материал, тени, слой дома. */
+  _bin(bins, o, home, item, line) {
+    const m = o.material;
+    const bake = !line && canBake(m);
+    const key = line ? 'edges' : bake ? bakeKey(m) : m.uuid;
+    const id = [home.key, item, key, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.noAO].join('#');
+    if (!bins.has(id)) bins.set(id, { home, item, list: [], line, bake, material: line ? m : bake ? bakedMaterial(key, m) : m, sample: o });
+    bins.get(id).list.push(o);
+  }
+
+  /**
+   * Из чего складывается картинка частей сцены — для копий типового этажа (storeyCopies.js):
+   * общие сетки как есть, а двери и одиночки — объединённые заново.
+   * @returns {Array<{ mesh: { key, geometry, index, material, matrix, … }, item }>}
+   */
+  sources(parts) {
+    const out = [];
+    const bins = new Map();
+    const plain = (o, extra) => ({ geometry: o.geometry, material: o.material, line: !!o.isLineSegments, castShadow: o.castShadow, receiveShadow: o.receiveShadow, renderOrder: o.renderOrder, noAO: !!o.userData.noAO, ...extra });
+    const visit = (o, item) => {
+      item ||= isRoomItem(o);
+      if ((o.isMesh || o.isLineSegments) && !this.byMesh.has(o) && !o.isInstancedMesh) {
+        const line = o.isLineSegments && o.material === edgeMaterial;
+        if (line || (o.isMesh && this._fits(o))) this._bin(bins, o, { key: 'copy' }, item, line);
+        else out.push({ mesh: plain(o, { key: o, matrix: o.matrixWorld.clone() }), item });
+      }
+      for (const c of o.children) visit(c, item);
+    };
+    for (const p of parts) {
+      if (p.userData.batch) for (const m of p.children) out.push({ mesh: plain(m, { key: m, index: m.userData.full }), item: m.userData.item });
+      else visit(p, false);
+    }
+    for (const bin of bins.values()) {
+      const { mesh } = this._merge(bin);
+      out.push({ mesh: plain(mesh, { key: mesh, owns: true }), item: bin.item });
+    }
+    return out;
+  }
+
   _fits(o) {
     if (o.isInstancedMesh || o.isSkinnedMesh || o.isBatchedMesh || Array.isArray(o.material) || !o.visible) return false;
     const a = o.geometry.attributes;
@@ -157,7 +194,7 @@ export class Batcher {
   }
 
   /** @returns {{ mesh, entries }} */
-  _merge({ list, line, bake, material, sample }) {
+  _merge({ list, line, bake, material, sample, item }) {
     let verts = 0;
     let count = 0;
     for (const o of list) {
@@ -229,6 +266,7 @@ export class Batcher {
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     mesh.userData.full = index.slice(); // полный список граней — чтобы вернуть вынутое
     mesh.userData.batch = true;
+    mesh.userData.item = !!item;
     if (sample.userData.noAO) mesh.userData.noAO = true;
     mesh.castShadow = sample.castShadow;
     mesh.receiveShadow = sample.receiveShadow;

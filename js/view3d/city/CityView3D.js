@@ -9,7 +9,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../geometry/cityBuilding.js';
 import { cityBounds, cityGround, housePlacement, tileDistance } from '../../model/city.js';
 import { drawCityGround } from '../../editor/render/cityGround.js';
-import { groundLevel, SITE_LEVEL } from '../../model/project.js';
+import { groundLevel, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
+import { isStoreyPart } from '../storeyCopies.js';
 import { buildScene, disposeTree } from '../SceneBuilder.js';
 import { mergeGeometries as mergeAll } from 'three/addons/utils/BufferGeometryUtils.js';
 import { extrudePolygon } from '../meshUtils.js';
@@ -50,6 +51,15 @@ function geometryOf(list) {
     g.setAttribute(name, new THREE.BufferAttribute(all, size));
   }
   return g;
+}
+
+/** Одна сетка, повторённая вверх n раз с шагом step. */
+function stacked(geometry, material, n, step) {
+  const m = new THREE.InstancedMesh(geometry, material, n);
+  const at = new THREE.Matrix4();
+  for (let k = 0; k < n; k++) m.setMatrixAt(k, at.makeTranslation(0, k * step, 0));
+  m.computeBoundingSphere();
+  return m;
 }
 
 export class CityView3D {
@@ -455,25 +465,30 @@ export class CityView3D {
     const p = { ...project, items: project.items.filter((i) => i.levelId !== SITE_LEVEL) };
     const top = p.levels.at(-1).id;
     setQuality(this.quality); // 3D редактора могли ещё не открывать
-    const src = buildScene(p, { activeLevelId: top, cutaway: false, roofs: true, furniture: false, textures: !this.low, layers: {}, edges: false, scenery: false });
+    const src = buildScene(p, { activeLevelId: top, cutaway: false, roofs: true, furniture: false, textures: !this.low, layers: {}, edges: false, scenery: false, copies: false });
     src.updateMatrixWorld(true);
-    const bins = new Map();
+    const bins = new Map(); // типовой этаж — отдельно: он собран один раз и повторён копиями
     src.traverse((o) => {
       if (!o.isMesh || Array.isArray(o.material)) return;
-      for (let a = o; a; a = a.parent) if (a.name === 'site' || !a.visible) return;
+      let level = null;
+      for (let a = o; a; a = a.parent) {
+        if (a.name === 'site' || !a.visible) return;
+        if (a.parent === src) level = p.levels.find((l, i) => repeatOf(p, l) > 1 && isStoreyPart(a, i)) || null;
+      }
       let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
       if (!g.attributes.normal) g.computeVertexNormals();
       if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       g = g.applyMatrix4(o.matrixWorld);
-      if (!bins.has(o.material)) bins.set(o.material, []);
-      bins.get(o.material).push(g);
+      const key = `${o.material.uuid}|${level?.id || ''}`;
+      if (!bins.has(key)) bins.set(key, { material: o.material, level, list: [] });
+      bins.get(key).list.push(g);
     });
     disposeTree(src);
     const out = new THREE.Group();
-    for (const [material, list] of bins) {
+    for (const { material, level, list } of bins.values()) {
       this.shared.add(material);
-      const m = new THREE.Mesh(mergeAll(list), material);
+      const m = level ? stacked(mergeAll(list), material, repeatOf(p, level), levelStep(level)) : new THREE.Mesh(mergeAll(list), material);
       for (const g of list) g.dispose();
       m.castShadow = !material.transparent;
       m.receiveShadow = true;

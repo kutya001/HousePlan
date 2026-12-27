@@ -32,6 +32,7 @@ export const WALL_TYPES = {
   frame: { name: 'Каркас с утеплителем', role: 'exterior', bearing: true, thickness: 0.2, unit: 'm2', body: '#e6d79a', hatch: 'frame', out: 'siding', in: 'plaster' },
   sip: { name: 'СИП-панель', role: 'exterior', bearing: true, thickness: 0.174, unit: 'm2', body: '#efe6c4', hatch: 'frame', out: 'siding', in: 'plaster' },
   concrete: { name: 'Монолитный бетон', role: 'exterior', bearing: true, thickness: 0.3, unit: 'm3', body: '#aaa9a4', hatch: 'concrete', in: 'plaster' },
+  curtain: { name: 'Стеклянный фасад (витраж)', role: 'exterior', thickness: 0.16, unit: 'm2', body: '#8fb0c0', hatch: 'glass', in: 'curtain', glass: 0.5 },
   // ── внутренние несущие ──
   bearing_block: { name: 'Несущая из блоков', role: 'interior', bearing: true, thickness: 0.3, unit: 'm3', body: '#d9d7d1', hatch: 'block', in: 'plaster' },
   bearing_brick: { name: 'Несущая кирпичная', role: 'interior', bearing: true, thickness: 0.25, unit: 'm3', body: '#b8694d', hatch: 'brick', in: 'plaster' },
@@ -49,7 +50,7 @@ export const WALL_TYPES = {
 
 /** Группы для выпадающего списка. */
 export const WALL_TYPE_GROUPS = [
-  { label: 'Наружные', ids: ['aerated', 'brick', 'ceramic', 'timber', 'log', 'frame', 'sip', 'concrete'] },
+  { label: 'Наружные', ids: ['aerated', 'brick', 'ceramic', 'timber', 'log', 'frame', 'sip', 'concrete', 'curtain'] },
   { label: 'Внутренние несущие', ids: ['bearing_block', 'bearing_brick', 'bearing_timber', 'bearing_concrete'] },
   { label: 'Перегородки', ids: ['part_block', 'part_brick', 'drywall', 'tongue', 'part_wood', 'glassblock', 'glass'] },
 ];
@@ -77,6 +78,7 @@ export const WALL_FINISHES = {
   wallpaper: { name: 'Обои', tex: 'wallpaper', color: '#eee8dc', where: 'in' },
   concrete: { name: 'Бетон', tex: 'concrete', color: '#b9b8b3', where: 'both' },
   glassblock: { name: 'Стеклоблок', tex: 'walltile', color: '#cfe6f0', where: 'none' },
+  curtain: { name: 'Тонированное стекло', tex: '', color: '#6d93a8', where: 'none' },
   glass: { name: 'Стекло', tex: '', color: '#a9cde3', where: 'none' },
 };
 

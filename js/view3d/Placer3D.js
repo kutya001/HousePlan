@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { DEG, pointInPolygon } from '../core/geometry.js';
 import { catalogItem } from '../model/catalog.js';
 import { createItem } from '../model/factories.js';
-import { getEntity, groundLevel, isRoofTerrace, levelElevation, SITE_LEVEL } from '../model/project.js';
+import { getEntity, groundLevel, isRoofTerrace, SITE_LEVEL } from '../model/project.js';
 import { itemElevation, itemLayer, layerVisible } from '../model/layers.js';
 import { solvePlace, placeBlocked } from '../geometry/placeItem.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
@@ -159,7 +159,7 @@ export class Placer3D {
       }
     }
     // мимо всего: плоскость пола активного этажа
-    const y = levelElevation(project, app.state.activeLevelId);
+    const y = view.floorOf(app.state.activeLevelId);
     const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
     if (!hit || hit.distanceTo(view.camera.position) > (walking ? REACH : 120)) return null;
     return { p: { x: hit.x, y: hit.z }, levelId: app.state.activeLevelId, side: null, y };
@@ -208,7 +208,7 @@ export class Placer3D {
     }
     const s = solvePlace(project, it, p, { free: this.free && !c.fenceGate });
     Object.assign(it, { x: s.x, y: s.y, rotation: s.rotation });
-    const base = levelId === SITE_LEVEL ? terrainOf(project)?.at(s.x, s.y) ?? 0 : levelElevation(project, levelId);
+    const base = levelId === SITE_LEVEL ? terrainOf(project)?.at(s.x, s.y) ?? 0 : this.view.floorOf(levelId);
     if (a.top != null) it.elevation = Math.round((a.top - base) * 1000) / 1000;
     else if (c.decor && a.side && this.view.walking) it.elevation = Math.max(0, Math.round((a.y - base - it.h / 2) * 20) / 20); // картину вешаем на высоту взгляда
     else it.elevation = this._standing() ? c.elevation || 0 : this.homeElevation;

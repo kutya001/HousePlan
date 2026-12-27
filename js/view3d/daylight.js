@@ -20,7 +20,11 @@ let key = '';
 let map = null;
 
 const VERT = `#include <begin_vertex>
-vDl = (modelMatrix * vec4(transformed, 1.0)).xyz;`;
+vec4 dlP = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  dlP = instanceMatrix * dlP;
+#endif
+vDl = (modelMatrix * dlP).xyz;`;
 
 const FRAG_HEAD = `#include <common>
 varying vec3 vDl;

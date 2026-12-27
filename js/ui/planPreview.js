@@ -1,7 +1,7 @@
 /** Миниатюра плана первого этажа (для карточек пресетов). */
 import { computeWallGeometry } from '../geometry/wallGeometry.js';
 import { bboxOf } from '../core/geometry.js';
-import { groundLevel } from '../model/project.js';
+import { groundLevel, floorCount } from '../model/project.js';
 import { FLOOR_MATERIALS } from '../model/defaults.js';
 import { THEME, floorFill } from '../editor/render/theme.js';
 
@@ -42,10 +42,11 @@ export function drawPlanPreview(canvas, project) {
     ctx.closePath();
     ctx.fill();
   }
-  if (project.levels.length > 1) {
+  const floors = floorCount(project);
+  if (floors > 1) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.font = '600 11px "Golos Text", system-ui, sans-serif';
     ctx.fillStyle = THEME.muted;
-    ctx.fillText(`${project.levels.length} этажа`, 8, H - 8);
+    ctx.fillText(`Этажей: ${floors}`, 8, H - 8);
   }
 }

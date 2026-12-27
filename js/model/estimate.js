@@ -20,7 +20,7 @@ import { roomWindowDirections } from '../geometry/orientation.js';
 import { polygonArea, bboxOf } from '../core/geometry.js';
 import { catalogItem, CATALOG } from './catalog.js';
 import { FLOOR_MATERIALS, ZONE_MATERIALS, STAIR_SHAPES, OPENING_STYLES } from './defaults.js';
-import { groundLevel, isAttic, isBasement, isRoofTerrace, levelElevation, levelTop, wallHeight, SITE_LEVEL } from './project.js';
+import { groundLevel, isAttic, isBasement, isRoofTerrace, levelElevation, levelTop, repeatOf, wallHeight, SITE_LEVEL } from './project.js';
 import { WALL_TYPES, WALL_FINISHES, wallType, wallTypeId, wallSideFinish, isBearing } from './wallTypes.js';
 import { wallSides } from '../geometry/wallSides.js';
 
@@ -30,7 +30,7 @@ const BLOCK_M3 = 0.6 * 0.3 * 0.25;
 const WALL_KEY = { aerated: 'wall_ext', bearing_block: 'wall_int', part_block: 'partition' };
 const WALL_ROW = { aerated: 'Наружные стены — газобетон D500 с клеем', bearing_block: 'Внутренние несущие стены из блоков', part_block: 'Перегородки из блоков' };
 /** Поверхность самого материала стены: отдельной отделки не требует. */
-const NATIVE_FINISH = new Set(['timber', 'log', 'wood', 'glass', 'glassblock', 'brick', 'concrete']);
+const NATIVE_FINISH = new Set(['timber', 'log', 'wood', 'glass', 'glassblock', 'curtain', 'brick', 'concrete']);
 const REBAR_KG_M3 = 80;
 
 /**
@@ -71,6 +71,7 @@ export const PRICE_DEFAULTS = {
   wall_part_wood: 1300,
   wall_glassblock: 9000,
   wall_glass: 12000,
+  wall_curtain: 21000,
   lintel: 1800,
   slab: 13500,
   ground_slab: 6500,
@@ -216,10 +217,17 @@ export function roofCoverArea(project) {
   return area;
 }
 
+/** Сколько раз объект этажа повторён в доме: у типового этажа — по числу повторов. */
+function repeats(project) {
+  const byLevel = new Map(project.levels.map((l) => [l.id, repeatOf(project, l)]));
+  return (levelId) => byLevel.get(levelId) || 1;
+}
+
 /** Марки проёмов: одинаковые по виду и размеру — одна марка (ОК-1, Д-2, В-1…). */
 export function openingSchedule(project) {
   const wallLevel = new Map(project.walls.map((w) => [w.id, w]));
   const levelIdx = new Map(project.levels.map((l, i) => [l.id, i]));
+  const times = repeats(project);
   const groups = new Map();
   const ops = project.openings
     .filter((o) => wallLevel.has(o.wallId))
@@ -232,9 +240,10 @@ export function openingSchedule(project) {
     // одна марка — одинаковые и по размеру, и по исполнению (полотно, фрамуга, остекление, раскладка, арка)
     const variant = o.kind === 'door' && !look.gate ? [look.leaf, r2(look.transom), o.sidelight && o.sidelight !== 'none' ? o.sidelight : ''] : [look.grid ? 'grid' : '', look.arched ? 'arch' : ''];
     const key = [o.kind, o.style || '', r2(o.width), r2(o.height), o.kind === 'window' ? r2(o.sill || 0) : '', o.kind === 'door' ? w.kind : '', ...variant].join('|');
-    if (!groups.has(key)) groups.set(key, { key, prefix, o, wallKind: w.kind, items: [], levels: new Set() });
+    if (!groups.has(key)) groups.set(key, { key, prefix, o, wallKind: w.kind, items: [], count: 0, levels: new Set() });
     const g = groups.get(key);
     g.items.push(o);
+    g.count += times(w.levelId);
     g.levels.add(levelIdx.get(w.levelId));
   }
   const counters = {};
@@ -265,8 +274,8 @@ export function openingSchedule(project) {
       width: o.width,
       height: o.height,
       sill: o.kind === 'window' ? o.sill || 0 : null,
-      count: g.items.length,
-      area: r2(OPENING_AREA(o) * g.items.length),
+      count: g.count,
+      area: r2(OPENING_AREA(o) * g.count),
       levels: [...g.levels].sort().map((i) => project.levels[i]?.name).join(', '),
     });
   }
@@ -290,7 +299,7 @@ export function isOpenTerrace(project, levelId) {
   return all > 0 && low / all > 0.5;
 }
 
-/** Экспликация помещений по этажам. */
+/** Экспликация помещений по этажам. Типовой этаж — один раз, repeat — сколько в доме таких комнат. */
 export function roomSchedule(project) {
   const out = [];
   for (const level of project.levels) {
@@ -303,6 +312,7 @@ export function roomSchedule(project) {
         no: `${project.levels.indexOf(level) + 1}.${i + 1}`,
         name: r.name,
         area: r2(roomNetArea(r, walls)),
+        repeat: repeatOf(project, level),
         floor: FLOOR_MATERIALS[r.floor]?.name || '',
         heated: !!r.heatedFloor,
         living: LIVING.test(r.name || ''),
@@ -340,6 +350,8 @@ export function computeEstimate(project) {
     if (!opsByWall.has(o.wallId)) opsByWall.set(o.wallId, []);
     opsByWall.get(o.wallId).push(o);
   }
+  const times = repeats(project);
+  const count = (list) => list.reduce((n, e) => n + times(e.levelId), 0);
   const footprintArea = (lid) => levelFootprints(project.walls.filter((w) => w.levelId === lid)).reduce((s, p) => s + polygonArea(p), 0);
 
   // ── Фундамент ──
@@ -412,6 +424,7 @@ export function computeEstimate(project) {
   for (const level of levels) {
     const base = levelElevation(project, level.id);
     const underground = isBasement(level);
+    const n = times(level.id);
     const geoms = geomsByLevel.get(level.id);
     const sides = wallSides(project, level.id, geoms);
     for (const g of geoms.values()) {
@@ -423,8 +436,8 @@ export function computeEstimate(project) {
       const gross = wallAreaClipped(project, g, base, H);
       const net = Math.max(0, gross - open);
       const below = underground && w.kind === 'exterior'; // стены подвала — в бетоне фундамента
-      if (!below) bump(byType, wallTypeId(w), t.unit === 'm3' ? net * w.thickness : net);
-      if (t.bearing) lintels += ops.filter((o) => w.kind !== 'exterior' || o.kind !== 'arch').length;
+      if (!below) bump(byType, wallTypeId(w), n * (t.unit === 'm3' ? net * w.thickness : net));
+      if (t.bearing) lintels += n * ops.filter((o) => w.kind !== 'exterior' || o.kind !== 'arch').length;
       // отделка каждой стороны; «родная» поверхность (брус, бревно, стекло) отделки не требует
       const side = sides.get(w.id);
       for (const k of ['A', 'B']) {
@@ -432,7 +445,7 @@ export function computeEstimate(project) {
         if (below && outside) continue;
         const f = wallSideFinish(w, k, { outside, facade: project.facade || 'plaster' }).finish;
         if (NATIVE_FINISH.has(f) && f === (outside ? t.out : t.in) && !w[`finish${k}`]) continue;
-        bump(outside ? outFinish : inFinish, f, net);
+        bump(outside ? outFinish : inFinish, f, n * net);
       }
     }
   }
@@ -447,8 +460,8 @@ export function computeEstimate(project) {
   const fl = sec('Перекрытия и полы');
   let slab = 0;
   levels.forEach((level, i) => {
-    if (i === 0) return;
-    slab += footprintArea(levels[i - 1].id) * (level.slab ?? 0.25);
+    if (i > 0) slab += footprintArea(levels[i - 1].id) * (level.slab ?? 0.25);
+    if (times(level.id) > 1) slab += (times(level.id) - 1) * footprintArea(level.id) * (level.slab ?? 0.25);
   });
   row(fl, 'slab', 'Монолитные перекрытия (бетон и арматура)', slab, 'м³');
   if (!isBasement(lowest)) row(fl, 'ground_slab', 'Пол по грунту: подготовка и плита 15 см', footprintArea(lowest.id) * 0.15, 'м³');
@@ -458,9 +471,10 @@ export function computeEstimate(project) {
   let heated = 0;
   for (const r of rooms) {
     const key = project.rooms.find((x) => x.id === r.id)?.floor || 'laminate';
-    byFloor[key] = (byFloor[key] || 0) + r.area;
-    if (!r.terrace) screed += r.area;
-    if (r.heated) heated += r.area;
+    const area = r.area * r.repeat;
+    byFloor[key] = (byFloor[key] || 0) + area;
+    if (!r.terrace) screed += area;
+    if (r.heated) heated += area;
   }
   row(fl, 'screed', 'Стяжка пола', screed, 'м²');
   row(fl, 'heated_floor', 'Тёплый пол', heated, 'м²');
@@ -508,6 +522,7 @@ export function computeEstimate(project) {
   const od = sec('Окна, двери, лестницы');
   const sched = openingSchedule(project);
   const wallKind = new Map(project.walls.map((w) => [w.id, w.kind]));
+  const wallTimes = new Map(project.walls.map((w) => [w.id, times(w.levelId)]));
   let winArea = 0;
   let winCount = 0;
   let dExt = 0;
@@ -517,15 +532,16 @@ export function computeEstimate(project) {
   const gates = {};
   for (const o of project.openings) {
     if (!wallKind.has(o.wallId)) continue;
+    const n = wallTimes.get(o.wallId);
     if (o.kind === 'window') {
-      winArea += OPENING_AREA(o);
-      winCount++;
+      winArea += n * OPENING_AREA(o);
+      winCount += n;
     } else if (o.kind === 'door') {
-      if (isGate(o)) gates[o.style] = (gates[o.style] || 0) + 1;
-      else if (o.style === 'sliding' || o.style === 'fold') dSlide++;
-      else if (wallKind.get(o.wallId) === 'exterior') dExt++;
-      else if (openingLook(o).glass) dGlass++;
-      else dInt++;
+      if (isGate(o)) gates[o.style] = (gates[o.style] || 0) + n;
+      else if (o.style === 'sliding' || o.style === 'fold') dSlide += n;
+      else if (wallKind.get(o.wallId) === 'exterior') dExt += n;
+      else if (openingLook(o).glass) dGlass += n;
+      else dInt += n;
     }
   }
   row(od, 'window', 'Окна ПВХ с подоконниками и отливами', winArea, 'м²', winCount ? `${winCount} шт.` : '');
@@ -537,13 +553,13 @@ export function computeEstimate(project) {
   row(od, 'gate_swing', 'Ворота распашные', gates.garage_swing || 0, 'шт');
   row(od, 'gate_roll', 'Ворота рулонные', gates.garage_roll || 0, 'шт');
   for (const [shape, name] of Object.entries(STAIR_SHAPES)) {
-    row(od, `stair_${shape}`, `Лестница: ${name.toLowerCase()}`, project.stairs.filter((s) => s.shape === shape).length, 'шт');
+    row(od, `stair_${shape}`, `Лестница: ${name.toLowerCase()}`, count(project.stairs.filter((s) => s.shape === shape)), 'шт');
   }
 
   // ── Инженерия ──
   const mep = sec('Инженерия');
   for (const c of CATALOG.filter((x) => x.category === 'mep')) {
-    row(mep, `mep_${c.type}`, c.name, project.items.filter((it) => it.type === c.type).length, 'шт');
+    row(mep, `mep_${c.type}`, c.name, count(project.items.filter((it) => it.type === c.type)), 'шт');
   }
 
   // ── Участок ──
@@ -569,7 +585,7 @@ export function computeEstimate(project) {
   // ── Мебель и техника: отдельно от стройки ──
   const goods = sec('Мебель и техника');
   goods.extra = true;
-  for (const c of CATALOG) if (pricedItem(c.type)) row(goods, `item_${c.type}`, c.name, project.items.filter((it) => it.type === c.type).length, 'шт');
+  for (const c of CATALOG) if (pricedItem(c.type)) row(goods, `item_${c.type}`, c.name, count(project.items.filter((it) => it.type === c.type)), 'шт');
 
   // ── Солнце в комнатах ──
   const sunBy = Object.fromEntries(['winter', 'summer'].map((k) => [k, roomSunHours(project, SUN_DAYS[k])]));
@@ -580,9 +596,9 @@ export function computeEstimate(project) {
 
   // ── Показатели ──
   const groundFp = footprintArea(ground.id);
-  const total = rooms.filter((r) => !r.terrace).reduce((s, r) => s + r.area, 0);
-  const living = rooms.filter((r) => r.living && !r.terrace).reduce((s, r) => s + r.area, 0);
-  const above = levels.filter((l) => !isBasement(l) && !isOpenTerrace(project, l.id)).length;
+  const total = rooms.filter((r) => !r.terrace).reduce((s, r) => s + r.area * r.repeat, 0);
+  const living = rooms.filter((r) => r.living && !r.terrace).reduce((s, r) => s + r.area * r.repeat, 0);
+  const above = levels.filter((l) => !isBasement(l) && !isOpenTerrace(project, l.id)).reduce((s, l) => s + times(l.id), 0);
   let ridge = 0;
   for (const r of project.roofs) {
     const top = levelTop(project, r.levelId);

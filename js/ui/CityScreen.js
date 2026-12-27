@@ -522,7 +522,8 @@ export class CityScreen {
   async _pickHouse(b) {
     try {
       const { loadHouseIndex } = await import('../io/houseLibrary.js');
-      const houses = await loadHouseIndex();
+      const { HIGHRISE_PRESETS } = await import('../model/highrise.js');
+      const houses = [...HIGHRISE_PRESETS.map((x) => ({ ...x, ref: `preset:${x.id}` })), ...(await loadHouseIndex()).map((x) => ({ ...x, ref: `library:${x.id}` }))];
       const modal = openModal(this.app, {
         title: 'Готовый дом на это место',
         content: h(
@@ -536,7 +537,7 @@ export class CityScreen {
                 dataset: { house: x.id },
                 onclick: () => {
                   modal.close();
-                  this.doc.edit(b.id, { house: `library:${x.id}` });
+                  this.doc.edit(b.id, { house: x.ref });
                 },
               },
               h('strong', {}, x.name),

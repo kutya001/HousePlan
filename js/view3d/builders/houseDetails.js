@@ -12,7 +12,7 @@ import { catalogItem } from '../../model/catalog.js';
 import { foundationOf } from '../../model/foundation.js';
 import { itemElevation } from '../../model/layers.js';
 import { openingLook } from '../../model/openings.js';
-import { SITE_LEVEL, groundLevel, isAttic, isBasement, levelElevation, levelIndex, levelTop, levelWallHeight } from '../../model/project.js';
+import { SITE_LEVEL, groundLevel, isAttic, isBasement, levelElevation, levelIndex, levelTop, levelWallHeight, levelStep, repeatOf } from '../../model/project.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { porchSteps } from '../../geometry/porch.js';
 import { roofGeometry, roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
@@ -79,9 +79,11 @@ function interfloorBelt(project, level, facades, bins) {
   if (!below || isBasement(below)) return;
   const upper = facades.get(level.id);
   const lower = facades.get(below.id);
+  // под полом — последний из повторов нижнего типового этажа
+  const up = (repeatOf(project, below) - 1) * levelStep(below);
   const plaster = (c) => c.finish === 'plaster' || c.finish === 'paint';
   const floor = levelElevation(project, level.id);
-  const heads = lower.flatMap((e) => e.blocks.map((b) => b.y1));
+  const heads = lower.flatMap((e) => e.blocks.map((b) => b.y1 + up));
   // между верхом нижних окон и полом этажа; мало места — пояса нет
   const y0 = Math.max(floor - 0.24, Math.max(-Infinity, ...heads.filter((h) => h < floor - 0.1)) + 0.05);
   const y1 = floor - 0.06;
@@ -92,7 +94,7 @@ function interfloorBelt(project, level, facades, bins) {
     // высокие проёмы нижнего этажа (витраж на два света) пояс разрывают
     const holes = lower.flatMap((q) =>
       q.blocks
-        .filter((b) => b.y1 > y0 - 0.02)
+        .filter((b) => b.y1 + up > y0 - 0.02)
         .map((b) => [onEdge(e, { x: q.a.x + q.d.x * b.s0, y: q.a.y + q.d.z * b.s0 }), onEdge(e, { x: q.a.x + q.d.x * b.s1, y: q.a.y + q.d.z * b.s1 })])
         .filter(([p, r]) => Math.abs(p.u) < 0.05 && Math.abs(r.u) < 0.05)
         .map(([p, r]) => [Math.min(p.s, r.s) - 0.06, Math.max(p.s, r.s) + 0.06]),

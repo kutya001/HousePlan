@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { catalogItem } from '../model/catalog.js';
 import { itemElevation, itemVisible } from '../model/layers.js';
-import { levelElevation, levelIndex, SITE_LEVEL } from '../model/project.js';
+import { getLevel, levelElevation, levelIndex, levelStep, repeatOf, SITE_LEVEL } from '../model/project.js';
 import { setLampGlow } from './materials.js';
 
 const POOL = 8;
@@ -35,11 +35,16 @@ export class Lamps {
       const y = base + itemElevation(project, it) + (c.lampAt != null ? it.h * c.lampAt : c.ceiling ? -0.08 : it.h * 0.5);
       const off = c.ceiling || !c.wallSnap ? 0 : 0.25;
       const r = ((it.rotation || 0) * Math.PI) / 180;
-      this.spots.push({
-        pos: new THREE.Vector3(it.x - Math.sin(r) * off, y, it.y + Math.cos(r) * off),
-        level: it.levelId === SITE_LEVEL ? 0 : levelIndex(this.view.app.project, it.levelId),
-        power: c.ceiling ? (it.type === 'spot_light' ? 10 : 22) : c.wallSnap ? 9 : 12,
-      });
+      const level = getLevel(project, it.levelId);
+      const n = level ? repeatOf(project, level) : 1;
+      for (let k = 0; k < n; k++) {
+        this.spots.push({
+          pos: new THREE.Vector3(it.x - Math.sin(r) * off, y + (n > 1 ? k * levelStep(level) : 0), it.y + Math.cos(r) * off),
+          level: level ? levelIndex(project, it.levelId) : 0,
+          storey: k,
+          power: c.ceiling ? (it.type === 'spot_light' ? 10 : 22) : c.wallSnap ? 9 : 12,
+        });
+      }
     }
     this._assign();
   }
@@ -70,7 +75,8 @@ export class Lamps {
     const { app } = this.view;
     const cut = app.state.settings.cutaway || this.view.character?.cutaway ? levelIndex(app.project, app.state.activeLevelId) : Infinity;
     const cam = this.view.camera.position;
-    const list = this.spots.filter((s) => s.level <= cut).sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam));
+    const storey = cut < Infinity ? this.view.storeyOf(app.state.activeLevelId) : 0;
+    const list = this.spots.filter((s) => s.level < cut || (s.level === cut && s.storey <= storey)).sort((a, b) => a.pos.distanceToSquared(cam) - b.pos.distanceToSquared(cam));
     this.lights.forEach((l, i) => {
       const s = list[i];
       if (s && this.k > 0.05) {

@@ -5,6 +5,7 @@
  */
 import { SYMBOLS_HOME } from '../../model/catalogHome.js';
 import { SYMBOLS_YARD } from '../../model/catalogYard.js';
+import { SYMBOLS_TOWER } from '../../model/catalogTower.js';
 import { catalogItem } from '../../model/catalog.js';
 import { THEME, tint, shade, itemFill } from './theme.js';
 import { MEP_SYMBOLS, drawMepSymbol } from './symbolsMep.js';
@@ -1045,7 +1046,7 @@ Object.assign(SYMBOLS, {
   },
 });
 
-Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD);
+Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD, SYMBOLS_TOWER);
 
 function bed(ctx, w, d, pillows) {
   ctx.beginPath();

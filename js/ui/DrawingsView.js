@@ -134,8 +134,8 @@ export class DrawingsView {
     sheets.push({ title: 'Разрез 1–1', scale: scale3, img: secShot, note: 'Линия разреза показана на плане первого этажа.' });
 
     // экспликация помещений
-    const rows = est.rooms.map((r) => [r.no, r.level, r.name, `${nf2.format(r.area)} м²`, r.floor, r.heated ? 'да' : '', r.windows]);
-    const totalArea = est.rooms.reduce((a, r) => a + r.area, 0);
+    const rows = est.rooms.map((r) => [r.no, r.level, r.name, `${nf2.format(r.area)} м²${r.repeat > 1 ? ` × ${r.repeat}` : ''}`, r.floor, r.heated ? 'да' : '', r.windows]);
+    const totalArea = est.rooms.reduce((a, r) => a + r.area * r.repeat, 0);
     chunk(rows, 20).forEach((part, i, all) =>
       sheets.push({
         title: all.length > 1 ? `Экспликация помещений (${i + 1})` : 'Экспликация помещений',

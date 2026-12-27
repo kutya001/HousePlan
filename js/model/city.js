@@ -190,7 +190,7 @@ export function buildingView(b, edit = null) {
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const REF = /^(library|own):[\w-]{1,80}$/;
+const REF = /^(library|own|preset):[\w-]{1,80}$/;
 
 /** Правки из файла или хранилища: только известные поля с допустимыми значениями. */
 export function normalizeEdits(raw) {

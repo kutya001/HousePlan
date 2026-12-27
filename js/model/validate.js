@@ -18,10 +18,11 @@ import { cellarEntries } from '../geometry/cellarEntry.js';
 import { rectCorners, circlePolygon, pointInPolygon, polygonArea, polygonSignedArea, clipPolygonHalfPlane, bboxOf, dist, add, mul, segmentIntersect, projectOnSegment, polygonLabelPoint, distToPolygonEdges } from '../core/geometry.js';
 import { catalogItem } from './catalog.js';
 import { stairStyle, TREAD } from './defaults.js';
-import { SITE_LEVEL, groundLevel, getLevel, levelIndex, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic } from './project.js';
+import { SITE_LEVEL, groundLevel, getLevel, levelIndex, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic, repeatOf } from './project.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
 import { isGate } from './openings.js';
+import { isLift, liftGaps, liftStops } from '../geometry/lift.js';
 import { isFenceGate } from './fence.js';
 import { NEAR } from '../geometry/fence.js';
 
@@ -308,11 +309,85 @@ export function checkProject(project) {
   }
 
   checkSite(project, ground, geomsOf, push);
+  checkLifts(project, push);
+  checkTypicalStairs(project, push);
   checkCellarEntries(project, ground, push);
   checkSetback(project, ground, push);
 
   const rank = { error: 0, warn: 1 };
   return issues.sort((a, b) => rank[a.level] - rank[b.level]);
+}
+
+/** Выше этого числа надземных этажей дому нужен лифт. */
+const WALK_UP = 5;
+
+/** Высокий дом без лифта и этажи, которые лифт проезжает мимо. */
+function checkLifts(project, push) {
+  const lifts = project.items.filter(isLift);
+  const above = project.levels.filter((l) => !isBasement(l) && project.walls.some((w) => w.levelId === l.id));
+  const floors = above.reduce((n, l) => n + repeatOf(project, l), 0);
+  if (floors > WALK_UP && !lifts.length) {
+    const stair = project.stairs[0];
+    push({
+      id: 'lift:none',
+      level: 'warn',
+      title: 'Нет лифта',
+      text: `В доме этажей: ${floors}. Выше пятого без лифта подниматься тяжело — поставьте его из каталога («Конструкции») рядом с лестницей на каждом этаже.`,
+      levelId: above[0].id,
+      refs: stair ? [{ kind: 'stair', id: stair.id }] : [],
+      at: stair ? { x: stair.x, y: stair.y } : centroidOf(project.walls.filter((w) => w.levelId === above[0].id).map((w) => ({ x: w.x1, y: w.y1 }))),
+    });
+  }
+  for (const it of lifts) {
+    // о пропуске говорит один предмет шахты — нижний
+    if (liftStops(project, it)[0]?.item !== it) continue;
+    for (const l of liftGaps(project, it)) {
+      push({
+        id: `lift:${it.id}:${l.id}`,
+        level: 'warn',
+        title: `Лифт проезжает мимо: ${l.name}`,
+        text: 'На этом этаже нет лифта на том же месте, хотя выше и ниже он есть. Скопируйте его сюда, не сдвигая.',
+        levelId: l.id,
+        refs: [{ kind: 'item', id: it.id }],
+        at: { x: it.x, y: it.y },
+      });
+    }
+  }
+}
+
+/**
+ * Лестница типового этажа ведёт с повтора на повтор, и проём под ней есть и в полу самого
+ * нижнего. Если этажом ниже лестницы на этом месте нет — там дыра; а без лестницы повторы не связаны.
+ */
+function checkTypicalStairs(project, push) {
+  for (const level of project.levels) {
+    if (repeatOf(project, level) < 2) continue;
+    const own = project.stairs.filter((s) => s.levelId === level.id);
+    const under = project.stairs.filter((s) => s.levelId === levelBelow(project, level.id)?.id);
+    for (const s of own) {
+      if (under.some((u) => Math.hypot(u.x - s.x, u.y - s.y) < 1)) continue;
+      push({
+        id: `ts:${s.id}`,
+        level: 'warn',
+        title: 'Лестница типового этажа не продолжает нижнюю',
+        text: 'Этажом ниже на этом месте лестницы нет, а проём в полу есть — туда можно упасть. Поставьте такую же лестницу этажом ниже.',
+        levelId: level.id,
+        refs: [{ kind: 'stair', id: s.id }],
+        at: { x: s.x, y: s.y },
+      });
+    }
+    if (!own.length && under.length) {
+      push({
+        id: `ts:${level.id}`,
+        level: 'warn',
+        title: `${level.name}: нет лестницы`,
+        text: 'Этаж повторяется, но подняться с повтора на повтор нельзя. Поставьте на нём лестницу — она повторится вместе с ним.',
+        levelId: level.id,
+        refs: [{ kind: 'stair', id: under[0].id }],
+        at: { x: under[0].x, y: under[0].y },
+      });
+    }
+  }
 }
 
 /** Балкон и козырёк должны примыкать задней стороной к стене. */
@@ -589,7 +664,8 @@ function checkDoors(project, level, geoms, rooms, items, shapes, stairs, lid, pu
             });
           }
         }
-        if (!outside) {
+        // широкий проём лестничной клетки: створки нет, марш и должен начинаться сразу за ним
+        if (!outside && !(o.kind === 'arch' && o.width >= 1.8)) {
           for (const st of stairs) {
             const r = deepest(stepsBetween(st, 0, 2.0), [zone]);
             if (r && r.depth > 0.08) {
@@ -767,7 +843,8 @@ function checkWallCrossings(geoms, lid, push) {
 function checkBuildings(project, lid, push) {
   const walls = project.walls.filter((w) => w.levelId === lid);
   if (walls.length < 6) return;
-  const groups = wallGroups(walls);
+  // ядро с лифтами посреди открытого этажа — не постройка: наружных стен у него нет
+  const groups = wallGroups(walls).filter((g) => g.some((w) => w.kind === 'exterior'));
   if (groups.length < 2) return;
   const fps = groups.map((g) => ({ walls: g, fps: levelFootprints(g) })).filter((g) => g.fps.length);
   for (let i = 0; i < fps.length; i++) {

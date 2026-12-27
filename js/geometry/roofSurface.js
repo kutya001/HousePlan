@@ -3,7 +3,7 @@
  * Нужна мансардным окнам — они лежат в плоскости ската.
  */
 import { roofPlanes, roofHeightAt } from './roofGeometry.js';
-import { levelTop, levelElevation, levelWallHeight } from '../model/project.js';
+import { levelTop, levelElevation, levelWallHeight, repeatOf } from '../model/project.js';
 
 /**
  * @returns {{ h, a, b, roof } | null} h — отметка верха кровли; (a, b) — рост высоты по x и y плана
@@ -62,5 +62,5 @@ export function chimneyTop(project, item) {
   }
   if (top > -Infinity) return top + CHIMNEY_RISE;
   const last = project.levels[project.levels.length - 1];
-  return levelElevation(project, last.id) + levelWallHeight(last) + CHIMNEY_RISE + 0.4;
+  return levelElevation(project, last.id, repeatOf(project, last) - 1) + levelWallHeight(last) + CHIMNEY_RISE + 0.4;
 }

@@ -8,13 +8,14 @@ import { FLOOR_TEXTURE } from '../textures.js';
 import { COLORS, FLOOR_MATERIALS, TREAD, stairStyle } from '../../model/defaults.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
 import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
-import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation, kneeWall } from '../../model/project.js';
+import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation, kneeWall, repeatOf } from '../../model/project.js';
 
 const levelElevationOf = (project, level) => levelElevation(project, level.id);
 import { roomUnderRoof } from '../../geometry/ceilings.js';
 import { basementShapes } from '../../geometry/excavation.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { projectOnSegment, polygonSignedArea, polygonLabelPoint } from '../../core/geometry.js';
+import { stairsUnder } from '../../geometry/stairHoles.js';
 import { stairRails, GUARD_HEIGHT, STRINGER_D, stairFootprintsAbove, stairFootprintsOverOpening } from '../../geometry/stairRails.js';
 import { railingMesh } from './railing.js';
 import { railLook } from '../../model/railings.js';
@@ -44,14 +45,11 @@ export function stairRise3D(project, stair) {
 export function buildFloors(project, level, base, index) {
   const group = new THREE.Group();
   const below = levelBelow(project, level.id);
-  const holes = [];
-  if (below) {
-    for (const s of project.stairs.filter((x) => x.levelId === below.id)) holes.push(stairLayout(s, stairRise3D(project, s)).outline);
-  }
+  const holes = stairsUnder(project, level.id).map((u) => u.outline);
   // нижний этаж над землёй — пол на засыпке до земли; подвал — на бетонной плите
   // на сваях под домом просвет: пол первого этажа — плита, а не засыпка
   const open = index === 0 && foundationOf(project).info.open && !isBasement(level);
-  const y0 = index === 0 ? (base > 0.01 ? (open ? Math.max(0, base - 0.25) : 0) : base - 0.1) : base - (below?.slab ?? 0.25);
+  const y0 = index === 0 ? (base > 0.01 ? (open ? Math.max(0, base - 0.25) : 0) : base - 0.1) : base - ((repeatOf(project, level) > 1 ? level : below)?.slab ?? 0.25);
   for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
     const inner = holes.filter((h) => h.every((p) => pointInPolygon(p, room.points))).map((h) => insetPolygon(h, h.map(() => -STAIR_HOLE_PAD)));
     // чистый пол на несколько миллиметров выше верха стен этажа ниже и цоколя: иначе
@@ -89,7 +87,7 @@ export function buildTopCeilings(project) {
   const out = [];
   project.levels.forEach((level, i) => {
     if (isAttic(level) || !project.roofs.some((r) => r.levelId === level.id)) return;
-    const base = levelElevationOf(project, level);
+    const base = levelElevation(project, level.id, repeatOf(project, level) - 1);
     const above = project.levels[i + 1];
     const upperRooms = above ? project.rooms.filter((r) => r.levelId === above.id) : [];
     const y0 = base + level.height;
@@ -319,11 +317,10 @@ export function buildStairs(project, levelId, base) {
 /** Ограждение проёмов в перекрытии этого этажа над лестницами с этажа ниже. */
 export function buildStairGuards(project, levelId, base) {
   const group = new THREE.Group();
-  const below = levelBelow(project, levelId);
-  if (!below) return group;
+  const under = stairsUnder(project, levelId);
+  if (!under.length) return group;
   const upper = wallPolys(project, levelId);
-  for (const s of project.stairs.filter((x) => x.levelId === below.id)) {
-    const lay = stairLayout(s, stairRise3D(project, s));
+  for (const { stair: s, lay } of under) {
     // лестница этого этажа может стоять прямо над проёмом — забор сквозь неё не ставим
     const { guards } = stairRails(s, lay, [], upper, { blocked: stairFootprintsOverOpening(project, levelId, lay.outline) });
     // ограждение проёма — в стиле перил своей лестницы, не ниже 0,95 м

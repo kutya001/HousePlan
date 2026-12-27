@@ -7,7 +7,7 @@
  */
 import { prism3D } from '../meshUtils.js';
 import { getQuality } from '../materials.js';
-import { isAttic, isBasement, levelElevation, levelIndex, levelTop, levelWallHeight } from '../../model/project.js';
+import { isAttic, isBasement, levelElevation, levelIndex, levelTop, levelWallHeight, repeatOf } from '../../model/project.js';
 import { roofGeometry } from '../../geometry/roofGeometry.js';
 import { bar, loft, ROOF_LIFT, STUCCO_COLOR } from './buildRoof.js';
 import { at, freeRuns, intersect, rect, samePlane, strip, subtract } from './facade.js';
@@ -24,7 +24,8 @@ export function classicDecor(project, level, facades, bins) {
   const i = levelIndex(project, level.id);
   const base = levelElevation(project, level.id);
   const top = base + levelWallHeight(level);
-  const above = facades.get(project.levels[i + 1]?.id) || [];
+  // у типового этажа и над ним, и под ним — такой же
+  const above = facades.get((repeatOf(project, level) > 1 ? level : project.levels[i + 1])?.id) || [];
   const below = i > 0 && !isBasement(project.levels[i - 1]) ? facades.get(project.levels[i - 1].id) || [] : [];
   const heads = edges.flatMap((e) => e.blocks.map((b) => b.y1)).filter((y) => y < top - 0.2);
   const free = top - (heads.length ? Math.max(...heads) : top - 1);

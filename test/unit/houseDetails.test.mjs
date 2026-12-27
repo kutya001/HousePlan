@@ -69,7 +69,9 @@ test('детали дома: есть у каждого дома, без NaN, н
         assert.equal(hits.length, 0);
       });
     }
-    assert.ok(tris < (p.facadeDecor === 'classic' ? 42000 : 8000) && meshes <= 18, `${name}: ${tris} треугольников, ${meshes} сеток`);
+    // многоквартирный дом длиннее и с десятками окон — лимит растёт с их числом
+    const room = Math.max(1, p.openings.length / 90);
+    assert.ok(tris < (p.facadeDecor === 'classic' ? 42000 : 8000) * room && meshes <= 18, `${name}: ${tris} треугольников, ${meshes} сеток`);
   }
 });
 

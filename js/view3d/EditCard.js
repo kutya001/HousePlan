@@ -11,7 +11,7 @@ import { h, icon, clear } from '../ui/dom.js';
 import { renderForm } from '../ui/Form.js';
 import { SCHEMAS } from '../model/schemas.js';
 import { contextTitle } from '../app/contextActions.js';
-import { getEntity, levelElevation, levelTop, SITE_LEVEL } from '../model/project.js';
+import { getEntity, levelTop, SITE_LEVEL } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
 import { terrainOf } from '../geometry/terrain.js';
 
@@ -144,7 +144,7 @@ export class EditCard {
     const p = this.app.project;
     if (ref.kind === 'roof') return levelTop(p, e.levelId);
     if (e.levelId === SITE_LEVEL) return terrainOf(p)?.at(e.x, e.y) ?? 0; // на рельефе — высота земли под объектом
-    return levelElevation(p, e.levelId);
+    return this.view.floorOf(e.levelId);
   }
 
   startMove(ref) {

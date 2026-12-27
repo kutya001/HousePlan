@@ -15,7 +15,7 @@
  */
 import { pointInPolygon } from '../core/geometry.js';
 import { stairLayout } from './stairGeometry.js';
-import { levelElevation, getLevel, levelWallHeight } from '../model/project.js';
+import { levelElevation, getLevel, levelWallHeight, repeatOf } from '../model/project.js';
 import { stairStyle, TREAD } from '../model/defaults.js';
 
 export const RAILINGS = { auto: 'Со свободных сторон', both: 'С обеих сторон', left: 'Только слева (по ходу вверх)', right: 'Только справа (по ходу вверх)', none: 'Без перил' };
@@ -205,8 +205,10 @@ export function stairFootprintsAbove(project, stair) {
   const base = levelElevation(project, stair.levelId);
   const out = [];
   for (const up of project.stairs) {
-    if (up.id === stair.id || up.levelId === stair.levelId) continue;
-    const upBase = levelElevation(project, up.levelId);
+    // на типовом этаже над лестницей — она же, этажом выше
+    const typical = up.levelId === stair.levelId && repeatOf(project, getLevel(project, up.levelId)) > 1;
+    if (up.levelId === stair.levelId && !typical) continue;
+    const upBase = levelElevation(project, up.levelId, typical ? 1 : 0);
     if (upBase <= base + 0.01) continue;
     const style = stairStyle(up);
     for (const st of stairLayout(up, riseOf(project, up)).steps) {

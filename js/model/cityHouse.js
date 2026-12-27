@@ -3,12 +3,12 @@
  * Планировку карта не знает — внутри один зал на этаж, перегородки рисует человек. Без DOM.
  */
 import { insetPolygon, rotate } from '../core/geometry.js';
-import { createEmptyProject, createLevel } from './project.js';
+import { MAX_REPEAT, createEmptyProject, createLevel, renumberLevels } from './project.js';
 import { createOpening, createRoom, createWall } from './factories.js';
 import { setAutoRoofs } from './operations.js';
 
-/** Выше — правка тормозит: каждый этаж в проекте свой. */
-export const MAX_PROJECT_FLOORS = 25;
+/** Первый этаж и типовой над ним, повторённый до крыши. */
+export const MAX_PROJECT_FLOORS = MAX_REPEAT + 1;
 const SLAB = 0.3;
 const WALL = 0.4;
 const FACADE = { brick: 'brick', panel: 'plaster', glass: 'plaster' };
@@ -26,7 +26,9 @@ export function buildingProject(b, geo = {}) {
   // на карте — наружный контур, в проекте стена задана осью
   const axis = insetPolygon(b.points.map(turn), b.points.map(() => WALL / 2));
   project.facade = FACADE[b.look] || 'plaster';
-  project.levels = Array.from({ length: floors }, (_, i) => createLevel(i, { height: Math.round((floorH - SLAB) * 100) / 100, slab: SLAB }));
+  project.levels = Array.from({ length: Math.min(2, floors) }, (_, i) => createLevel(i, { height: Math.round((floorH - SLAB) * 100) / 100, slab: SLAB }));
+  if (floors > 2) project.levels[1].repeat = floors - 1;
+  renumberLevels(project);
   const sizes = axis.map((p, i) => Math.hypot(axis[(i + 1) % axis.length].x - p.x, axis[(i + 1) % axis.length].y - p.y));
   const front = sizes.indexOf(Math.max(...sizes));
   project.levels.forEach((level, f) => {
@@ -45,7 +47,7 @@ export function buildingProject(b, geo = {}) {
         );
       }
     });
-    project.rooms.push(createRoom(level.id, axis, { name: `Этаж ${f + 1}` }));
+    project.rooms.push(createRoom(level.id, axis, { name: f && floors > 2 ? 'Типовой этаж' : `Этаж ${f + 1}` }));
   });
   setAutoRoofs(project, project.levels.at(-1).id, b.look === 'private' && b.floors <= 3 ? { type: 'hip' } : { type: 'flat' });
   const x = axis.map((p) => p.x);

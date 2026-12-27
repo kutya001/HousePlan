@@ -5,7 +5,7 @@
 import { arrangeItems } from '../model/arrange.js';
 import { unpackPhotos } from '../io/photoStore.js';
 import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel } from '../model/project.js';
-import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel } from '../model/operations.js';
+import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel, addTypicalLevel, detachTopStorey, settleGround } from '../model/operations.js';
 import { fmtLen } from '../core/format.js';
 import { createRoom } from '../model/factories.js';
 import { findFaces } from '../geometry/roomDetect.js';
@@ -229,6 +229,23 @@ export class Commands {
     this.app.toast(mode === 'empty' ? 'Добавлен пустой этаж' : 'Этаж добавлен, наружные стены скопированы');
   }
 
+  /** Типовой этаж: рисуется один раз, а в доме повторяется. */
+  addTypicalLevel() {
+    let lvl;
+    this.store.commit((p) => (lvl = addTypicalLevel(p)));
+    this.state.setLevel(lvl.id);
+    this.app.toast('Типовой этаж добавлен и повторён 5 раз. Сколько их — «Повторов по высоте» в свойствах этажа', 'info', this._undoAction());
+  }
+
+  /** Верхний из типовых — отдельным этажом. */
+  detachTopStorey(levelId) {
+    let lvl;
+    this.store.commit((p) => (lvl = detachTopStorey(p, levelId)));
+    if (!lvl) return;
+    this.state.setLevel(lvl.id);
+    this.app.toast(`«${lvl.name}» теперь сам по себе: правки на нём других этажей не меняют`, 'info', this._undoAction());
+  }
+
   /** Подвал (semi = false) или цокольный этаж (semi = true). */
   addBasement(semi = false) {
     let lvl;
@@ -263,7 +280,10 @@ export class Commands {
     const lvl = this.project.levels.find((l) => l.id === levelId);
     this.app.confirm(`Удалить «${lvl?.name}» со всеми стенами и мебелью?`, 'Удалить этаж').then((ok) => {
       if (!ok) return;
-      this.store.commit((p) => removeLevel(p, levelId));
+      this.store.commit((p) => {
+        removeLevel(p, levelId);
+        settleGround(p);
+      });
       this.app.toast(`«${lvl?.name}» удалён`, 'info', this._undoAction());
     });
   }
@@ -275,6 +295,7 @@ export class Commands {
     this.store.commit((p) => {
       const [l] = p.levels.splice(i, 1);
       p.levels.splice(j, 0, l);
+      settleGround(p); // типовой, ставший первым, делится: первый не повторяется
       renumberLevels(p); // «1 этаж» после перестановки снова первый
     });
   }

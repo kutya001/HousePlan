@@ -8,8 +8,9 @@ import { uid } from '../core/ids.js';
 import { dist, projectOnSegment, polygonArea, pointInPolygon, polygonLabelPoint } from '../core/geometry.js';
 import { findFaces } from '../geometry/roomDetect.js';
 import { createWall, createRoom, createOpening, createRoof } from './factories.js';
-import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels } from './project.js';
+import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels, repeatOf, groundLevel } from './project.js';
 import { DEFAULTS } from './defaults.js';
+import { catalogItem } from './catalog.js';
 import { JOIN_EPS, computeWallGeometry } from '../geometry/wallGeometry.js';
 import { rayToWalls, rayToWallAxes } from '../geometry/alignment.js';
 
@@ -164,6 +165,74 @@ export function addFloorLevel(project, mode = 'exterior') {
   if (atticIdx < 0) for (const r of project.roofs) if (r.levelId === from.id) r.levelId = lvl.id;
   renumberLevels(project);
   return lvl;
+}
+
+/**
+ * Типовой этаж над последним: стены, комнаты, окна, внутренние двери, лестницы, лифты и балконы —
+ * как на этаже под ним, повторяется times раз. Входных дверей и мебели на нём нет.
+ */
+export function addTypicalLevel(project, times = 5) {
+  const lvl = addFloorLevel(project, 'empty');
+  const from = project.levels[project.levels.indexOf(lvl) - 1];
+  // у первого этажа магазинов и подвала высота своя — типовому нужна обычная
+  if (from.height > 3.2 || isBasement(from)) lvl.height = DEFAULTS.levelHeight;
+  copyLevelAll(project, from.id, lvl.id, {
+    opening: (o, w) => !(w.kind === 'exterior' && o.kind !== 'window'),
+    item: (it) => {
+      const c = catalogItem(it.type);
+      return c?.category === 'structure' && !onlyOnce(c) && c.family !== 'canopy';
+    },
+  });
+  if (groundLevel(project)?.id !== lvl.id) lvl.repeat = times;
+  renumberLevels(project);
+  return lvl;
+}
+
+/** Дымоход сам идёт до кровли, мансардное окно лежит на крыше — копии на других этажах не нужны. */
+const onlyOnce = (c) => !!(c?.chimney || c?.roofMount);
+
+/**
+ * Типовой этаж оказался первым (удалили или переставили этаж под ним): первый не повторяется,
+ * поэтому нижний из повторов становится обычным первым этажом, а остальные — типовым над ним.
+ */
+export function settleGround(project) {
+  const first = groundLevel(project);
+  const n = Math.round(Number(first?.repeat)) || 1;
+  if (n < 2) return;
+  delete first.repeat;
+  const upper = createLevel(1, { height: first.height, slab: first.slab });
+  project.levels.splice(project.levels.indexOf(first) + 1, 0, upper);
+  if (n > 2) upper.repeat = n - 1;
+  copyLevelAll(project, first.id, upper.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
+  for (const it of project.items) if (it.levelId === first.id && catalogItem(it.type)?.roofMount) it.levelId = upper.id;
+  for (const r of project.roofs) if (r.levelId === first.id) r.levelId = upper.id;
+  renumberLevels(project);
+}
+
+/** Верхний из повторов типового этажа — отдельным этажом: сделать пентхаус или техэтаж. */
+export function detachTopStorey(project, levelId) {
+  const level = project.levels.find((l) => l.id === levelId);
+  const n = repeatOf(project, level);
+  if (n < 2) return null;
+  const top = createLevel(0, { height: level.height, slab: level.slab });
+  project.levels.splice(project.levels.indexOf(level) + 1, 0, top);
+  if (n > 2) level.repeat = n - 1;
+  else delete level.repeat;
+  copyLevelAll(project, level.id, top.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
+  // мансардные окна стоят на крыше — и переезжают вместе с ней
+  for (const it of project.items) if (it.levelId === level.id && catalogItem(it.type)?.roofMount) it.levelId = top.id;
+  for (const r of project.roofs) if (r.levelId === level.id) r.levelId = top.id;
+  renumberLevels(project);
+  return top;
+}
+
+/** Всё с одного этажа на другой: стены с проёмами, комнаты, лестницы и предметы (фильтры — что из них брать). */
+function copyLevelAll(project, fromId, toId, { opening = () => true, item = () => true } = {}) {
+  const walls = new Map(project.walls.map((w) => [w.id, w]));
+  const map = copyLevelLayout(project, fromId, toId, { exteriorOnly: false, rooms: true });
+  for (const o of [...project.openings]) if (map.has(o.wallId) && opening(o, walls.get(o.wallId))) project.openings.push({ ...o, id: uid('open'), wallId: map.get(o.wallId) });
+  for (const s of project.stairs.filter((x) => x.levelId === fromId)) project.stairs.push({ ...s, id: uid('stair'), levelId: toId });
+  for (const it of project.items.filter((x) => x.levelId === fromId && item(x))) project.items.push({ ...it, id: uid('item'), levelId: toId });
 }
 
 /** Копия стен (и при желании комнат) одного этажа на другой. */

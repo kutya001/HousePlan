@@ -5,7 +5,7 @@
 import { roomSunText, SUN_DAYS } from '../geometry/roomSun.js';
 import { polygonArea } from '../core/geometry.js';
 import { fmtArea, fmtSotki, fmtElev } from '../core/format.js';
-import { LEVEL_KINDS, levelElevation, kneeWall, isBasement } from './project.js';
+import { LEVEL_KINDS, MAX_REPEAT, canRepeat, kneeWall, isBasement, levelElevation, levelTop, renumberLevels, repeatOf } from './project.js';
 import {
   COLORS,
   FLOOR_MATERIALS,
@@ -437,6 +437,20 @@ export const SCHEMAS = {
 export const LEVEL_SCHEMA = [
   { type: 'text', label: 'Название', get: (l) => l.name, set: (l, v) => (l.name = v) },
   select('kind', 'Тип этажа', LEVEL_KINDS, { get: (l) => l.kind || 'floor' }),
+  num('repeat', 'Повторов по высоте', {
+    min: 1,
+    max: MAX_REPEAT,
+    step: 1,
+    unit: '',
+    hint: 'Типовой этаж: рисуете один раз, а в доме он повторяется столько раз. Правка сразу видна на всех',
+    visible: (l, p) => canRepeat(p, l),
+    get: (l, p) => repeatOf(p, l),
+    set: (l, v, p) => {
+      if (v > 1) l.repeat = Math.round(v);
+      else delete l.repeat;
+      renumberLevels(p);
+    },
+  }),
   num('height', 'Высота в чистоте', { min: 2, max: 8, step: 0.05, visible: (l) => l.kind !== 'attic' }),
   num('kneeWall', 'Высота «колена»', {
     min: 0.3,
@@ -457,6 +471,7 @@ export const LEVEL_SCHEMA = [
   }),
   num('slab', 'Толщина перекрытия', { min: 0.1, max: 0.6 }),
   { type: 'readonly', label: 'Отметка пола', get: (l, p) => `${fmtElev(levelElevation(p, l.id))} м` },
+  { type: 'readonly', label: 'Верх последнего повтора', visible: (l, p) => repeatOf(p, l) > 1, get: (l, p) => `${fmtElev(levelTop(p, l.id))} м` },
 ];
 
 /** Сторона забора, выбранная в свойствах участка (состояние панели, в проект не попадает). */

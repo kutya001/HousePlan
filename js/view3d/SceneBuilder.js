@@ -4,7 +4,7 @@
  * (PartCache.js): передвинули стул — строится один стул.
  */
 import * as THREE from 'three';
-import { levelElevation, levelIndex, SITE_LEVEL, groundLevel, levelWallHeight } from '../model/project.js';
+import { levelElevation, levelIndex, SITE_LEVEL, groundLevel, levelWallHeight, repeatOf } from '../model/project.js';
 import { terrainOf, isHeightMark } from '../geometry/terrain.js';
 
 const levelWallHeightOf = (project, level) => levelWallHeight(level);
@@ -18,6 +18,7 @@ import { buildItem } from './builders/buildItems.js';
 import { modelReady } from './models.js';
 import { edgeMaterial, TEX, getQuality } from './materials.js';
 import { buildLawnDetail, buildFarTrees } from './scenery.js';
+import { copyStoreys } from './storeyCopies.js';
 import { itemVisible, itemElevation } from '../model/layers.js';
 import { catalogItem } from '../model/catalog.js';
 import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
@@ -25,7 +26,8 @@ import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
 /**
  * Строим все этажи и крыши; «разрез» по активному этажу — это просто видимость
  * групп (applyCutaway): переключение этажей мгновенное, без пересборки сцены.
- * @param opts { activeLevelId, cutaway, roofs, furniture, textures, layers, edges, scenery }
+ * @param opts { activeLevelId, cutaway, roofs, furniture, textures, layers, edges, scenery,
+ *   copies — ставить ли повторы типового этажа (по умолчанию да; просмотр рисует их сам, storeyCopies.js) }
  * @param cache — PartCache: взять неизменившиеся части из прошлой сборки (они переезжают в новую сцену)
  */
 export function buildScene(project, opts, cache = null) {
@@ -75,7 +77,11 @@ export function buildScene(project, opts, cache = null) {
   // слои (электрика, сантехника, отопление) — те же переключатели, что на плане
   const shown = (it) => (opts.furniture || catalogItem(it.type)?.category === 'structure') && itemVisible(opts.layers, it);
   const addItem = (parent, it, base, elev, surf = null, more = '') =>
-    on(parent, part(`item|${JSON.stringify(it)}|${base}|${elev}|${surf ? JSON.stringify(surf) : ''}|${it.model ? !!modelReady(it.model) : ''}${more}`, () => [surf ? buildItem(it, base, elev, surf) : buildItem(it, base, elev)]));
+    on(parent, part(`item|${JSON.stringify(it)}|${base}|${elev}|${surf ? JSON.stringify(surf) : ''}|${it.model ? !!modelReady(it.model) : ''}${more}`, () => {
+      const node = surf ? buildItem(it, base, elev, surf) : buildItem(it, base, elev);
+      if (catalogItem(it.type)?.category === 'structure') node.traverse((o) => (o.userData.fixed = true)); // часть дома, а не мебель
+      return [node];
+    }));
   // отметки высот в 3D не видны
   for (const it of items.filter((i) => onSite(i) && shown(i) && !isHeightMark(i))) addItem(root, it, terrain ? terrain.at(it.x, it.y) : 0);
 
@@ -85,6 +91,10 @@ export function buildScene(project, opts, cache = null) {
     const base = levelElevation(project, level.id);
     const g = new THREE.Group();
     g.name = level.id;
+    // то, что стоит в доме один раз, сколько бы ни повторялся этаж: дымоход, мансардное окно без ската
+    const once = new THREE.Group();
+    once.userData.levelIndex = i;
+    once.userData.once = true;
     on(
       g,
       part(`level|${level.id}|${levelKey(level.id)}|${itemsKey(inHouse)}`, () => [
@@ -104,20 +114,21 @@ export function buildScene(project, opts, cache = null) {
         const surf = roofSurfaceAt(project, level.id, it);
         const holder = new THREE.Group();
         if (surf) addItem(holder, it, 0, surf.h + ROOF_LIFT + 0.005, surf);
-        else addItem(holder, it, base, levelWallHeightOf(project, level));
+        else addItem(holder, it, levelElevation(project, level.id, repeatOf(project, level) - 1), levelWallHeightOf(project, level));
         const gr = holder.children[0];
         // в разрезе прячется вместе с крышей
         gr.userData.levelIndex = i;
         gr.userData.isRoof = !!surf;
         if (surf) roofItems.push(gr);
-        else g.add(gr);
+        else once.add(gr);
       } else if (catalogItem(it.type)?.chimney) {
         // дымоход — от пола своего этажа до верха над кровлей
-        addItem(g, { ...it, h: Math.max(0.6, chimneyTop(project, it) - base) }, base, 0);
+        addItem(once, { ...it, h: Math.max(0.6, chimneyTop(project, it) - base) }, base, 0);
       } else addItem(g, it, base, itemElevation(project, it));
     }
     g.userData.levelIndex = i;
     root.add(g);
+    if (once.children.length) root.add(once);
   });
 
   for (const gr of roofItems) if (opts.roofs) root.add(gr);
@@ -155,6 +166,7 @@ export function buildScene(project, opts, cache = null) {
   for (const g of details) if (opts.roofs || !g.userData.isRoof) root.add(g);
 
   cache?.commit();
+  if (opts.copies !== false) copyStoreys(root, project);
   applyCutaway(root, project, opts.activeLevelId, opts.cutaway);
   return root;
 }

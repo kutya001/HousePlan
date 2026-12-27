@@ -10,7 +10,8 @@ import { roofSurfaceAt } from './roofSurface.js';
 import { roofOutline } from './roofGeometry.js';
 import { catalogItem } from '../model/catalog.js';
 import { openingLook } from '../model/openings.js';
-import { levelElevation, levelTop, wallHeight } from '../model/project.js';
+import { lightOpenings } from './orientation.js';
+import { getLevel, levelElevation, levelTop, levelWallHeight, repeatOf, wallHeight } from '../model/project.js';
 import { fenceRuns } from './fence.js';
 
 const STEP = 1 / 6; // часа
@@ -24,7 +25,7 @@ export const SUN_DAYS = { winter: [12, 21], spring: [3, 21], summer: [6, 21] };
 /** Светлые проёмы комнаты: точка, наружная нормаль, высота середины и верха. */
 function roomLights(project, room, geoms, base) {
   const out = [];
-  for (const o of project.openings) {
+  for (const o of lightOpenings(project, room.levelId)) {
     if (o.kind !== 'window' && !(o.kind === 'door' && openingLook(o).glass)) continue;
     const g = geoms.get(o.wallId);
     if (!g) continue;
@@ -50,7 +51,10 @@ function roomLights(project, room, geoms, base) {
 function obstacles(project) {
   const out = project.walls.map((w) => {
     const z0 = levelElevation(project, w.levelId);
-    return { id: w.id, a: { x: w.x1, y: w.y1 }, b: { x: w.x2, y: w.y2 }, z0, z1: Math.min(z0 + wallHeight(project, w), levelTop(project, w.levelId) + 0.01) };
+    // стены типового этажа стоят друг на друге до последнего повтора
+    const level = getLevel(project, w.levelId);
+    const tall = level && repeatOf(project, level) > 1 && wallHeight(project, w) >= levelWallHeight(level) - 0.01;
+    return { id: w.id, a: { x: w.x1, y: w.y1 }, b: { x: w.x2, y: w.y2 }, z0, z1: tall ? levelTop(project, w.levelId) + 0.01 : Math.min(z0 + wallHeight(project, w), levelTop(project, w.levelId) + 0.01) };
   });
   for (const r of fenceRuns(project)) out.push({ id: null, a: r.a, b: r.b, z0: 0, z1: r.height });
   return out;
