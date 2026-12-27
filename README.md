@@ -697,3 +697,5 @@ CLAUDE.md               заметки для Claude Code: стек, коман�
 ## Лицензии
 
 Three.js — MIT, © 2010–2026 three.js authors (`vendor/three/LICENSE`). Шрифт Golos Text — SIL Open Font License.
+
+Снимки зданий Бишкека в `references/bishkek/` — фото с Викисклада (CC BY, CC BY-SA, CC0) и карты OpenStreetMap (ODbL). Автор и лицензия каждого указаны в [описи](references/bishkek/README.md). Приложение эту папку не загружает.

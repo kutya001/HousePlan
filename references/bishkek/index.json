@@ -1,0 +1,2621 @@
+{
+ "collected": "2026-12-28",
+ "places": [
+  {
+   "key": "museum",
+   "name": "Национальный исторический музей",
+   "lat": 42.87772,
+   "lon": 74.60383,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87772&mlon=74.60383#map=17/42.87772/74.60383",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Площадь Ала-Тоо, Белый дом, исторический музей",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87721,74.602,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный вход, вид с площади (юго-восток)",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_082358234834.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-2.jpg",
+     "what": "Фасад со входом и боковая сторона с рёбрами",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489251193.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "side",
+     "file": "side-1.jpg",
+     "what": "Угол музея снизу: облицовка, витражи, галерея",
+     "shot": "2025-04-23",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA._%D0%A2%D0%B0%D1%80%D1%8B%D1%85_%D0%BC%D1%83%D0%B7%D0%B5%D0%B9%D0%B8_(23-%D0%BC%D0%B0%D1%80%D1%82_2025)_(1).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "whiteHouse",
+   "name": "Белый дом (Жогорку Кенеш)",
+   "lat": 42.87731,
+   "lon": 74.60015,
+   "in_app": true,
+   "note": "Старый Белый дом: сейчас здесь парламент. Ремонтировали в 2025.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87731&mlon=74.60015#map=17/42.87731/74.60015",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Площадь Ала-Тоо, Белый дом, исторический музей",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87721,74.602,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона с юго-запада: Белый дом, бассейны перед ним, справа музей (2022, фонтаны ещё без воды)",
+     "shot": "2022-11-21",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D0%BF%D0%B0%D1%80%D0%BB%D0%B0%D0%BC%D0%B5%D0%BD%D1%82_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83_(1).jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный фасад и фонтан, вид с юго-запада",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55488156057.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "opera",
+   "name": "Театр оперы и балета имени Малдыбаева",
+   "lat": 42.87813,
+   "lon": 74.61278,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87813&mlon=74.61278#map=17/42.87813/74.61278",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Театр оперы, Русский драмтеатр, музей изобразительных искусств",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87824,74.61088,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона прямо на главный фасад и крышу",
+     "shot": "2022-11-21",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D1%82%D0%B5%D0%B0%D1%82%D1%80_%D0%9C%D0%B0%D0%BB%D0%B4%D1%8B%D0%B1%D0%B0%D0%B5%D0%B2%D0%B0_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Главный фасад прямо, ночная подсветка",
+     "shot": "2025-05-11",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA._%D0%9E%D0%BF%D0%B5%D1%80%D0%B0_%D0%B6%D0%B0%D0%BD%D0%B0_%D0%B1%D0%B0%D0%BB%D0%B5%D1%82_%D1%82%D0%B5%D0%B0%D1%82%D1%80%D1%8B_(11-%D0%BC%D0%B0%D0%B9_2025)_(1).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "mosque",
+   "name": "Центральная мечеть имени Имама Сарахси",
+   "lat": 42.88377,
+   "lon": 74.62035,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88377&mlon=74.62035#map=17/42.88377/74.62035",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Центральная мечеть имени Имама Сарахси, купол, двор, четыре минарета",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88377,74.62035,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Мечеть с угла, видны все четыре минарета",
+     "shot": "2025-01-08",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA%D1%82%D0%B5%D0%B3%D0%B8_%D0%B1%D0%BE%D1%80%D0%B1%D0%BE%D1%80%D0%B4%D1%83%D0%BA_%D0%BC%D0%B5%D1%87%D0%B8%D1%82_(2025-01-08).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "manas",
+   "name": "Памятник Манасу",
+   "lat": 42.87669,
+   "lon": 74.60385,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87669&mlon=74.60385#map=17/42.87669/74.60385",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Площадь Ала-Тоо, Белый дом, исторический музей",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87721,74.602,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Новый памятник Манасу на площади Ала-Тоо, вид сбоку",
+     "shot": "2026-08-28",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Ala_too_plaza,_Bishkek_-_Ala-Too_Square_-_Tagzania_-_1787898409141.jpg",
+     "author": "Big beñat buru (Tagzania)",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "flag",
+   "name": "Главный флагшток страны",
+   "lat": 42.87669,
+   "lon": 74.60322,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87669&mlon=74.60322#map=17/42.87669/74.60322",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Площадь Ала-Тоо, Белый дом, исторический музей",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87721,74.602,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Флагшток и край исторического музея",
+     "shot": "2026-08-28",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Ala_too_plaza,_Bishkek_-_Ala-Too_Square_-_Tagzania_-_1787898409358.jpg",
+     "author": "Big beñat buru (Tagzania)",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "fountains",
+   "name": "Фонтаны площади Ала-Тоо",
+   "lat": 42.87545,
+   "lon": 74.60363,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87545&mlon=74.60363#map=17/42.87545/74.60363",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: площадь Ала-Тоо, фонтаны и дуга зданий с аркадой",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87545,74.60363,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "victory",
+   "name": "Монумент Победы",
+   "lat": 42.87925,
+   "lon": 74.61619,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87925&mlon=74.61619#map=17/42.87925/74.61619",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Площадь Победы и БЦ «Виктори»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87922,74.6172,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "context",
+     "file": "context-1.jpg",
+     "what": "Площадь Победы зимой: монумент и высотки рядом",
+     "shot": "2025-01-31",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA._%D0%96%D0%B5%D2%A3%D0%B8%D1%88_%D0%B0%D1%8F%D0%BD%D1%82%D1%8B_(31-%D1%8F%D0%BD%D0%B2%D0%B0%D1%80%D1%8C_2025).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "philharmonic",
+   "name": "Кыргызская филармония имени Сатылганова",
+   "lat": 42.87831,
+   "lon": 74.58756,
+   "in_app": true,
+   "note": "Фонтаны и аллею обновили в августе 2026.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87831&mlon=74.58756#map=17/42.87831/74.58756",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Филармония и площадь, общий план",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87831,74.58756,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "top",
+     "file": "top-2.jpg",
+     "what": "Филармония и памятник Манасу, крупно",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87792,74.58754,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона прямо на главный фасад и памятник Манасу (2022, до ремонта фонтанов)",
+     "shot": "2022-11-20",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D1%84%D0%B8%D0%BB%D0%B0%D1%80%D0%BC%D0%BE%D0%BD%D0%B8%D1%8F_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный фасад и памятник Манасу",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489306379.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Памятник Манасу и фонтаны перед филармонией после ремонта",
+     "shot": "2026-08-12 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Кабар",
+     "page": "https://ru.kabar.kg/news/kak-preobrazilas-territoriya-vokrug-filarmonii-v-bishkeke-fotoreportazh/",
+     "author": "Юлия Скоробогатова",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    },
+    {
+     "view": "context",
+     "file": "context-1.jpg",
+     "what": "Каскад фонтанов у филармонии после ремонта",
+     "shot": "2026-08-12 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Кабар",
+     "page": "https://ru.kabar.kg/news/kak-preobrazilas-territoriya-vokrug-filarmonii-v-bishkeke-fotoreportazh/",
+     "author": "Юлия Скоробогатова",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "manasPhil",
+   "name": "Манас у филармонии",
+   "lat": 42.87754,
+   "lon": 74.58753,
+   "in_app": true,
+   "note": "На фото только один бюст сказителя. Сам Манас виден на снимках филармонии.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87754&mlon=74.58753#map=17/42.87754/74.58753",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Филармония и памятник Манасу, крупно",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87792,74.58754,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "detail",
+     "file": "detail-1.jpg",
+     "what": "Бюст манасчи Найманбая у филармонии",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55488152232.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "circus",
+   "name": "Кыргызский государственный цирк",
+   "lat": 42.88139,
+   "lon": 74.61415,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88139&mlon=74.61415#map=17/42.88139/74.61415",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Цирк и Национальная библиотека",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88138,74.61248,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Главный вход вечером, вид из парка с юга",
+     "shot": "2025-05-05",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA._%D0%A6%D0%B8%D1%80%D0%BA_(05-%D0%BC%D0%B0%D0%B9_2025).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "drama",
+   "name": "Русский театр драмы имени Айтматова",
+   "lat": 42.87776,
+   "lon": 74.60897,
+   "in_app": true,
+   "note": "После большого ремонта (открыт в декабре 2025). Актуальна только «деталь» 2026 года, фасад 2023 года показывает форму здания.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87776&mlon=74.60897#map=17/42.87776/74.60897",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Театр оперы, Русский драмтеатр, музей изобразительных искусств",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87824,74.61088,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Фасад во время ремонта (2023): видна форма здания, отделка сейчас другая",
+     "shot": "2023-08-20",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%93%D0%BE%D1%81%D1%83%D0%B4%D0%B0%D1%80%D1%81%D1%82%D0%B2%D0%B5%D0%BD%D0%BD%D1%8B%D0%B9_%D0%B0%D0%BA%D0%B0%D0%B4%D0%B5%D0%BC%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B8%D0%B9_%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9_%D1%82%D0%B5%D0%B0%D1%82%D1%80_%D0%B4%D1%80%D0%B0%D0%BC%D1%8B_%D0%B8%D0%BC._%D0%A7._%D0%90%D0%B9%D1%82%D0%BC%D0%B0%D1%82%D0%BE%D0%B2%D0%B0.jpg",
+     "author": "Vano111ru",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "detail",
+     "file": "detail-1.jpg",
+     "what": "Русский драмтеатр после ремонта: козырёк с надписью, витражи",
+     "shot": "2026-04-04 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://24.kg/agent_024/368942_nafrontone_russkogo_dramaticheskogo_teatra_vosstanovili_otvalivshiesya_bukvyi/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "artMuseum",
+   "name": "Музей изобразительных искусств имени Айтиева",
+   "lat": 42.87871,
+   "lon": 74.6109,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87871&mlon=74.6109#map=17/42.87871/74.6109",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Театр оперы, Русский драмтеатр, музей изобразительных искусств",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87824,74.61088,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный вход прямо",
+     "shot": "2024-09-11",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:National_Museum_of_Fine_Arts_Gapar_Aitiev,_2024-09-11.jpg",
+     "author": "Incall",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "library",
+   "name": "Национальная библиотека имени Осмонова",
+   "lat": 42.88136,
+   "lon": 74.61081,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88136&mlon=74.61081#map=17/42.88136/74.61081",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Цирк и Национальная библиотека",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88138,74.61248,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный вход и лестница прямо",
+     "shot": "2024-09-11",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:National_Library_of_the_Kyrgyz_Republic.jpg",
+     "author": "Incall",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "sports",
+   "name": "Дворец спорта имени Кожомкула",
+   "lat": 42.87845,
+   "lon": 74.59518,
+   "in_app": true,
+   "note": "Идёт реконструкция: бассейн на новом спутнике уже снесён, часть здания могут разобрать. Решения пока нет (Economist.kg, 14.10.2026).",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87845&mlon=74.59518#map=17/42.87845/74.59518",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Стадион Омурзакова и край Дворца спорта",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87926,74.59656,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "top",
+     "file": "top-2.jpg",
+     "what": "Сверху: Дворец спорта, бассейн рядом уже снесён",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87845,74.59490,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона прямо на главный фасад: вход, косые опоры, трибуны (2022, до реконструкции)",
+     "shot": "2022-11-21",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D0%B4%D0%B2%D0%BE%D1%80%D0%B5%D1%86_%D1%81%D0%BF%D0%BE%D1%80%D1%82%D0%B0_%D0%B8%D0%BC%D0%B5%D0%BD%D0%B8_%D0%9A%D0%BE%D0%B6%D0%BE%D0%BC%D0%BA%D1%83%D0%BB%D0%B0.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Дворец спорта: наклонный объём трибун на косых опорах и вход",
+     "shot": "2026-10-14 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Economist.kg",
+     "page": "https://economist.kg/niedvizhimost/2026/10/14/dvorets-sporta-rekonstruktsiya-demontazh/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "station",
+   "name": "Железнодорожный вокзал Бишкек-2",
+   "lat": 42.86399,
+   "lon": 74.60571,
+   "in_app": true,
+   "note": "Фасада с площади в свободных фото не нашлось: есть деталь интерьера и вид с дрона.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.86399&mlon=74.60571#map=17/42.86399/74.60571",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: вокзал Бишкек-2, перрон и площадь",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.86399,74.60571,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона: станция Бишкек-2 и пути, сам вокзал дальше у зелёных вагонов",
+     "shot": "2022-11-21",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA-2_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83_(1).jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "detail",
+     "file": "detail-1.jpg",
+     "what": "Потолок башни вокзала с гербом Киргизской ССР",
+     "shot": "2025-04-27",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA-2,_%D0%B2%D0%BE%D0%BA%D0%B7%D0%B0%D0%BB_(1).jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "cathedral",
+   "name": "Воскресенский собор",
+   "lat": 42.88416,
+   "lon": 74.59745,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88416&mlon=74.59745#map=17/42.88416/74.59745",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Воскресенский собор",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88416,74.59745,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Собор и ограда с перекрёстка",
+     "shot": "2025-04-26",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D0%92%D0%BE%D1%81%D0%BA%D1%80%D0%B5%D1%81%D0%B5%D0%BD%D1%81%D0%BA%D0%B0%D1%8F_%D1%86%D0%B5%D1%80%D0%BA%D0%BE%D0%B2%D1%8C.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "government",
+   "name": "Дом правительства на Старой площади",
+   "lat": 42.88001,
+   "lon": 74.604,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88001&mlon=74.604#map=17/42.88001/74.604",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Дом правительства, Старая площадь, памятник Ленину",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87928,74.60395,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Портик с колоннами",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489252778.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "context",
+     "file": "context-1.jpg",
+     "what": "Старая площадь и Дом правительства",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489524565.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "fighters",
+   "name": "Памятник борцам революции",
+   "lat": 42.87646,
+   "lon": 74.6105,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87646&mlon=74.6105#map=17/42.87646/74.6105",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сквер у ЦУМа, край ЦУМа и площади борцов; здание перед ЦУМом разобрано",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87633,74.61251,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Памятник прямо",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489527100.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "detail",
+     "file": "detail-1.jpg",
+     "what": "Боковая группа восставших",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489134401.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "lenin",
+   "name": "Памятник Ленину",
+   "lat": 42.87855,
+   "lon": 74.6039,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87855&mlon=74.6039#map=17/42.87855/74.6039",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Дом правительства, Старая площадь, памятник Ленину",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87928,74.60395,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Памятник и задний фасад исторического музея",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489251043.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "context",
+     "file": "context-1.jpg",
+     "what": "Памятник Ленину и северный фасад исторического музея",
+     "shot": "2026-08-28",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Ala_too_plaza,_Bishkek_-_Ala-Too_Square_-_Tagzania_-_1787898408598.jpg",
+     "author": "Big beñat buru (Tagzania)",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "cityhall",
+   "name": "Мэрия Бишкека",
+   "lat": 42.87609,
+   "lon": 74.58648,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87609&mlon=74.58648#map=17/42.87609/74.58648",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: мэрия, сквер с фонтаном, за зданием идёт стройка",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87609,74.58648,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона: мэрия прямо и здание с башней справа",
+     "shot": "2022-11-20",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D0%BC%D1%8D%D1%80%D0%B8%D1%8F_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "academy",
+   "name": "Национальная академия наук",
+   "lat": 42.87784,
+   "lon": 74.58017,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87784&mlon=74.58017#map=17/42.87784/74.58017",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Академия наук",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87784,74.58017,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона с юга: весь комплекс буквой П",
+     "shot": "2022-11-21",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D0%B0%D0%BA%D0%B0%D0%B4%D0%B5%D0%BC%D0%B8%D1%8F_%D0%BD%D0%B0%D1%83%D0%BA_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Угловой портик и башня со шпилем",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489525825.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "wedding",
+   "name": "Дворец бракосочетания",
+   "lat": 42.8829,
+   "lon": 74.6125,
+   "in_app": true,
+   "note": "После снимка 2017 года был ремонт, свежего фасада не нашёл.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.8829&mlon=74.6125#map=17/42.8829/74.6125",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Дворец бракосочетания и гостиница Damas",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88278,74.6142,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Дворец бракосочетания прямо, днём. После этого был ремонт",
+     "shot": "2017 (год по имени файла)",
+     "captured": "2026-12-28",
+     "source": "Time Travel Turtle",
+     "page": "https://www.timetravelturtle.com/kyrgyzstan/wedding-palace-bishkek/",
+     "author": "Michael Turtle",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "hyatt",
+   "name": "Hyatt Regency Bishkek",
+   "lat": 42.87958,
+   "lon": 74.61273,
+   "in_app": true,
+   "note": "Фото старое, 2017 год или раньше.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87958&mlon=74.61273#map=17/42.87958/74.61273",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Hyatt Regency",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87970,74.61273,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Главный фасад вечером, три четверти",
+     "shot": "2017 или раньше (по адресу файла)",
+     "captured": "2026-12-28",
+     "source": "Hyatt, сайт гостиницы",
+     "page": "https://www.hyatt.com/hyatt-regency/en-US/bishk-hyatt-regency-bishkek",
+     "author": "Hyatt",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "dostuk",
+   "name": "Гостиница «Достук»",
+   "lat": 42.88142,
+   "lon": 74.61836,
+   "in_app": true,
+   "note": "С начала 2026 идёт ремонт, меняют и фасад. На фото гостиница до ремонта.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88142&mlon=74.61836#map=17/42.88142/74.61836",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: гостиница «Достук», работы на стилобате, слева новая стройка",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88142,74.61836,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Гостиница «Достук» до ремонта, архивный кадр: сейчас фасад меняют",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Economist.kg",
+     "page": "https://economist.kg/biznes/2026/02/25/rienovatsiia-dostuka-i-saiakata-v-otieli-bishkieka-vlozhat-do-30-mln/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "tsum",
+   "name": "ЦУМ «Айчүрөк»",
+   "lat": 42.8762,
+   "lon": 74.61452,
+   "in_app": true,
+   "note": "Соседнюю трёхэтажную стройку разбирали с марта 2026, фонтан строили заново. Свежего снимка фасада после этих работ нет.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.8762&mlon=74.61452#map=17/42.8762/74.61452",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сквер у ЦУМа, край ЦУМа и площади борцов; здание перед ЦУМом разобрано",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87633,74.61251,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "top",
+     "file": "top-2.jpg",
+     "what": "Сверху: ЦУМ «Айчурек» и стройка фонтанов рядом",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87620,74.61452,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "ЦУМ с угла, днём. До сноса соседней стройки и ремонта фонтанов",
+     "shot": "2023-10-19 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://24.kg/english/277831___TSUM_evacuated_due_to_bomb_report/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "bishkekpark",
+   "name": "ТРЦ Bishkek Park",
+   "lat": 42.87456,
+   "lon": 74.59039,
+   "in_app": true,
+   "note": "Фото фасада маленькое и старое.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87456&mlon=74.59039#map=17/42.87456/74.59039",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Край ТРЦ Bishkek Park (здание у правого края)",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87533,74.58844,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "top",
+     "file": "top-2.jpg",
+     "what": "Сверху: Bishkek Park и Sheraton",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87505,74.59039,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "detail",
+     "file": "detail-1.jpg",
+     "what": "Козырёк и вывеска над входом, маленький снимок",
+     "shot": "2018-04-27 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://24.kg/proisshestvija/83100_ocherednoe_soobschenie_obombe_torgovyiy_tsentr_bishkek-park_otsepili/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "dordoi1",
+   "name": "Dordoi Plaza",
+   "lat": 42.87484,
+   "lon": 74.61886,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87484&mlon=74.61886#map=17/42.87484/74.61886",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: ТЦ «Дордой Плаза»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87456,74.61850,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "«Дордой Плаза» с дрона, угол двух улиц: белая новая часть и бирюзовая старая справа",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Сайт «Дордой Плаза»",
+     "page": "https://dordoiplaza.kg/aboutus",
+     "author": "Dordoi Plaza",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "dordoi2",
+   "name": "Dordoi Plaza, второй корпус",
+   "lat": 42.87425,
+   "lon": 74.61802,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87425&mlon=74.61802#map=17/42.87425/74.61802",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: ТЦ «Дордой Плаза»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87456,74.61850,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Белый фасад «Дордой Плаза» с узором и главным входом",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Сайт «Дордой Плаза»",
+     "page": "https://dordoiplaza.kg/aboutus",
+     "author": "Dordoi Plaza",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "asiamall",
+   "name": "Asia Mall",
+   "lat": 42.85566,
+   "lon": 74.58494,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.85566&mlon=74.58494#map=17/42.85566/74.58494",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Asia Mall, косая линия нового фасада на восток",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.85566,74.58494,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "Фасад с дрона вечером в день открытия нового фасада (2017)",
+     "shot": "2017 (год работ по сайту подрядчика)",
+     "captured": "2026-12-28",
+     "source": "VDS Group, подрядчик фасада",
+     "page": "https://city.vds.group/en/projects/asia-moll/",
+     "author": "VDS Group",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Угол и главный фасад днём, узор «горы» с росписью. Кадр архивный: новость февральская, а на снимке лето",
+     "shot": "2025-02-13 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://24.kg/english/319858_Asia_Mall_in_Bishkek_evacuated_due_to_bomb_report___/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "vefa",
+   "name": "Vefa Center",
+   "lat": 42.85747,
+   "lon": 74.60958,
+   "in_app": true,
+   "note": "С декабря 2026 называется Bulvar Mall, фасад новый. В приложении пока старое имя.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.85747&mlon=74.60958#map=17/42.85747/74.60958",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Bulvar Mall (бывшая «Вефа») с куполом атриума",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.85747,74.60958,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Bulvar Mall (бывшая «Вефа») после смены фасада, вход с угла",
+     "shot": "2026-12-14 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://24.kg/article/vefa-stala-bulvar-mall-v-bishkeke-otkryli-obnovlennyj-torgovyj-centr",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "orion",
+   "name": "Бизнес-центр Orion",
+   "lat": 42.86872,
+   "lon": 74.60725,
+   "in_app": true,
+   "note": "Нашёл фото гостиницы Orion на Эркиндик, 21. Это ли здание имеется в виду в приложении, надо проверить.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.86872&mlon=74.60725#map=17/42.86872/74.60725",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: бизнес-центры Orion и «Россия»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.86862,74.60582,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Гостиница Orion на бульваре Эркиндик, 21. Похоже, это то же место, что «Бизнес-центр Orion» в приложении, проверьте",
+     "shot": "2022-06 (по адресу файла)",
+     "captured": "2026-12-28",
+     "source": "sxodim.com",
+     "page": "https://sxodim.com/bishkek/place/otel-orion",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "russia",
+   "name": "Бизнес-центр «Россия»",
+   "lat": 42.86853,
+   "lon": 74.60438,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.86853&mlon=74.60438#map=17/42.86853/74.60438",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: бизнес-центры Orion и «Россия»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.86862,74.60582,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "baytash",
+   "name": "Bay Tash Tower",
+   "lat": 42.87414,
+   "lon": 74.60972,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87414&mlon=74.60972#map=17/42.87414/74.60972",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Bay Tash Tower",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87414,74.60972,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "citycenter",
+   "name": "Бизнес-центр «Сити Центр»",
+   "lat": 42.87311,
+   "lon": 74.61938,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87311&mlon=74.61938#map=17/42.87311/74.61938",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: «Сити Центр»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87311,74.61938,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "damas",
+   "name": "Гостиница Damas",
+   "lat": 42.88267,
+   "lon": 74.61589,
+   "in_app": true,
+   "note": "Фото 2017 года, видна только часть здания.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88267&mlon=74.61589#map=17/42.88267/74.61589",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Дворец бракосочетания и гостиница Damas",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88278,74.6142,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Угол башни и козырёк входа, снизу",
+     "shot": "2017-06-27",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Damas_Hotel_in_Bishkek,_Kyrgyzstan_(2017).jpg",
+     "author": "Kober",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "avangard",
+   "name": "Бизнес-центр Avangard",
+   "lat": 42.87277,
+   "lon": 74.59694,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87277&mlon=74.59694#map=17/42.87277/74.59694",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Avangard, две овальные башни",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87277,74.59694,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "avrora",
+   "name": "Бизнес-центр «Аврора»",
+   "lat": 42.86118,
+   "lon": 74.60227,
+   "in_app": true,
+   "note": "24.kg 24.07.2026 писал, что здание опечатали.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.86118&mlon=74.60227#map=17/42.86118/74.60227",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: «Аврора», два корпуса и двор между ними",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.86118,74.60227,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Весь корпус «Аврора» три четверти, рекламный кадр",
+     "shot": "2026-07-24 (дата публикации, снимок старше)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://24.kg/proisshestvija/382909_vbishkeke_opechatali_zdanie_biznes-tsentra_avrora_/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "victoryBc",
+   "name": "Бизнес-центр «Виктори»",
+   "lat": 42.87919,
+   "lon": 74.6182,
+   "in_app": true,
+   "note": "Здание видно на снимке victory/context-1.jpg.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87919&mlon=74.6182#map=17/42.87919/74.6182",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Площадь Победы и БЦ «Виктори»",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87922,74.6172,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "stadium",
+   "name": "Стадион имени Омурзакова",
+   "lat": 42.88006,
+   "lon": 74.59794,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88006&mlon=74.59794#map=17/42.88006/74.59794",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Стадион Омурзакова и край Дворца спорта",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87926,74.59656,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "Стадион после реконструкции, вид сверху на трибуны и поле",
+     "shot": "2025-07-07",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:D%C3%B6l%C3%B6n-%C3%96m%C3%BCrsakow-Stadion,_Bishkek.jpg",
+     "author": "Garra-chebera",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "kantDk",
+   "name": "Дом культуры города Кант",
+   "lat": 42.88827,
+   "lon": 74.8512,
+   "in_app": true,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.88827&mlon=74.8512#map=17/42.88827/74.8512",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: Дом культуры в Канте",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.88827,74.85120,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "shopokovSport",
+   "name": "Спортивный комплекс имени Шопокова",
+   "lat": 42.84679,
+   "lon": 74.3189,
+   "in_app": true,
+   "note": "Точка в приложении, похоже, неточная: Google ставит метку примерно на 130 м восточнее и 80 м севернее.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.84679&mlon=74.3189#map=17/42.84679/74.3189",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: место из приложения. Google ставит метку спорткомплекса примерно на 130 м восточнее и 80 м севернее",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.84679,74.31890,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "arena",
+   "name": "Бишкек Арена",
+   "lat": 42.82737,
+   "lon": 74.52464,
+   "in_app": false,
+   "note": "Открыта 5 октября 2026. 51 252 места. Стоит в селе Орок у границы Бишкека.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.82737&mlon=74.52464#map=17/42.82737/74.52464",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Бишкек Арена сверху (дату спутникового снимка Google не показывает)",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.82678,74.524,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "Арена с дрона, стройка: видны стилобат, решётка и крыша (сейчас достроено)",
+     "shot": "2026-07-22 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "24.kg",
+     "page": "https://www.24.kg/obschestvo/382652_nabishkek_arene_protestirovali_dinamicheskoe_osveschenie_fasada/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Решётка фасада «кереге» во время стройки (весна 2026, сейчас достроено)",
+     "shot": "2026-04 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Курсив",
+     "page": "https://kz.kursiv.media/2026-04-07/mksk-kak-stroyat-samyj-bolshoj-stadion-v-czentralnoj-azii-kotoryj-ranee-kuriroval-tashiev/",
+     "author": "Максим Скопин",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-2.jpg",
+     "what": "Готовая арена, главный вход и вывеска, вид с угла (лучший кадр снаружи)",
+     "shot": "2026-10-09 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "АКИpress Спорт",
+     "page": "https://sport.akipress.org/news:2547670",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    },
+    {
+     "view": "detail",
+     "file": "detail-1.jpg",
+     "what": "Чаша арены изнутри в день открытия",
+     "shot": "2026-10-05",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_Arena_Day_Fest_(05-10-2026)_(1).jpg",
+     "author": "Ch",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "detail",
+     "file": "detail-2.jpg",
+     "what": "Трибуны и поле изнутри в день открытия",
+     "shot": "2026-10-05",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_Arena_Day_Fest_(05-10-2026)_(16).jpg",
+     "author": "Ch",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "render",
+     "file": "render-1.jpg",
+     "what": "Рисунок проекта, НЕ фото: симметричный вид спереди",
+     "shot": "2026-07-23 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Курсив",
+     "page": "https://kz.kursiv.media/?p=7025579",
+     "author": "пресс-служба Управделами президента КР",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "yntymak",
+   "name": "Ынтымак Ордо (новое здание администрации президента)",
+   "lat": 42.808,
+   "lon": 74.582,
+   "in_app": false,
+   "note": "Новый Белый дом: администрация президента. Открыт 30–31 августа 2024.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.808&mlon=74.582#map=17/42.808/74.582",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Ынтымак Ордо сверху",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.8079,74.582,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "Весь комплекс с дрона вечером в день открытия",
+     "shot": "2024-08-30 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Informburo, кадр канала «Ала-Тоо 24»",
+     "page": "https://informburo.kz/novosti/v-biskeke-otkryli-novoe-zdanie-administracii-prezidenta-ego-vozveli-na-meste-gostinicy-issyk-kul",
+     "author": "Ала-Тоо 24",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный фасад прямо: синее стекло, герб, купол",
+     "shot": "2025-11-26",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:State_visit_of_Vladimir_Putin_to_Kyrgyzstan,_November_2025_(F).jpg",
+     "author": "Пресс-служба Президента России, kremlin.ru",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "side",
+     "file": "side-1.jpg",
+     "what": "Боковое крыло у главного входа",
+     "shot": "2025-11-26",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:State_visit_of_Vladimir_Putin_to_Kyrgyzstan,_November_2025_(A).jpg",
+     "author": "Пресс-служба Президента России, kremlin.ru",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Вечером с фонтаном: левое крыло, центр с гербом и куполом",
+     "shot": "2024-08-30 (дата публикации)",
+     "captured": "2026-12-28",
+     "source": "Economist.kg",
+     "page": "https://economist.kg/vlast/2024/08/30/novoie-zdaniie-administratsii-priezidienta-yntymak-ordo-otkryli-v-bishkiekie/",
+     "author": "не указан",
+     "license": "все права у автора или издания",
+     "in_repo": false
+    }
+   ]
+  },
+  {
+   "key": "assembly",
+   "name": "Дом Ассамблеи народа Кыргызстана",
+   "lat": 42.87668,
+   "lon": 74.60531,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87668&mlon=74.60531#map=17/42.87668/74.60531",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Дом Ассамблеи народа у Дубового парка",
+     "shot": "2025-05-11",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA._%D0%A3%D0%BB%D1%83%D1%82%D1%82%D0%B0%D1%80_%D0%B0%D1%81%D1%81%D0%B0%D0%BC%D0%B1%D0%BB%D0%B5%D1%8F%D1%81%D1%8B_(11-%D0%BC%D0%B0%D0%B9_2025).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "bishkekBaatyr",
+   "name": "Памятник Бишкек-баатыру",
+   "lat": 42.87642,
+   "lon": 74.60602,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87642&mlon=74.60602#map=17/42.87642/74.60602",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Памятник Бишкек-баатыру",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489250188.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "cinemaAlaToo",
+   "name": "Кинотеатр «Ала-Тоо»",
+   "lat": 42.87622,
+   "lon": 74.60762,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87622&mlon=74.60762#map=17/42.87622/74.60762",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Вход в кинотеатр с проспекта Чуй",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489308984.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "cinemaRossiya",
+   "name": "Кинотеатр «Россия»",
+   "lat": 42.87692,
+   "lon": 74.59693,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87692&mlon=74.59693#map=17/42.87692/74.59693",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "top",
+     "file": "top-1.jpg",
+     "what": "Сверху: кинотеатр «Россия» и планетарий",
+     "shot": null,
+     "captured": "2026-12-28",
+     "source": "Google Карты, спутник",
+     "page": "https://www.google.com/maps/@42.87700,74.59680,173m/data=!3m1!1e3",
+     "author": "Google; Airbus, CNES, Maxar Technologies",
+     "license": "условия Google, не для открытой публикации",
+     "in_repo": false
+    },
+    {
+     "view": "aerial",
+     "file": "aerial-1.jpg",
+     "what": "С дрона: кинотеатр «Россия» на пр. Чуй, слева Дворец спорта, за ним стадион",
+     "shot": "2022-11-21",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA,_%D0%BA%D0%B8%D0%BD%D0%BE%D1%82%D0%B5%D0%B0%D1%82%D1%80_%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F_%D1%81%D0%B2%D0%B5%D1%80%D1%85%D1%83.jpg",
+     "author": "Nikolai Bulykin",
+     "license": "CC BY-SA 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "intuniversity",
+   "name": "Международный университет Кыргызстана",
+   "lat": 42.87714,
+   "lon": 74.5852,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87714&mlon=74.5852#map=17/42.87714/74.5852",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Угловая башня со шпилем, вид с проспекта Чуй",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489249983.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-2.jpg",
+     "what": "Вход и башня прямо",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489307459.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "agroprom",
+   "name": "Здание с аркой и куполом с южной стороны площади Ала-Тоо (Агропром)",
+   "lat": 42.8742,
+   "lon": 74.6036,
+   "in_app": false,
+   "note": "В приложении такого места пока нет.",
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.8742&mlon=74.6036#map=17/42.8742/74.6036",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Главный фасад прямо с площади: пять арок и купол. На кадре лето, а в описании файла февраль 2025, так что дата неточная",
+     "shot": "2025-02-12 (по описанию файла, на кадре лето)",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Agroprom_building,_Ala_Too_Square,_Bishkek,_Kyrgyzstan.jpg",
+     "author": "Vilya Shoni",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "glavpochtamt",
+   "name": "Главпочтамт и Кыргызтелеком",
+   "lat": 42.87541,
+   "lon": 74.61221,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87541&mlon=74.61221#map=17/42.87541/74.61221",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "night",
+     "file": "night-1.jpg",
+     "what": "Главпочтамт и Кыргызтелеком ночью",
+     "shot": "2025-08-04",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:%D0%91%D0%B8%D1%88%D0%BA%D0%B5%D0%BA._%D0%9A%D1%8B%D1%80%D0%B3%D1%8B%D0%B7%D1%82%D0%B5%D0%BB%D0%B5%D0%BA%D0%BE%D0%BC_(4-%D0%B0%D0%B2%D0%B3%D1%83%D1%81%D1%82_2025)_(1).jpg",
+     "author": "Artelow",
+     "license": "CC0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "datka",
+   "name": "Памятник Курманжан Датке",
+   "lat": 42.87799,
+   "lon": 74.60736,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87799&mlon=74.60736#map=17/42.87799/74.60736",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Памятник Курманжан Датке и колоннада",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489252468.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "domeWing",
+   "name": "Здание с золотым куполом у площади Ала-Тоо",
+   "lat": 42.87746,
+   "lon": 74.60242,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87746&mlon=74.60242#map=17/42.87746/74.60242",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Дворовый фасад здания с золотым куполом рядом с площадью Ала-Тоо",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489133341.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  },
+  {
+   "key": "alaTooArcade",
+   "name": "Аркада на площади Ала-Тоо",
+   "lat": 42.87603,
+   "lon": 74.60358,
+   "in_app": false,
+   "note": null,
+   "images": [
+    {
+     "view": "map",
+     "file": "map-1.png",
+     "what": "место на карте",
+     "shot": "карта на 2026-12-28",
+     "captured": "2026-12-28",
+     "source": "OpenStreetMap",
+     "page": "https://www.openstreetmap.org/?mlat=42.87603&mlon=74.60358#map=17/42.87603/74.60358",
+     "author": "участники OpenStreetMap",
+     "license": "ODbL 1.0",
+     "in_repo": true
+    },
+    {
+     "view": "facade",
+     "file": "facade-1.jpg",
+     "what": "Аркада и угловая башня с куполом на площади Ала-Тоо",
+     "shot": "2025-04-29",
+     "captured": "2026-12-28",
+     "source": "Wikimedia Commons",
+     "page": "https://commons.wikimedia.org/wiki/File:Bishkek_-_55489308629.jpg",
+     "author": "xiquinhosilva",
+     "license": "CC BY 4.0",
+     "in_repo": true
+    }
+   ]
+  }
+ ]
+}
