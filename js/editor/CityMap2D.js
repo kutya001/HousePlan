@@ -1,6 +1,7 @@
 /**
  * Карта города: сдвиг, масштаб, выбор здания, метка «я здесь». Цвет дома — этажность.
  * Издалека — общий вид одной картинкой, ближе — квадраты из заготовленных рисунков, вблизи — чистые линии.
+ * Рисование своего (дороги, кварталы, дома) — CityDraw.js, подключается полем tool.
  * Мини-карта в 3D — она же с { mini: true }: следует за меткой, нажатие — перелёт в это место.
  */
 import { pointInPolygon } from '../core/geometry.js';
@@ -31,6 +32,7 @@ export class CityMap2D {
     this.doc = doc;
     this.mini = mini;
     this.overview = null;
+    this.tool = null; // инструмент рисования: первым получает нажатия и чертит поверх карты
     this.pose = null;
     this.follow = mini;
     if (!paints.has(doc)) paints.set(doc, new Map());
@@ -71,7 +73,7 @@ export class CityMap2D {
 
   /** Видны ли отдельные дома. */
   get detailed() {
-    return this.cam.k >= TILES_FROM;
+    return this.cam.k >= TILES_FROM || !!this.doc.meta.own; // свой городок мал: дома видны всегда
   }
 
   /** Где сейчас камера или манекен: { x, y, yaw, dist }; null — метки нет. */
@@ -163,7 +165,7 @@ export class CityMap2D {
         for (const tile of list) drawCityGround(ctx, tile, px);
         for (const tile of list) paintBuildings(ctx, doc.views(tile.key).filter((b) => seen(b.rect.x, b.rect.y, b.rect.w)), px, cam.k > 1.5);
       } else this._tiles(list, k);
-    }
+    } else this._plan(px);
     const sel = this.selected && doc.view(this.selected);
     if (sel) {
       trace(ctx, sel.points);
@@ -173,7 +175,29 @@ export class CityMap2D {
     }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this._labels();
+    this.tool?.paint(ctx);
     this._marker();
+  }
+
+  /** Своё издалека: квадраты там не грузятся, а нарисованное должно быть видно. */
+  _plan(px) {
+    const { ctx, doc } = this;
+    for (const a of doc.plan.areas) {
+      if (a.q) continue;
+      trace(ctx, a.points);
+      ctx.fillStyle = 'rgba(36,86,214,0.35)';
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#2456d6';
+    for (const r of doc.plan.roads) {
+      if (r.q) continue;
+      ctx.beginPath();
+      r.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.lineWidth = Math.max(r.width, 1.5 * px);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#2456d6';
+    for (const b of doc.plan.buildings) if (!b.q) ctx.fillRect(b.x - 2 * px, b.y - 2 * px, 4 * px, 4 * px);
   }
 
   /** Квадраты готовыми рисунками: чертить десятки тысяч домов на каждый сдвиг слишком долго. */
@@ -311,17 +335,24 @@ export class CityMap2D {
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, pos(e));
-      if (this.pointers.size === 1) this._tap = { ...pos(e), moved: false };
-      else if (this._tap) this._tap.moved = true;
+      if (this.pointers.size === 1) {
+        this._tap = { ...pos(e), moved: false };
+        this._held = !!this.tool?.down(pos(e), e);
+      } else if (this._tap) {
+        this._tap.moved = true;
+        if (this._held) this.tool.cancelDrag(); // второй палец: это щипок, а не перенос
+        this._held = false;
+      }
     });
     c.addEventListener('pointermove', (e) => {
       const was = this.pointers.get(e.pointerId);
-      if (!was) return;
+      if (!was) return this.tool?.hover(pos(e));
       const now = pos(e);
       const other = [...this.pointers].find(([id]) => id !== e.pointerId)?.[1];
       this.pointers.set(e.pointerId, now);
       if (this._tap && Math.hypot(now.x - this._tap.x, now.y - this._tap.y) > 6) this._tap.moved = true;
       if (this.mini) return;
+      if (this._held) return this.tool.drag(now);
       if (this._tap?.moved) this.setFollow(false); // карту увели рукой — метку больше не догоняем
       if (other) {
         // щипок: точка между пальцами остаётся под ними
@@ -338,8 +369,16 @@ export class CityMap2D {
     });
     const up = (e) => {
       if (!this.pointers.delete(e.pointerId) || this.pointers.size) return;
+      if (this._held) {
+        this._held = false;
+        if (e.type === 'pointerup') this.tool.drop();
+        else this.tool.cancelDrag();
+        this._tap = null;
+        return;
+      }
       if (e.type === 'pointerup' && this._tap && !this._tap.moved) {
         if (this.mini) this.on.go(this.world(this._tap.x, this._tap.y));
+        else if (this.tool?.tap({ x: this._tap.x, y: this._tap.y })) this.draw();
         else this.on.select(this.pick(this._tap.x, this._tap.y));
       }
       this._tap = null;
@@ -361,7 +400,7 @@ export class CityMap2D {
       },
       { passive: false },
     );
-    if (!this.mini) c.addEventListener('dblclick', (e) => this.on.go(this.world(pos(e).x, pos(e).y)));
+    if (!this.mini) c.addEventListener('dblclick', (e) => !this.tool?.busy && this.on.go(this.world(pos(e).x, pos(e).y)));
   }
 
   dispose() {

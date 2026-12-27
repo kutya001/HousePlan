@@ -2,8 +2,9 @@
  * Земля города: газоны, дворы, вода, дороги с разметкой. Один и тот же рисунок — на карте
  * и на земле в 3D (текстурой, поэтому слои не мерцают). Холст уже настроен на метры города.
  */
+import { minRect } from '../../model/city.js';
 
-const AREA = { field: '#a9a87c', yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691' };
+const AREA = { field: '#a9a87c', yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691', quarter: '#a9b08e' };
 export const GROUND = '#9aa582';
 const ASPHALT = '#7a7975';
 const WALK = '#c3bfb5';
@@ -14,6 +15,43 @@ function trace(ctx, points, close = false) {
   ctx.beginPath();
   points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
   if (close) ctx.closePath();
+}
+
+/** Дорога; под чужими участками (cut) её не видно. */
+function line(ctx, r, part) {
+  if (r.cut) {
+    ctx.save();
+    for (const a of r.cut) {
+      // «всё, кроме участка»: рамка с дыркой
+      trace(ctx, a.points, true);
+      ctx.rect(part.x - 10, part.y - 10, part.size + 20, part.size + 20);
+      ctx.clip('evenodd');
+    }
+  }
+  trace(ctx, r.points);
+  ctx.stroke();
+  if (r.cut) ctx.restore();
+}
+
+/** Разметка парковки: места 2,5×5 м рядами вдоль длинной стороны, между рядами — проезд. */
+function bays(ctx, points) {
+  const r = minRect(points);
+  ctx.save();
+  trace(ctx, points, true);
+  ctx.clip();
+  ctx.translate(r.x, r.y);
+  ctx.rotate((r.angle * Math.PI) / 180);
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+  ctx.lineWidth = 0.12;
+  ctx.beginPath();
+  for (let y = -r.d / 2, k = 0; y + 5 <= r.d / 2 + 0.5; y += k++ % 2 ? 5 : 11) {
+    for (let x = -r.w / 2; x <= r.w / 2; x += 2.5) {
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + 5);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 /**
@@ -31,6 +69,7 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
     ctx.fillStyle = AREA[a.kind] || GROUND;
     trace(ctx, a.points, true);
     ctx.fill();
+    if (a.own && a.kind === 'parking' && pixel < 0.3) bays(ctx, a.points);
     if (a.kind === 'pitch' && pixel < 0.6) {
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 0.3;
@@ -55,8 +94,7 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
     for (const r of tile.roads) {
       if (!test(r)) continue;
       ctx.lineWidth = r.width + extra;
-      trace(ctx, r.points);
-      ctx.stroke();
+      line(ctx, r, part);
     }
   };
   const walk = (r) => WALKS.has(r.cls);
@@ -71,8 +109,7 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
     ctx.setLineDash([3, 5]);
     for (const r of tile.roads) {
       if (!['primary', 'secondary', 'tertiary'].includes(r.cls)) continue;
-      trace(ctx, r.points);
-      ctx.stroke();
+      line(ctx, r, part);
     }
     ctx.setLineDash([]);
   }

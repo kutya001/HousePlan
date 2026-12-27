@@ -76,6 +76,7 @@ export class CityView3D {
     this.coarse = coarse;
     this.low = quality === 'low';
     this.reach = REACH[this.low ? 'low' : coarse ? 'coarse' : quality] || REACH.medium;
+    if (doc.meta.own) this.reach = { ...this.reach, mid: Math.max(this.reach.mid, 2900) }; // городок мал: виден целиком
     this._jobs = [];
     this.tiles = new Map();
     this.details = new Map(); // id → сетка подробностей
@@ -149,7 +150,7 @@ export class CityView3D {
   /** Показать весь город с высоты. */
   frame() {
     this.walk.stop();
-    this.lookAt(0, 0, 9000);
+    this.lookAt(0, 0, this.doc.meta.own ? 2600 : 9000);
   }
 
   /** Подлететь к точке; dist — откуда смотреть. Сторона света, куда смотрим, остаётся прежней. */
@@ -184,9 +185,9 @@ export class CityView3D {
       t.quarters.forEach((q, i) => {
         const dq = Math.hypot(Math.max(q.x - x, 0, x - q.x - half), Math.max(q.y - y, 0, y - q.y - half));
         const px = R.ground[dq < 250 ? 0 : dq < 900 ? 1 : 2];
-        if (px > q.px || px < q.px / 2) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
+        if (px > q.px || px < q.px / 2 || q.rev !== t.tile.rev) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
         if (q.trees && dq > R.trees * 1.5) this._dropTrees(t, q);
-        else if (!q.trees && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
+        else if ((!q.trees || q.treesRev !== t.tile.rev) && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
       });
     }
     this._jobs = jobs.filter((j) => j.id !== this._job?.id).sort((a, b) => a.d - b.d);
@@ -278,6 +279,7 @@ export class CityView3D {
 
   /** Нарисовать землю куска с нужной чёткостью. */
   *_quarterJob(q, px) {
+    const { rev } = q.tile;
     const canvas = Object.assign(document.createElement('canvas'), { width: px, height: px });
     const k = px / q.size;
     const ctx = canvas.getContext('2d');
@@ -292,6 +294,7 @@ export class CityView3D {
     q.mesh.material.map?.dispose();
     q.mesh.material.map = map;
     q.px = px;
+    q.rev = rev;
   }
 
   _groundMesh(q) {
@@ -326,8 +329,11 @@ export class CityView3D {
   }
 
   *_treesJob(t, q) {
+    const { rev } = q.tile;
     const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 300 : 700, q);
     yield;
+    this._dropTrees(t, q);
+    q.treesRev = rev;
     if (!list.length) {
       q.trees = [];
       return;
@@ -422,16 +428,17 @@ export class CityView3D {
   }
 
   /** Здания поменялись: перестроить их квадраты. */
-  update(ids) {
-    const keys = new Set();
+  update(ids, tiles = []) {
+    const keys = new Set(tiles);
     for (const id of ids) {
       this._remove(this.details, id);
       const b = this.doc.view(id);
-      if (!b) continue;
       const h = this.houses.get(id);
-      if (h && (h.ref !== b.house || h.turn !== b.turn)) this._remove(this.houses, id);
-      keys.add(b.tile);
+      if (h && (!b || b.own || h.ref !== b.house || h.turn !== b.turn)) this._remove(this.houses, id);
+      if (b) keys.add(b.tile);
     }
+    // снесли или закрыли своим: дома-проекты и подробности уходят вместе со зданием
+    for (const map of [this.details, this.houses]) for (const [id, v] of map) if (keys.has(v.tile) && !this.doc.byId.has(id)) this._remove(map, id);
     for (const k of keys) this._shells(k);
     this.sync();
     this.walk.world?.reset();

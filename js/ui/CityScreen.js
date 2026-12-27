@@ -7,8 +7,11 @@ import { openMenu } from './ContextMenu.js';
 import { openModal } from './feedback.js';
 import { onBack } from './dismiss.js';
 import { CityDoc, CITY_KINDS, CITY_LOOKS, MAX_FLOORS, wantedTiles } from '../model/city.js';
+import { planSize } from '../model/cityPlan.js';
+import { CityBuild } from './CityBuild.js';
 import { buildingProject, MAX_PROJECT_FLOORS } from '../model/cityHouse.js';
-import { cityEditsFile, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityTile, readCityEdits, saveCityEdits, saveCityHouse } from '../io/cityStore.js';
+import { cityEditsFile, createTown, lastCity, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityPlan, loadCityTile, readCityEdits, rememberCity, saveCityEdits, saveCityHouse, saveCityPlan } from '../io/cityStore.js';
+import { pointInPolygon } from '../core/geometry.js';
 import { CityMap2D, FLOOR_SCALE } from '../editor/CityMap2D.js';
 
 const KEEP = 1.6; // квадрат забываем, когда он дальше радиуса показа во столько раз
@@ -24,8 +27,9 @@ const floorsWord = (n) => {
 };
 
 export class CityScreen {
-  constructor(app) {
+  constructor(app, cityId = null) {
     this.app = app;
+    this.cityId = cityId;
     this.mode = 'map';
     this.selected = null;
     this.loading = new Map();
@@ -67,7 +71,7 @@ export class CityScreen {
         h('div', { class: 'city-gap' }),
         this.undoBtn,
         this.nightBtn,
-        btn('search', 'Найти место', () => this._places()),
+        (this.searchBtn = btn('search', 'Найти место', () => this._places())),
         btn('fit', 'Показать весь город', () => this._fit(), { class: 'icon-btn city-fit' }),
         this.walkBtn,
         h('div', { class: 'seg', role: 'group', 'aria-label': 'Карта или 3D' }, this.modeBtns),
@@ -82,13 +86,14 @@ export class CityScreen {
       setTimeout(() => {
         if (!this._cardLater || this.disposed) return;
         this._cardLater = false;
-        this._card();
+        this._recard();
       }, 50);
     };
     for (const ev of ['pointerup', 'pointercancel']) window.addEventListener(ev, this._onUp);
     this._onKey = (e) => {
       if (this.app.modalOpen || e.defaultPrevented || document.querySelector('.ctx-menu')) return;
       const typing = e.target.closest?.('input, select, textarea');
+      if (!typing && this.mode !== '3d' && this.build?.key(e)) return e.preventDefault();
       // в прогулке клавиши — манекену; Escape сначала закрывает карточку
       if (this.view?.walking && !typing && !(e.key === 'Escape' && this.selected && !this.view.walk.locked) && this.view.walk.keyDown(e)) {
         e.preventDefault();
@@ -117,14 +122,22 @@ export class CityScreen {
     window.addEventListener('blur', this._onBlur);
     window.addEventListener('online', this._onOnline);
     this._forgetBack = onBack(this.app, () => this.app.closeCity());
-    const entry = (await loadCityIndex())[0];
-    if (!entry) throw new Error('в папке cities нет карт');
-    const meta = await loadCityMeta(entry.id);
-    const edits = await loadCityEdits(entry.id, meta.replaces);
+    const cities = await loadCityIndex();
+    if (!cities.length) throw new Error('в папке cities нет карт');
+    const id = this.cityId || (await lastCity()) || cities[0].id;
+    // запомненный городок могли удалить; а выбранный явно — честно сказать, что не открылся
+    const meta = await loadCityMeta(id).catch((err) => {
+      if (this.cityId || id === cities[0].id) throw err;
+      return loadCityMeta(cities[0].id);
+    });
+    const [edits, plan] = await Promise.all([loadCityEdits(meta.id, meta.replaces), loadCityPlan(meta.id)]);
     // правки не прочитались — город не открываем: иначе новые легли бы поверх сохранённых
     if (this.disposed) return;
-    this.doc = new CityDoc(meta, edits);
-    this.doc.onChange = (ids) => this._changed(ids);
+    this.doc = new CityDoc(meta, edits, plan);
+    this.doc.onChange = (ids, tiles, own) => this._changed(ids, tiles, own);
+    this.doc.onFull = () => this.app.toast('Столько уже не поместится: в одном городе до 6000 своих зданий', 'warn');
+    rememberCity(meta.id).catch(() => {}); // не запомнилось — откроется Бишкек
+    this.searchBtn.hidden = !meta.places.length;
     this.titleEl.textContent = meta.name;
     this.source.textContent = meta.source.text;
     this.map = new CityMap2D(this.mapHost, this.doc, {
@@ -134,7 +147,9 @@ export class CityScreen {
       follow: (on) => this._syncFollow(on),
     });
     this.mini = new CityMap2D(this.miniHost, this.doc, { select: () => {}, moved: () => {}, go: (p) => this._go(p) }, { mini: true });
-    this._overview = loadCityOverview(entry.id)
+    this.build = new CityBuild(this);
+    // у своего городка картинки сверху и дальних зданий нет
+    this._overview = (meta.own ? Promise.resolve(null) : loadCityOverview(meta.id))
       .then((img) => {
         this.map.overview = this.mini.overview = img;
         this.map.draw();
@@ -142,6 +157,9 @@ export class CityScreen {
       })
       .catch((err) => console.warn('Общий вид города не загрузился', err));
     await this.setMode('map');
+    if (!meta.own) return;
+    this.map.fit();
+    if (!planSize(this.doc.plan)) this.build.toggle(true);
   }
 
   /** Перелететь в точку карты: 3D — туда же; без 3D карта просто приближается. */
@@ -171,6 +189,7 @@ export class CityScreen {
     // пока 3D собиралось, могли вернуться на карту, закрыть город или нажать ещё раз
     if (!this.view || this.disposed || this.mode === 'map' || this.view.walking) return;
     this.select(null);
+    this.build.toggle(false);
     this.view.startWalk(at && this._street(at));
   }
 
@@ -181,6 +200,7 @@ export class CityScreen {
       for (const r of this.doc.tiles.get(key)?.roads || []) {
         if (!STREETS.includes(r.cls)) continue;
         r.points.forEach((q, i) => {
+          if (r.cut?.some((a) => pointInPolygon(q, a.points))) return; // здесь уже свой квартал
           const d = Math.hypot(q.x - p.x, q.y - p.y);
           const n = r.points[i + 1] || r.points[i - 1];
           if (d < best.d) best = { d, x: q.x, y: q.y, yaw: Math.atan2(n.x - q.x, n.y - q.y) };
@@ -278,9 +298,11 @@ export class CityScreen {
           this.view.sync();
           this.view.select(this.selected);
           this._overview.then((overview) => this.view?.setFar({ overview }));
-          loadCityFar(this.doc.meta)
-            .then((buildings) => this.view?.setFar({ buildings }))
-            .catch((err) => console.warn('Дальние здания не загрузились', err));
+          if (!this.doc.meta.own) {
+            loadCityFar(this.doc.meta)
+              .then((buildings) => this.view?.setFar({ buildings }))
+              .catch((err) => console.warn('Дальние здания не загрузились', err));
+          }
         })
         .catch((err) => {
           if (this.disposed) return;
@@ -388,9 +410,9 @@ export class CityScreen {
     this.status.textContent = this._viewLoading ? 'Собираю 3D…' : this.loading.size ? 'Загружаю карту…' : 'Приблизьте карту — появятся дома';
   }
 
-  _changed(ids) {
+  _changed(ids, tiles, own) {
     // сначала запись: она не должна зависеть от того, нарисуется ли правка
-    this._saving = Promise.all([this._saving, saveCityEdits(this.doc.meta.id, ids, this.doc.edits)])
+    this._saving = Promise.all([this._saving, ids.length && saveCityEdits(this.doc.meta.id, ids, this.doc.edits), own.length && saveCityPlan(this.doc.meta.id, own, this.doc.plan)])
       .catch((err) => {
         console.warn('Правки города не сохранились', err);
         this.app.toast('Правки города не сохранились: нет места в хранилище браузера', 'warn');
@@ -398,9 +420,16 @@ export class CityScreen {
     if (this.disposed) return;
     this.undoBtn.disabled = !this.doc.canUndo;
     this.map.draw();
-    this.view?.update(ids);
+    this.view?.update([...ids, ...own], tiles);
     // правка пришла от нажатия на кнопку этой же карточки — перерисуем её, когда кнопка сработает
     if (this._pressed) this._cardLater = true;
+    else this._recard();
+  }
+
+  /** Карточка после правки: выбранное могло исчезнуть — тогда закрыть её совсем. */
+  _recard() {
+    const own = this.doc.own(this.selected);
+    if (this.selected && !this.doc.view(this.selected) && (!own || own.type === 'buildings')) this.select(null);
     else this._card();
   }
 
@@ -425,9 +454,32 @@ export class CityScreen {
     const b = this.selected && this.doc.view(this.selected);
     const keep = this.card.contains(document.activeElement) ? document.activeElement.dataset.field : null;
     clear(this.card);
-    this.card.hidden = !b;
-    this.root.classList.toggle('has-card', !!b);
-    if (!b) return;
+    const mine = this.selected && this.doc.own(this.selected);
+    this.card.hidden = !b && (!mine || mine.type === 'buildings');
+    this.root.classList.toggle('has-card', !this.card.hidden);
+    if (!b) {
+      if (mine && mine.type !== 'buildings') this.card.append(...this.build.card(this.selected).filter(Boolean));
+      if (keep) this.card.querySelector(`[data-field="${keep}"]`)?.focus();
+      return;
+    }
+    /** Число своего здания: размеры и поворот. */
+    const size = (label, field, min, max) =>
+      row(
+        label,
+        h('input', {
+          type: 'number',
+          min,
+          max,
+          step: field === 'a' ? 5 : 0.5,
+          value: Math.round(b.rec[field] * 10) / 10,
+          dataset: { field },
+          onchange: (e) => {
+            const v = Number(e.target.value);
+            if (e.target.value !== '' && v >= min && v <= max) edit({ [field]: v });
+            else e.target.value = b.rec[field];
+          },
+        }),
+      );
     const edit = (patch) => this.doc.edit(b.id, patch);
     const now = () => this.doc.view(b.id); // с правкой, которую поле записало этим же нажатием
     const row = (label, control, note) => h('label', { class: 'form-row' }, h('span', { class: 'form-label' }, label, note ? h('em', { class: 'city-guess' }, note) : null), control);
@@ -467,6 +519,8 @@ export class CityScreen {
         b.house ? null : row('Что это', list('kind', Object.entries(CITY_KINDS).map(([k, v]) => [k, v.name]), b.kind, (kind) => edit({ kind })), b.kindGuess ? 'предположение' : null),
         b.house ? null : row('Облик', list('look', Object.entries(CITY_LOOKS).map(([k, v]) => [k, v.name]), b.look, (look) => edit({ look, color: null }))),
         b.house ? null : row('Цвет', h('input', { type: 'color', value: b.color, dataset: { field: 'color' }, onchange: (e) => edit({ color: e.target.value }) })),
+        b.own && !b.house ? [size('Длина, м', 'w', 2, 400), size('Ширина, м', 'd', 2, 400)] : null,
+        b.own ? size('Поворот, °', 'a', 0, 360) : null,
       ),
       b.house
         ? h(
@@ -474,9 +528,9 @@ export class CityScreen {
             { class: 'city-actions' },
             h('p', { class: 'small' }, own ? 'Здесь стоит ваш дом.' : 'Здесь стоит готовый дом из библиотеки.'),
             h('button', { class: 'btn btn-primary', onclick: () => this._openHouse(now()) }, icon('edit', 18), 'Открыть в редакторе'),
-            h('button', { class: 'btn', onclick: () => edit({ turn: (b.turn + 90) % 360 || null }) }, icon('redo', 18), 'Повернуть на 90°'),
+            b.own ? null : h('button', { class: 'btn', onclick: () => edit({ turn: (b.turn + 90) % 360 || null }) }, icon('redo', 18), 'Повернуть на 90°'),
             own ? h('button', { class: 'btn', onclick: () => this._putCurrent(b) }, icon('home', 18), 'Обновить текущим проектом') : null,
-            h('button', { class: 'btn btn-ghost', onclick: () => edit({ house: null, turn: null }) }, 'Вернуть здание с карты'),
+            h('button', { class: 'btn btn-ghost', onclick: () => edit({ house: null, turn: null }) }, b.own ? 'Простое здание вместо дома' : 'Вернуть здание с карты'),
           )
         : h(
             'div',
@@ -485,9 +539,23 @@ export class CityScreen {
             h('button', { class: 'btn', onclick: () => this._pickHouse(b) }, icon('presets', 18), 'Поставить готовый дом…'),
             h('button', { class: 'btn', onclick: () => this._putCurrent(b) }, icon('home', 18), 'Поставить мой текущий проект'),
           ),
+      h(
+        'div',
+        { class: 'city-tool-row' },
+        b.own ? h('button', { class: 'btn btn-ghost btn-small', onclick: () => this.build.copy(b.id) }, icon('copy', 18), 'Копия рядом') : null,
+        b.q ? h('button', { class: 'btn btn-ghost btn-small', onclick: () => this.select(b.q) }, icon('grid', 18), 'Весь квартал') : null,
+        h('button', { class: 'btn btn-ghost btn-small', onclick: () => (b.own ? this.build.remove(b.id) : this._raze(b.id)) }, icon('trash', 18), b.own ? 'Удалить' : 'Снести здание'),
+      ),
       b.edited ? h('button', { class: 'btn btn-ghost btn-small', onclick: () => edit(Object.fromEntries(Object.keys(this.doc.edits[b.id]).map((k) => [k, null]))) }, 'Сбросить правки здания') : null,
     );
     if (keep) this.card.querySelector(`[data-field="${keep}"]`)?.focus();
+  }
+
+  /** Убрать здание карты: место освобождается, вернуть можно отменой или в меню. */
+  _raze(id) {
+    this.select(null);
+    this.doc.edit(id, { gone: true });
+    this.app.toast('Здание снесено', 'info', { action: { label: 'Вернуть', onClick: () => !this.disposed && this.doc.edit(id, { gone: null }) } });
   }
 
   /** Здание → проект в редакторе (текущий проект заменяется после вопроса). */
@@ -519,13 +587,18 @@ export class CityScreen {
     }
   }
 
-  async _pickHouse(b) {
+  _pickHouse(b) {
+    return this.pickHouse('Готовый дом на это место', (house) => this.doc.edit(b.id, { house }));
+  }
+
+  /** Выбор готового дома: высотки и библиотека. done(ссылка, название) */
+  async pickHouse(title, done) {
     try {
       const { loadHouseIndex } = await import('../io/houseLibrary.js');
       const { HIGHRISE_PRESETS } = await import('../model/highrise.js');
       const houses = [...HIGHRISE_PRESETS.map((x) => ({ ...x, ref: `preset:${x.id}` })), ...(await loadHouseIndex()).map((x) => ({ ...x, ref: `library:${x.id}` }))];
       const modal = openModal(this.app, {
-        title: 'Готовый дом на это место',
+        title,
         content: h(
           'div',
           { class: 'city-houses' },
@@ -537,7 +610,7 @@ export class CityScreen {
                 dataset: { house: x.id },
                 onclick: () => {
                   modal.close();
-                  this.doc.edit(b.id, { house: x.ref });
+                  done(x.ref, x.name);
                 },
               },
               h('strong', {}, x.name),
@@ -559,26 +632,27 @@ export class CityScreen {
 
   _menu(anchor) {
     if (!this.doc) return;
-    const n = Object.keys(this.doc.edits).length;
+    const n = Object.keys(this.doc.edits).length + planSize(this.doc.plan);
     openMenu(this.app, {
       anchor,
       align: 'right',
       sheet: this.app.state.isPhone,
       title: 'Город',
       items: [
+        { label: 'Города и городки…', icon: 'city', onClick: () => this.build.towns() },
         { label: 'Показать весь город', icon: 'fit', onClick: () => this._fit() },
         { label: 'Сохранить правки в файл', icon: 'save', onClick: () => this._save() },
         { label: 'Открыть файл правок…', icon: 'open', onClick: () => this._load() },
         { separator: true },
         { label: `Убрать все правки (${n})`, icon: 'undo', onClick: () => n && this.doc.replaceEdits({}) },
-        { label: 'Откуда карта', icon: 'info', onClick: () => this._about() },
-      ],
+        this.doc.meta.own ? null : { label: 'Откуда карта', icon: 'info', onClick: () => this._about() },
+      ].filter(Boolean),
     });
   }
 
   async _save() {
-    const { meta, edits } = this.doc;
-    const url = URL.createObjectURL(new Blob([await cityEditsFile(meta.id, edits)], { type: 'application/json' }));
+    const { meta, edits, plan } = this.doc;
+    const url = URL.createObjectURL(new Blob([await cityEditsFile(meta, edits, plan)], { type: 'application/json' }));
     h('a', { href: url, download: `${meta.id}.city-edits.json` }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
@@ -589,7 +663,16 @@ export class CityScreen {
       accept: '.json,application/json',
       onchange: async () => {
         try {
-          this.doc.replaceEdits(await readCityEdits([this.doc.meta.id, ...(this.doc.meta.replaces || [])], await input.files[0].text()));
+          const { edits, plan, town } = await readCityEdits([this.doc.meta.id, ...(this.doc.meta.replaces || [])], await input.files[0].text());
+          if (town) {
+            // файл своего городка — это новый городок: открытый сейчас не трогаем
+            const { id } = await createTown(town.name);
+            await saveCityEdits(id, Object.keys(edits), edits);
+            await saveCityPlan(id, Object.values(plan || {}).flatMap((l) => l.map((r) => r.id)), plan || {});
+            this.app.closeCity();
+            return this.app.openCity(id);
+          }
+          this.doc.replaceEdits(edits, plan || this.doc.plan);
           this.app.toast('Правки города загружены');
         } catch (err) {
           this.app.toast(`Файл не подошёл: ${err.message}`, 'warn');
@@ -624,6 +707,7 @@ export class CityScreen {
     for (const ev of ['pointerup', 'pointercancel']) window.removeEventListener(ev, this._onUp);
     this._forgetCard?.();
     this._forgetBack?.();
+    this.build?.dispose();
     this.map?.dispose();
     this.mini?.dispose();
     this.view?.dispose();

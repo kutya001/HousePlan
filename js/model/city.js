@@ -9,9 +9,11 @@
  * Координаты города, как и плана: x — на восток, y — на юг, метры от центра города.
  *
  * Файлы карты не меняются. Правки — отдельно, { id здания: { floors, kind, look, color, name, house, turn } },
- * поэтому карту можно обновить, не потеряв сделанное.
+ * поэтому карту можно обновить, не потеряв сделанное. gone — здание снесено. Своё — дороги, кварталы,
+ * дома — в плане (cityPlan.js); свой городок — та же карта, только пустая (townMeta).
  */
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
+import { MARGIN, boxesMeet, composeTile, findInPlan, indexPlan, normalizePlan, planDiff, planFits } from './cityPlan.js';
 
 export const CITY_VERSION = 2;
 export const MAX_FLOORS = 60;
@@ -186,72 +188,136 @@ export function buildingView(b, edit = null) {
   v.color = e.color || colors[Math.floor(cityHash(`${b.id}c`) * colors.length)];
   v.house = e.house || null;
   v.turn = e.turn || 0;
+  if (b.own) v.edited = false; // у своего здания это не правки, а оно само
   return v;
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const REF = /^(library|own|preset):[\w-]{1,80}$/;
 
-/** Правки из файла или хранилища: только известные поля с допустимыми значениями. */
+/** Поля здания, которые меняет человек: только известные и с допустимыми значениями. */
+function cleanEdit(e) {
+  const v = {};
+  if (Number.isFinite(e.floors) && e.floors >= 1) v.floors = Math.min(MAX_FLOORS, Math.round(e.floors));
+  if (Object.hasOwn(CITY_KINDS, e.kind)) v.kind = e.kind;
+  if (Object.hasOwn(CITY_LOOKS, e.look)) v.look = e.look;
+  if (HEX.test(e.color || '')) v.color = e.color;
+  if (typeof e.name === 'string') v.name = e.name.slice(0, 120);
+  if (REF.test(e.house || '')) v.house = e.house;
+  if ([90, 180, 270].includes(e.turn)) v.turn = e.turn;
+  return v;
+}
+
+/** Правки из файла или хранилища. */
 export function normalizeEdits(raw) {
   const out = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [id, e] of Object.entries(raw)) {
     if (!/^[\w-]{1,60}$/.test(id) || id === '__proto__' || !e || typeof e !== 'object') continue;
-    const v = {};
-    if (Number.isFinite(e.floors) && e.floors >= 1) v.floors = Math.min(MAX_FLOORS, Math.round(e.floors));
-    if (Object.hasOwn(CITY_KINDS, e.kind)) v.kind = e.kind;
-    if (Object.hasOwn(CITY_LOOKS, e.look)) v.look = e.look;
-    if (HEX.test(e.color || '')) v.color = e.color;
-    if (typeof e.name === 'string') v.name = e.name.slice(0, 120);
-    if (REF.test(e.house || '')) v.house = e.house;
-    if ([90, 180, 270].includes(e.turn)) v.turn = e.turn;
+    const v = cleanEdit(e);
+    if (e.gone === true) v.gone = true;
     if (Object.keys(v).length) out[id] = v;
   }
   return out;
 }
 
+/** План из файла или хранилища. */
+export const cleanPlan = (raw) => normalizePlan(raw, cleanEdit);
+
 /** Здания, правка которых поменялась: только их записываем и перестраиваем — чужие правки из соседней вкладки целы. */
 const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]));
 
+/** Поправить поля записи; null — убрать поле. */
+function patchRecord(rec, patch) {
+  for (const [k, v] of Object.entries(patch)) {
+    if (v == null) delete rec[k];
+    else rec[k] = v;
+  }
+}
+
+const UNDO = 8e6; // знаков во всех шагах отмены
+const TOWN = 2000; // м: от середины своего городка до края
+
+/** Пустая карта под свой городок: ровное поле 4×4 км, на юге — холмы и горы. */
+export function townMeta({ id, name }) {
+  const tiles = [];
+  for (let i = -2; i < 2; i++) for (let j = -2; j < 2; j++) tiles.push(`${i}_${j}`);
+  const near = { x0: -TOWN, y0: -TOWN, step: 500, nx: 9, ny: 9, z: new Float32Array(81) };
+  const far = { x0: -30000, y0: -30000, step: 1000, nx: 61, ny: 61, z: new Float32Array(61 * 61) };
+  for (let j = 0, k = 0; j < 61; j++) {
+    for (let i = 0; i < 61; i++, k++) {
+      const [x, y] = [far.x0 + i * 1000, far.y0 + j * 1000];
+      const rise = Math.max(0, (y - 6000) / 24000);
+      far.z[k] = rise * (2600 + 700 * Math.sin(x / 2300) * Math.cos(y / 3100) + 500 * Math.sin(x / 5200 + y / 4100));
+    }
+  }
+  return { version: CITY_VERSION, id, name, own: true, lat: 42.87, lon: 74.6, tile: 1000, box: [-TOWN, -TOWN, TOWN, TOWN], base: 760, tiles, places: [], heights: { near, far }, source: { text: 'Свой городок', release: '' } };
+}
+
 /** Открытый город: загруженные квадраты, правки и их отмена. */
 export class CityDoc {
-  constructor(meta, edits = {}) {
+  /** onChange(ids правок, квадраты, ids своего) — после каждой правки */
+  constructor(meta, edits = {}, plan = {}) {
     this.meta = meta;
     this.edits = normalizeEdits(edits);
+    this.plan = cleanPlan(plan);
+    this._own = indexPlan(this.plan, meta.tile);
     this.tiles = new Map();
     this.byId = new Map();
     this._views = new Map(); // квадрат → здания с правками: карта рисует их на каждый кадр
     this._undo = [];
     this.onChange = () => {};
+    this.onFull = () => {}; // правка не поместилась в пределы плана
   }
 
   addTile(key, raw) {
     const tile = decodeTile(raw, key, this.meta.tile);
     completeBuildings(tile.buildings);
+    tile.map = { buildings: tile.buildings, roads: tile.roads, areas: tile.areas, trees: tile.trees };
     this.tiles.set(key, tile);
-    for (const b of tile.buildings) this.byId.set(b.id, b);
+    this._compose(tile);
     return tile;
   }
 
+  /** Своё здание могло переехать в другой квадрат: его новую запись не трогаем. */
+  _forget(buildings) {
+    for (const b of buildings) if (this.byId.get(b.id) === b) this.byId.delete(b.id);
+  }
+
+  /** Есть ли на карте место с такой серединой. */
+  covers({ x, y }) {
+    const b = cityBounds(this.meta);
+    return x >= b.minX && y >= b.minY && x < b.maxX && y < b.maxY && this.meta.tiles.includes(`${Math.floor(x / this.meta.tile)}_${Math.floor(y / this.meta.tile)}`);
+  }
+
+  /** Сложить квадрат заново: карта, снос и своё. */
+  _compose(tile) {
+    this._forget(tile.buildings);
+    composeTile(tile, this._own, (id) => !!this.edits[id]?.gone);
+    for (const b of tile.buildings) this.byId.set(b.id, b);
+    this._views.delete(tile.key);
+  }
+
   dropTile(key) {
-    for (const b of this.tiles.get(key)?.buildings || []) this.byId.delete(b.id);
+    this._forget(this.tiles.get(key)?.buildings || []);
     this.tiles.delete(key);
     this._views.delete(key);
   }
 
   view(id) {
     const b = this.byId.get(id);
-    return b ? buildingView(b, this.edits[id]) : null;
+    return b ? buildingView(b, b.own ? b.rec : this.edits[id]) : null;
   }
 
   views(key) {
-    if (!this._views.has(key)) this._views.set(key, (this.tiles.get(key)?.buildings || []).map((b) => buildingView(b, this.edits[b.id])));
+    if (!this._views.has(key)) this._views.set(key, (this.tiles.get(key)?.buildings || []).map((b) => buildingView(b, b.own ? b.rec : this.edits[b.id])));
     return this._views.get(key);
   }
 
   /** Поменять здание. null у поля — вернуть, как на карте. */
   edit(id, patch) {
+    // дом квартала, который поправили, живёт сам: перестройка квартала его не сотрёт
+    if (this.own(id)) return this.changePlan((p) => patchRecord(findInPlan(p, id).rec, { q: null, ...patch }));
     const next = { ...this.edits[id] };
     for (const [k, v] of Object.entries(patch)) {
       if (v == null) delete next[k];
@@ -265,12 +331,43 @@ export class CityDoc {
     this._changed([id]);
   }
 
-  /** Все правки разом (файл). */
-  replaceEdits(raw) {
-    const before = this.edits;
+  /** Своё по id: { type, rec } или null. */
+  own(id) {
+    return id ? findInPlan(this.plan, id) : null;
+  }
+
+  /** Поменять своё: fn правит копию плана. @returns изменилось ли что-нибудь */
+  changePlan(fn) {
+    const next = structuredClone(this.plan);
+    fn(next);
+    if (!planFits(next)) {
+      this.onFull();
+      return false;
+    }
+    const plan = cleanPlan(next);
+    if (JSON.stringify(plan) === JSON.stringify(this.plan)) return false;
     this._remember();
-    this.edits = normalizeEdits(raw);
-    this._changed(differ(before, this.edits));
+    this._setPlan(plan);
+    return true;
+  }
+
+  _setPlan(plan, edits = []) {
+    const { ids, boxes } = planDiff(this.plan, plan);
+    this.plan = plan;
+    this._own = indexPlan(plan, this.meta.tile);
+    this._changed(edits, ids, boxes);
+  }
+
+  /** Все правки разом (файл). */
+  replaceEdits(raw, plan = {}) {
+    this._remember();
+    this._restore(normalizeEdits(raw), cleanPlan(plan));
+  }
+
+  _restore(edits, plan) {
+    const before = this.edits;
+    this.edits = edits;
+    this._setPlan(plan, differ(before, edits));
   }
 
   get canUndo() {
@@ -279,20 +376,33 @@ export class CityDoc {
 
   undo() {
     if (!this.canUndo) return;
-    const before = this.edits;
-    this.edits = JSON.parse(this._undo.pop());
-    this._changed(differ(before, this.edits));
+    const { edits, plan } = JSON.parse(this._undo.pop());
+    this._restore(edits, plan);
   }
 
-  _changed(ids) {
+  _changed(ids, own = [], boxes = []) {
     // остальные квадраты прежние: их рисунок на карте остаётся в памяти
-    for (const id of ids) if (this.byId.has(id)) this._views.delete(this.byId.get(id).tile);
-    this.onChange(ids);
+    const tiles = new Set();
+    for (const id of ids) {
+      if (this.byId.has(id)) this._views.delete(this.byId.get(id).tile);
+      // снесли или вернули: здания в byId нет — ищем его квадрат на карте
+      if (!this.edits[id]?.gone && this.byId.has(id)) continue;
+      for (const t of this.tiles.values()) if (t.map.buildings.some((b) => b.id === id)) tiles.add(t);
+    }
+    for (const t of this.tiles.values()) {
+      // с тем же запасом, с каким квадрат складывается: дом соседнего квадрата может выступать сюда
+      const box = { minX: t.x - MARGIN, minY: t.y - MARGIN, maxX: t.x + t.size + MARGIN, maxY: t.y + t.size + MARGIN };
+      if (boxes.some((b) => boxesMeet(b, box))) tiles.add(t);
+    }
+    for (const t of tiles) this._compose(t);
+    this.onChange(ids, [...tiles].map((t) => t.key), own);
   }
 
   _remember() {
-    this._undo.push(JSON.stringify(this.edits));
-    if (this._undo.length > 100) this._undo.shift();
+    this._undo.push(JSON.stringify({ edits: this.edits, plan: this.plan }));
+    // большой план весит сотни килобайт: держим меньше шагов, но не меньше десяти
+    let size = this._undo.reduce((n, s) => n + s.length, 0);
+    while (this._undo.length > 100 || (size > UNDO && this._undo.length > 10)) size -= this._undo.shift().length;
   }
 }
 

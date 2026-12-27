@@ -195,12 +195,13 @@ export class App {
   }
 
   /** Режим «Город» поверх редактора: модули грузятся при первом открытии. */
-  async openCity() {
+  /** @param id — какой город или свой городок; без него — тот, что открывали последним */
+  async openCity(id = null) {
     if (this.city || this._cityLoading) return this._cityLoading;
     let screen = null;
     const loading = import('../ui/CityScreen.js')
       .then(async ({ CityScreen }) => {
-        screen = new CityScreen(this);
+        screen = new CityScreen(this, id);
         this.view3d?.setVisible(false); // две сцены разом телефон не потянет
         this.city = screen;
         await screen.open();

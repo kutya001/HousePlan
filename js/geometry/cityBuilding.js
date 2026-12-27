@@ -315,6 +315,7 @@ export function cityTrees(tile, limit = 700, part = tile) {
     .filter((s) => touches(s.bb));
   const areas = tile.areas.map((a) => ({ ...a, bb: bboxOf(a.points) })).filter((a) => touches(a.bb));
   const green = areas.filter((a) => ['park', 'grass', 'yard'].includes(a.kind));
+  const own = areas.filter((a) => a.own); // нарисованное человеком важнее карты под ним
   const bare = areas.filter((a) => ['parking', 'pitch', 'water', 'construction', 'playground', 'field'].includes(a.kind));
   /** Сколько метров от точки до края ближайшей дороги и до края ближайшей улицы. */
   const toRoads = (x, y) => {
@@ -343,9 +344,10 @@ export function cityTrees(tile, limit = 700, part = tile) {
       if (near < 1.8) continue;
       // у домов и дворов — сады, в степи — одинокие деревья
       const lived = boxes.some(({ b }) => Math.abs(b.x - x) < 45 && Math.abs(b.y - y) < 45);
-      const lush = green.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0.5));
+      const top = own.findLast((a) => on(a.bb, x, y) && inside(a.points, x, y, 0));
+      const lush = top ? ['park', 'yard'].includes(top.kind) : green.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0.5));
       if (roll > (street < 7 && lived ? 0.6 : lush ? 0.4 : lived ? 0.13 : 0.008)) continue;
-      if (bare.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0))) continue;
+      if (top ? !['park', 'grass', 'yard', 'quarter'].includes(top.kind) : bare.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0))) continue;
       if (boxes.some(({ b, r }) => Math.hypot(b.x - x, b.y - y) < r && !clearOf(b.points, x, y, 3))) continue;
       out.push({ x, y, r: 1.7 + cityHash(`${id}r`) * 1.8 });
     }

@@ -160,6 +160,98 @@
   left: 12px;
   box-shadow: var(--shadow-float);
 }
+/* «Строить»: слева сверху на карте */
+.city-build {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: calc(12px + var(--safe-left));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(264px, calc(100% - 24px));
+}
+.city-build-btn {
+  box-shadow: var(--shadow-float);
+}
+.city-tools {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  width: 100%;
+  padding: 6px;
+  border-radius: var(--radius-l);
+  background: var(--surface-float);
+  box-shadow: var(--shadow-float);
+}
+.city-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 78px;
+  min-height: 54px;
+  padding: 7px 4px 5px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+}
+.city-tool:hover {
+  background: var(--accent-soft);
+}
+.city-tool[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.city-tool-opts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--radius-l);
+  background: var(--surface-float);
+  box-shadow: var(--shadow-float);
+}
+.city-tool-opts p {
+  margin: 0;
+}
+.city-tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.city-tool-row select {
+  flex: 1;
+  min-width: 0;
+}
+.city-tool-row input {
+  flex: 1;
+  min-width: 140px;
+}
+/* «Где я» — справа: слева теперь «Строить» */
+.city-map .city-follow {
+  right: 12px;
+  left: auto;
+}
+.city-towns {
+  display: grid;
+  gap: 8px;
+}
+.city-town {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.city-town .city-place {
+  flex: 1;
+}
+.city-place[aria-current='true'] {
+  border-color: var(--accent);
+}
 /* внизу слева в прогулке — подсказки клавиш */
 .walking .city-source {
   right: calc(10px + var(--safe-right));
@@ -309,6 +401,20 @@
     bottom: auto;
   }
   .has-card .city-legend {
+    display: none;
+  }
+  .city-tools {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .city-tool {
+    min-width: 0;
+    padding: 6px 2px 4px;
+    font-size: 10px;
+  }
+  .city-build {
+    max-width: calc(100% - 20px);
+  }
+  .has-card .city-build {
     display: none;
   }
 }
