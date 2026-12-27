@@ -1,6 +1,7 @@
 /**
  * Управление манекеном: ходьба и бег с ускорением, прыжок и падение,
  * подъём по ступеням, залезание на уступ (до 1,4 м), сидение и лежание.
+ * В полёте (flying) тяжести и столкновений нет: манекен проходит сквозь стены, крыши и перекрытия.
  * Физика — кинематическая: тело — вертикальная капсула, мир — CollisionWorld.
  * Координаты: x, z — план, y — высота ступней.
  */
@@ -21,6 +22,11 @@ const PUSH_SPEED = 3;
 const JUMP_BUFFER = 0.14;
 /** Ниже самого глубокого места на столько метров — провалился мимо пола, возвращаем. */
 const FALL_LIMIT = 3;
+/** Падение не разгоняется бесконечно, м/с. */
+const FALL_MAX = 50;
+/** Скорость полёта в доме, м/с; «бегом» — быстрее втрое. В городе её задаёт flySpeed. */
+const FLY = 3;
+const FLY_RUN = 3;
 
 function lerpAngle(a, b, k) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -48,6 +54,28 @@ export class CharacterController {
     this.restHold = false; // сел с зажатой клавишей «вперёд»: встаём только после нового нажатия
     this.radius = RADIUS;
     this.height = HEIGHT;
+    this.flying = false;
+    this.flySpeed = () => FLY;
+  }
+
+  /** Включить полёт сквозь стены или вернуться на ноги: дальше — обычное падение на то, что внизу. */
+  setFlying(on) {
+    if (on === this.flying) return;
+    if (this.mode !== 'move') {
+      // сидел или лежал — сначала на ноги, без анимации
+      const back = (this.anchor && this.standPos) || this.pos;
+      this.tween = null;
+      this.anchor = null;
+      this.mode = 'move';
+      this.pos = { ...back };
+    }
+    this.flying = on;
+    this.vy = 0;
+    this.airTime = 0;
+    this.jumpWait = 0;
+    this.grounded = false;
+    this.support = null;
+    if (!on) this._settle(); // внутри стены не остаёмся
   }
 
   /**
@@ -58,7 +86,7 @@ export class CharacterController {
     this.world = world;
     if (this.anchor && !restOk) return this._dropRest();
     // после правки плана: если оказались внутри предмета или стены — подвинуться
-    if (this.mode === 'move') this._settle();
+    if (this.mode === 'move' && !this.flying) this._settle();
   }
 
   /** Мебель из-под манекена убрали или сдвинули: встаёт на пол рядом, а не висит в воздухе. */
@@ -113,6 +141,10 @@ export class CharacterController {
    */
   update(dt, input) {
     const ev = {};
+    if (this.flying) {
+      this._fly(dt, input);
+      return ev;
+    }
     if (this.mode === 'transition' || this.mode === 'mantle') this._updateTween(dt);
     else if (this.mode === 'move') {
       const steps = Math.max(1, Math.ceil(dt / 0.016));
@@ -128,6 +160,23 @@ export class CharacterController {
     this.visualY = Math.abs(dy) > 0.7 || this.mode !== 'move' ? this.pos.y : this.visualY + dy * Math.min(1, dt * 16);
     this._pickPose(dt);
     return ev;
+  }
+
+  /** Кадр полёта: input.y — вверх и вниз; ниже земли города и самого глубокого пола не опускаемся. */
+  _fly(dt, input) {
+    const speed = this.flySpeed() * (input.run ? FLY_RUN : 1);
+    const k = 1 - Math.exp(-dt * 5);
+    this.vel.x += (input.x * speed - this.vel.x) * k;
+    this.vel.z += (input.z * speed - this.vel.z) * k;
+    this.vy += ((input.y || 0) * speed * 0.7 - this.vy) * k;
+    const p = this.pos;
+    p.x += this.vel.x * dt;
+    p.z += this.vel.z * dt;
+    p.y = Math.max(p.y + this.vy * dt, this.world.flyFloor?.(p.x, p.z) ?? this.world.minY);
+    if (input.faceYaw != null) this.yaw = lerpAngle(this.yaw, input.faceYaw, Math.min(1, dt * 14));
+    else if (Math.hypot(input.x, input.z) > 0.05) this.yaw = lerpAngle(this.yaw, Math.atan2(input.x, input.z), Math.min(1, dt * 8));
+    this.visualY = p.y;
+    this.pose = 'fly';
   }
 
   _step(h, input, ev, first) {
@@ -185,7 +234,7 @@ export class CharacterController {
     }
     if (!this.grounded) {
       this.airTime += h;
-      this.vy -= G * h;
+      this.vy = Math.max(-FALL_MAX, this.vy - G * h);
       let ny = p.y + this.vy * h;
       if (this.vy > 0) {
         const ceil = this.world.ceilingAt(x, z, p.y + this.height - 0.02);
@@ -423,6 +472,7 @@ export class CharacterController {
       speed: this.speed,
       vy: this.vy,
       progress: this.tween?.t ?? 0,
+      thrust: this.flying ? Math.min(1, this.speed / this.flySpeed()) : 0,
       pelvisY: this.pelvisY,
     };
   }

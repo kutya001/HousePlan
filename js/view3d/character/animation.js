@@ -31,7 +31,7 @@ export class Animator {
 
   /**
    * @param s { mode, speed, vy, progress, pelvisY, lookPitch }
-   *   mode: stand | walk | run | climb | air | mantle | sit | sitFloor | lie | lieFloor
+   *   mode: stand | walk | run | climb | air | fly | mantle | sit | sitFloor | lie | lieFloor
    */
   update(dt, s) {
     this.t += dt;
@@ -72,6 +72,22 @@ export class Animator {
       p.lElX = -0.45;
       p.rElX = -0.45;
       p.spineX = 0.1;
+    } else if (s.mode === 'fly') {
+      // на месте — парит стоя, на ходу — вытягивается вперёд, руки назад
+      const f = s.thrust ?? 0;
+      const sway = 0.05 * Math.sin(t * 1.7);
+      p.bodyX = 1.15 * f;
+      p.lHipX = -0.12 + 0.2 * f + sway;
+      p.rHipX = 0.05 + 0.12 * f - sway;
+      p.lKneeX = 0.35 - 0.2 * f;
+      p.rKneeX = 0.2 - 0.05 * f;
+      p.lAnkX = p.rAnkX = 0.5;
+      p.lShX = p.rShX = 0.15 + 0.35 * f;
+      p.lShZ = 0.55 - 0.25 * f + sway;
+      p.rShZ = -0.55 + 0.25 * f - sway;
+      p.lElX = p.rElX = -0.2;
+      p.neckX = -0.35 * f;
+      p.headX = -0.4 * f;
     } else if (s.mode === 'mantle') {
       const k = s.progress ?? 0;
       if (k < 0.45) {

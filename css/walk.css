@@ -419,6 +419,17 @@ body.coarse .walk-overlay {
 .walk-act[data-act='jump'] {
   grid-area: jump;
 }
+.walk-act[data-act='up'] {
+  grid-area: jump;
+}
+.walk-act[data-act='down'] {
+  grid-area: use;
+}
+/* в полёте вместо «Действия» и «Прыжка» — ниже и выше */
+.walk-overlay:not(.flying) :is([data-act='up'], [data-act='down']),
+.walk-overlay.flying :is([data-act='use'], [data-act='jump']) {
+  display: none;
+}
 /* рядом нечего открыть и не на что сесть — кнопка бледная */
 .walk-act[data-act='use']:not(.ready) {
   opacity: 0.45;

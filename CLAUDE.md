@@ -23,7 +23,7 @@ node --check FILE.js # быстрая проверка синтаксиса
 - `js/geometry/` — вычисления, общие для 2D и 3D (стены, крыши, фундамент, рельеф, лестницы). **Без DOM и без three.**
 - `js/editor/` — 2D-холст, инструменты, привязки, отрисовка (`render/`).
 - `js/view3d/` — 3D: `SceneBuilder.js` собирает сцену из проекта, `builders/` — по видам объектов, `character/` — прогулка.
-- Режим «Город»: `js/model/city.js` (формат карты и правок), `js/geometry/cityBuilding.js`, `js/editor/CityMap2D.js`, `js/view3d/city/`, `js/ui/CityScreen.js`; карты — `cities/` (руками не править, собирает `tools/city/fetch_overture.py`).
+- Режим «Город»: `js/model/city.js` (формат карты и правок), `js/geometry/cityBuilding.js`, `js/editor/CityMap2D.js`, `js/view3d/city/`, `js/ui/CityScreen.js`; карты — `cities/` (руками не править, собирают `tools/city/fetch_overture.py` и `tools/city/overview.mjs`).
 - `js/ui/`, `js/app/` — интерфейс и связка; `js/io/` — файлы, обмен, экспорт; `js/ai/` — помощник Claude.
 - Координаты плана `{x, y}` в метрах; в 3D это `(x, высота, y)`, Y — вверх.
 

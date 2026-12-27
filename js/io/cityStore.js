@@ -3,7 +3,7 @@
  * (в localStorage город не поместится). Свои дома, поставленные в город, хранятся целиком.
  */
 import { createIdb } from './idb.js';
-import { CITY_VERSION, normalizeEdits } from '../model/city.js';
+import { CITY_VERSION, normalizeEdits, unpackFar, unpackHeights } from '../model/city.js';
 import { normalizeProject } from '../model/project.js';
 import { packModels, unpackModels } from './modelStore.js';
 import { packPhotos, unpackPhotos } from './photoStore.js';
@@ -23,14 +23,39 @@ async function json(url) {
 export const loadCityIndex = async () => (await json(new URL('index.json', BASE))).cities;
 
 export async function loadCityMeta(id) {
-  const meta = await json(new URL(`${id}/city.json`, BASE));
+  const [meta, heights] = await Promise.all([json(new URL(`${id}/city.json`, BASE)), json(new URL(`${id}/heights.json`, BASE))]);
+  meta.heights = unpackHeights(heights);
   if (meta.version > CITY_VERSION) throw new Error('карта сделана для новой версии — обновите страницу');
   return meta;
 }
 
 export const loadCityTile = (id, key) => json(new URL(`${id}/${key}.json`, BASE));
 
-export const loadCityEdits = async (id) => normalizeEdits(await db.get('edits', id));
+/** Общий вид города сверху — картинка на всю карту. */
+export async function loadCityOverview(id) {
+  const img = new Image();
+  img.src = new URL(`${id}/overview.webp`, BASE);
+  await img.decode();
+  return img;
+}
+
+/** Крупные здания всего города для вида издалека. */
+export async function loadCityFar(meta) {
+  const res = await fetch(new URL(`${meta.id}/far.bin`, BASE), { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`карта не загрузилась (${res.status})`);
+  return unpackFar(new Uint8Array(await res.arrayBuffer()), meta);
+}
+
+/** Правки города. replaces — прежние карты этого же места: при первом открытии их правки переходят сюда. */
+export async function loadCityEdits(id, replaces = []) {
+  const saved = await db.get('edits', id);
+  if (saved) return normalizeEdits(saved);
+  const old = {};
+  for (const was of replaces) Object.assign(old, await db.get('edits', was));
+  if (!Object.keys(old).length) return {};
+  await db.patch('edits', id, (now) => ({ ...old, ...now }));
+  return normalizeEdits(await db.get('edits', id));
+}
 
 /** Записать только изменённые здания: правки из соседней вкладки остаются на месте. */
 export function saveCityEdits(id, ids, edits) {
@@ -82,11 +107,11 @@ export async function cityEditsFile(id, edits) {
   return JSON.stringify({ format: EDITS_FORMAT, version: 1, city: id, edits, houses }, null, 1);
 }
 
-/** Прочитать файл правок; свои дома кладутся в хранилище. @returns правки */
-export async function readCityEdits(id, text) {
+/** Прочитать файл правок; свои дома кладутся в хранилище. ids — эта карта и те, что она заменила. @returns правки */
+export async function readCityEdits(ids, text) {
   const data = JSON.parse(text);
   if (data?.format !== EDITS_FORMAT) throw new Error('это не файл правок города');
-  if (data.city !== id) throw new Error('этот файл — от другого города');
+  if (!ids.includes(data.city)) throw new Error('этот файл — от другого города');
   for (const [key, h] of Object.entries(data.houses || {})) {
     if (!/^[\w-]{1,80}$/.test(key) || !h?.project) continue;
     if (h.models) await unpackModels(h.models);

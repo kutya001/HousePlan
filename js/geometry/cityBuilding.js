@@ -1,11 +1,11 @@
 /**
  * Здание города в треугольниках. Без DOM и без three: массивы проверяются в node.
  *
- * Два уровня: shell — коробка с крышей, окна на ней нарисованы текстурой (весь город);
+ * Три уровня: простая коробка (simple) — без цоколя и парапета, вдали; shell — коробка с крышей, окна на ней нарисованы текстурой;
  * details — балконы, подъезды, надстройки на крыше: добавляются поверх коробки вблизи.
  * Стена в текстуре — сетка «шаг окна × этаж»: 1 по u — BAYS шагов, 1 по v — FLOORS этажей.
  */
-import { insetPolygon, polygonSignedArea, rectCorners, triangulate } from '../core/geometry.js';
+import { bboxOf, insetPolygon, polygonSignedArea, rectCorners, triangulate } from '../core/geometry.js';
 import { cityHash } from '../model/city.js';
 
 export const BAYS = 8;
@@ -113,10 +113,10 @@ function baysOf(b, L) {
 }
 
 /**
- * Коробка здания.
+ * Коробка здания. simple — для средней дали: без цоколя, парапета, столбов и подшивки крыши.
  * @returns {{ wall: Tris, plain: Tris }} wall — с окнами (материал облика), plain — всё остальное, цвет в вершинах
  */
-export function buildingShell(b, groundAt) {
+export function buildingShell(b, groundAt, { simple = false } = {}) {
   const out = { wall: new Tris(), plain: new Tris() };
   const { low, floor, top } = buildingLevels(b, groundAt);
   const color = rgb(b.color);
@@ -126,27 +126,28 @@ export function buildingShell(b, groundAt) {
     flat(out.plain, pts, top, color);
     flat(out.plain, pts, top - 0.25, color, false);
     pts.forEach((p, i) => wall(out.plain, p, pts[(i + 1) % n], top - 0.25, top, color));
+    if (simple) return out;
     const inner = insetPolygon(pts, pts.map(() => 0.4));
     for (const p of inner) block(out.plain, p.x, p.y, 0.2, 0.2, b.rect.angle, low, top - 0.25, rgb('#7d8489'));
     return out;
   }
   const pitched = hasPitchedRoof(b);
-  const parapet = pitched || b.kind === 'shed' || b.kind === 'garage' ? 0 : PARAPET;
+  const parapet = simple || pitched || b.kind === 'shed' || b.kind === 'garage' ? 0 : PARAPET;
   const dark = rgb('#8b8882');
   pts.forEach((p, i) => {
     const q = pts[(i + 1) % n];
     const L = Math.hypot(q.x - p.x, q.y - p.y);
     const bays = baysOf(b, L);
-    wall(out.plain, p, q, low, floor, dark);
+    if (!simple) wall(out.plain, p, q, low, floor, dark);
     // рисунок у каждой стены начинается со своего окна: одинаковых фасадов рядом нет
     const from = (s, n) => Math.floor(cityHash(`${b.id}${i}${s}`) * n) / n;
-    if (bays) wall(out.wall, p, q, floor, top, color, [from('u', BAYS), from('v', FLOORS), bays / BAYS, b.floors / FLOORS]);
-    else wall(out.plain, p, q, floor, top, color);
+    if (bays) wall(out.wall, p, q, simple ? low : floor, top, color, [from('u', BAYS), from('v', FLOORS), bays / BAYS, b.floors / FLOORS]);
+    else wall(out.plain, p, q, simple ? low : floor, top, color);
     if (parapet) wall(out.plain, p, q, top, top + parapet, rgb(b.color, 0.92));
   });
   if (pitched) {
-    pitchedRoof(out.plain, b, top, rgb(ROOFS[Math.floor(cityHash(`${b.id}r`) * ROOFS.length)]), color);
-    flat(out.plain, pts, top - 0.02, color); // контур бывает больше прямоугольника крыши — дыры сверху не видно
+    pitchedRoof(out.plain, b, top, rgb(ROOFS[Math.floor(cityHash(`${b.id}r`) * ROOFS.length)]), color, simple);
+    if (!simple) flat(out.plain, pts, top - 0.02, color); // контур бывает больше прямоугольника крыши — дыры сверху не видно
     return out;
   }
   const roof = rgb(b.look === 'industrial' ? '#9aa3a6' : '#77756f');
@@ -170,7 +171,7 @@ export function buildingShell(b, groundAt) {
 }
 
 /** Вальмовая или двускатная крыша по прямоугольнику вокруг дома. */
-function pitchedRoof(t, b, top, color, wallColor) {
+function pitchedRoof(t, b, top, color, wallColor, simple) {
   const r = b.rect;
   const over = 0.5;
   const w = r.w + over * 2;
@@ -200,6 +201,7 @@ function pitchedRoof(t, b, top, color, wallColor) {
       else t.tri(g[0], g[1], g[2], nor, wallColor);
     }
   }
+  if (simple) return;
   // подшивка свеса: снизу крыша не дырявая
   t.tri(A, B, C, [0, -1, 0], wallColor);
   t.tri(A, C, D, [0, -1, 0], wallColor);
@@ -297,38 +299,54 @@ function inside(poly, x, y, pad) {
 }
 
 /**
- * Деревья квадрата: с карты и посаженные нами — в парках, на газонах и вдоль улиц. Не на домах и дорогах.
+ * Деревья куска квадрата: с карты и посаженные нами — в парках, на газонах и вдоль улиц. Не на домах и дорогах.
+ * @param part { x, y, size } — кусок; без него — весь квадрат
  * @returns [{ x, y, r }] — r: радиус кроны
  */
-export function cityTrees(tile, limit = 700) {
-  const out = tile.trees.map((p) => ({ ...p, r: 2.6 }));
+export function cityTrees(tile, limit = 700, part = tile) {
+  const { x: x0, y: y0, size } = part;
   const cell = 9;
-  const n = Math.floor(tile.size / cell);
-  const boxes = tile.buildings.map((b) => ({ b, r: Math.hypot(b.rect.w, b.rect.d) / 2 + 3 }));
-  const roads = tile.roads.flatMap((r) => r.points.slice(1).map((q, i) => ({ a: r.points[i], b: q, half: r.width / 2, street: ['primary', 'secondary', 'tertiary', 'residential'].includes(r.cls) })));
-  const green = tile.areas.filter((a) => ['park', 'grass', 'yard'].includes(a.kind));
-  const bare = tile.areas.filter((a) => ['parking', 'pitch', 'water', 'construction', 'playground'].includes(a.kind));
+  const n = Math.floor(size / cell);
+  const touches = (b) => b.minX < x0 + size + 60 && b.maxX > x0 - 60 && b.minY < y0 + size + 60 && b.maxY > y0 - 60;
+  const on = (b, x, y) => x > b.minX && x < b.maxX && y > b.minY && y < b.maxY;
+  const boxes = tile.buildings.map((b) => ({ b, r: Math.hypot(b.rect.w, b.rect.d) / 2 + 7 })).filter(({ b, r }) => touches({ minX: b.x - r, maxX: b.x + r, minY: b.y - r, maxY: b.y + r }));
+  const roads = tile.roads
+    .flatMap((r) => r.points.slice(1).map((q, i) => ({ a: r.points[i], b: q, bb: bboxOf([r.points[i], q]), half: r.width / 2, street: ['primary', 'secondary', 'tertiary', 'residential'].includes(r.cls) })))
+    .filter((s) => touches(s.bb));
+  const areas = tile.areas.map((a) => ({ ...a, bb: bboxOf(a.points) })).filter((a) => touches(a.bb));
+  const green = areas.filter((a) => ['park', 'grass', 'yard'].includes(a.kind));
+  const bare = areas.filter((a) => ['parking', 'pitch', 'water', 'construction', 'playground', 'field'].includes(a.kind));
+  /** Сколько метров от точки до края ближайшей дороги и до края ближайшей улицы. */
+  const toRoads = (x, y) => {
+    let near = Infinity;
+    let street = Infinity;
+    for (const s of roads) {
+      if (s.bb.minX - 14 > x || s.bb.maxX + 14 < x || s.bb.minY - 14 > y || s.bb.maxY + 14 < y) continue;
+      const l2 = (s.b.x - s.a.x) ** 2 + (s.b.y - s.a.y) ** 2 || 1;
+      const t = Math.max(0, Math.min(1, ((x - s.a.x) * (s.b.x - s.a.x) + (y - s.a.y) * (s.b.y - s.a.y)) / l2));
+      const d = Math.hypot(s.a.x + (s.b.x - s.a.x) * t - x, s.a.y + (s.b.y - s.a.y) * t - y) - s.half;
+      near = Math.min(near, d);
+      if (s.street) street = Math.min(street, d);
+    }
+    return { near, street };
+  };
+  // деревья с карты; ширина дорог — по их виду, поэтому дерево с обочины может попасть на асфальт
+  const out = tile.trees.filter((p) => p.x >= x0 && p.y >= y0 && p.x < x0 + size && p.y < y0 + size && toRoads(p.x, p.y).near > 0.3).map((p) => ({ ...p, r: 2.6 }));
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
-      const id = `${tile.key}:${i}:${j}`;
-      const x = tile.x + (i + 0.15 + cityHash(id) * 0.7) * cell;
-      const y = tile.y + (j + 0.15 + cityHash(`${id}y`) * 0.7) * cell;
-      let near = Infinity;
-      let street = Infinity;
-      for (const s of roads) {
-        if (Math.min(s.a.x, s.b.x) - 14 > x || Math.max(s.a.x, s.b.x) + 14 < x || Math.min(s.a.y, s.b.y) - 14 > y || Math.max(s.a.y, s.b.y) + 14 < y) continue;
-        const l2 = (s.b.x - s.a.x) ** 2 + (s.b.y - s.a.y) ** 2 || 1;
-        const t = Math.max(0, Math.min(1, ((x - s.a.x) * (s.b.x - s.a.x) + (y - s.a.y) * (s.b.y - s.a.y)) / l2));
-        const d = Math.hypot(s.a.x + (s.b.x - s.a.x) * t - x, s.a.y + (s.b.y - s.a.y) * t - y) - s.half;
-        near = Math.min(near, d);
-        if (s.street) street = Math.min(street, d);
-      }
+      const id = `${tile.key}:${x0}:${y0}:${i}:${j}`;
+      const roll = cityHash(`${id}t`);
+      if (roll > 0.6) continue; // больше ни одна вероятность ниже не даёт
+      const x = x0 + (i + 0.15 + cityHash(id) * 0.7) * cell;
+      const y = y0 + (j + 0.15 + cityHash(`${id}y`) * 0.7) * cell;
+      const { near, street } = toRoads(x, y);
       if (near < 1.8) continue;
-      const lush = green.some((a) => inside(a.points, x, y, 0.5));
-      const chance = street < 7 ? 0.6 : lush ? 0.4 : 0.13;
-      if (cityHash(`${id}t`) > chance) continue;
-      if (bare.some((a) => inside(a.points, x, y, 0))) continue;
-      if (boxes.some(({ b, r }) => Math.hypot(b.x - x, b.y - y) < r + 4 && !clearOf(b.points, x, y, 3))) continue;
+      // у домов и дворов — сады, в степи — одинокие деревья
+      const lived = boxes.some(({ b }) => Math.abs(b.x - x) < 45 && Math.abs(b.y - y) < 45);
+      const lush = green.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0.5));
+      if (roll > (street < 7 && lived ? 0.6 : lush ? 0.4 : lived ? 0.13 : 0.008)) continue;
+      if (bare.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0))) continue;
+      if (boxes.some(({ b, r }) => Math.hypot(b.x - x, b.y - y) < r && !clearOf(b.points, x, y, 3))) continue;
       out.push({ x, y, r: 1.7 + cityHash(`${id}r`) * 1.8 });
     }
   }

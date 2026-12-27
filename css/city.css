@@ -143,9 +143,146 @@
   border-color: var(--accent);
 }
 
+.city-screen[data-mode='split'] .city-map {
+  right: 50%;
+}
+.city-screen[data-mode='split'] .city-3d {
+  left: 50%;
+  border-left: 1px solid var(--line-strong);
+}
+.city-walk[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.city-follow {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  box-shadow: var(--shadow-float);
+}
+/* внизу слева в прогулке — подсказки клавиш */
+.walking .city-source {
+  right: calc(10px + var(--safe-right));
+  left: auto;
+}
+.city-screen[data-mode='split'].walking .city-source {
+  right: auto;
+  left: 10px;
+}
+/* мини-карта: справа сверху, левее карточки здания, ниже кнопок прогулки */
+.city-mini {
+  position: absolute;
+  z-index: 11;
+  top: 12px;
+  right: calc(12px + var(--safe-right));
+  width: 210px;
+  height: 210px;
+  overflow: hidden;
+  border: 2px solid var(--surface);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+}
+.city-mini canvas {
+  cursor: pointer;
+}
+.walking .city-mini {
+  top: 62px;
+}
+.walking .city-card {
+  top: 62px;
+  max-height: calc(100% - 74px);
+}
+.has-card .city-mini {
+  right: calc(336px + var(--safe-right));
+}
+/* рядом с картой места мало — у кнопок прогулки только значки */
+.city-screen[data-mode='split'] .walk-btn span:not(.icon) {
+  display: none;
+}
+@media (min-width: 761px) {
+  .city-screen[data-mode='split'] .walk-top-btns {
+    flex-shrink: 0; /* кнопки — в один ряд, сокращается подпись слева */
+  }
+  .city-screen[data-mode='split'] .walk-left {
+    min-width: 0;
+  }
+}
+.city-places {
+  display: grid;
+  gap: 6px;
+  max-height: 52vh;
+  margin-top: 10px;
+  overflow-y: auto;
+}
+.city-place {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.city-place:hover {
+  border-color: var(--accent);
+}
+
 @media (max-width: 760px) {
   .city-bar {
     gap: 2px;
+  }
+  .city-title {
+    display: none;
+  }
+  .city-walk {
+    padding: 0 9px;
+  }
+  /* в узкую шапку не помещается, есть в меню города */
+  .city-fit {
+    display: none;
+  }
+  .walking .city-source {
+    right: auto;
+    left: 0;
+    bottom: 0;
+    padding: 1px 8px;
+    border-radius: 0 8px 0 0;
+    font-size: 10px;
+  }
+  .city-mini,
+  .has-card .city-mini {
+    right: calc(8px + var(--safe-right));
+    width: 124px;
+    height: 124px;
+  }
+  .walking .city-mini {
+    top: 66px;
+  }
+  .walking .city-card {
+    top: auto;
+    max-height: none;
+  }
+  /* карта над 3D: рядом на телефоне обе были бы щелями */
+  .city-screen[data-mode='split'] .city-map {
+    right: 0;
+    bottom: 62%;
+  }
+  .city-screen[data-mode='split'] .city-3d {
+    top: 38%;
+    left: 0;
+    border-top: 1px solid var(--line-strong);
+    border-left: 0;
+  }
+  .city-screen[data-mode='split'].has-card .city-map {
+    display: none;
+  }
+  .city-screen[data-mode='split'].has-card .city-3d {
+    top: 0;
   }
   .city-back,
   .city-bar .seg-label {

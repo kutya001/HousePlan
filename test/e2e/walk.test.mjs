@@ -273,6 +273,19 @@ test('телефон: прогулка на весь экран, «Вид» уб
   }
 });
 
+test('F — полёт сквозь стены: летит вверх и сквозь дом, F ещё раз — обычная прогулка', async () => {
+  await startWalk();
+  await page.keyboard.press('KeyF');
+  await until(() => houseplan.view3d.character.flying);
+  assert.equal(await page.locator('button[aria-pressed="true"]', { hasText: 'Полёт' }).count(), 1);
+  const y = (await state()).y;
+  await page.keyboard.down('Space');
+  await until((y0) => houseplan.view3d.character.ctrl.pos.y > y0 + 2, y);
+  await page.keyboard.up('Space');
+  await page.keyboard.press('KeyF');
+  await until(() => !houseplan.view3d.character.flying && houseplan.view3d.character.ctrl.grounded);
+});
+
 test('во время прогулки нет ошибок в консоли', () => {
   assert.deepEqual(app.errors, []);
 });

@@ -1,14 +1,14 @@
 /**
- * Город в 3D. Чем дальше дом, тем он проще: весь район — коробки с нарисованными окнами,
- * объединённые по квадратам; рядом с камерой добавляются балконы, подъезды и надстройки;
- * на месте здания может стоять настоящий проект дома.
+ * Город в 3D. Чем дальше дом, тем он проще: до горизонта — рельеф с общим видом сверху и крупные
+ * здания коробками (CityTerrain); вокруг взгляда — квадраты карты, где есть каждый дом; ближе —
+ * деревья, цоколи, парапеты; рядом с камерой — балконы, подъезды и надстройки. На месте здания может
+ * стоять настоящий проект дома. Квадраты строятся понемногу за кадр, чтобы полёт не дёргался.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../geometry/cityBuilding.js';
-import { buildMountains, setMountainLight } from '../scenery.js';
-import { cityBounds, cityGround, housePlacement } from '../../model/city.js';
-import { drawCityGround, GROUND } from '../../editor/render/cityGround.js';
+import { cityBounds, cityGround, housePlacement, tileDistance } from '../../model/city.js';
+import { drawCityGround } from '../../editor/render/cityGround.js';
 import { groundLevel, SITE_LEVEL } from '../../model/project.js';
 import { buildScene, disposeTree } from '../SceneBuilder.js';
 import { mergeGeometries as mergeAll } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -17,26 +17,47 @@ import { mat, setQuality } from '../materials.js';
 import { onPhotoLoaded } from '../photoMaterial.js';
 import { convexHull, insetPolygon, toWorld } from '../../core/geometry.js';
 import { CityMaterials } from './facades.js';
+import { CityTerrain } from './CityTerrain.js';
+import { CityWalk } from './CityWalk.js';
 import { Pace } from '../pace.js';
 import { Sky } from '../sky.js';
 
 const GRID = 25; // м: шаг сетки земли
-const SKIRT = 4000; // м: земля вокруг района до гор
-const BUDGET = 5; // мс на кадр: подробности вблизи строятся понемногу
+const BUDGET = 6; // мс на кадр: город вокруг строится понемногу; на медленной машине — до четверти кадра
 const TREE_TRIS = 1; // подробность кроны (икосаэдр)
+const HIGH_EYE = 6000; // м: с такой высоты отдельных домов не видно — хватает общего вида
+/**
+ * Дальность, м: near — дома с цоколем и парапетом, mid — простые дома, trees — деревья;
+ * ground — точек в рисунке земли на кусок 500 м: вблизи, поодаль, вдали.
+ */
+const REACH = {
+  low: { near: 250, mid: 1000, trees: 200, details: 130, ground: [512, 256, 128] },
+  coarse: { near: 300, mid: 1300, trees: 300, details: 200, ground: [1024, 512, 256] },
+  medium: { near: 600, mid: 2600, trees: 600, details: 380, ground: [2048, 1024, 512] },
+  high: { near: 900, mid: 3600, trees: 900, details: 450, ground: [2048, 1024, 512] },
+};
 
-function geometryOf(t) {
+/** Одна геометрия из списка треугольников нескольких зданий. */
+function geometryOf(list) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(t.nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(t.uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(t.col, 3));
+  for (const [name, key, size] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2], ['color', 'col', 3]]) {
+    const all = new Float32Array(list.reduce((n, t) => n + t[key].length, 0));
+    let at = 0;
+    for (const t of list) {
+      all.set(t[key], at);
+      at += t[key].length;
+    }
+    g.setAttribute(name, new THREE.BufferAttribute(all, size));
+  }
   return g;
 }
 
 export class CityView3D {
-  /** @param on { select(id), moved({ x, y, radius }), houseFailed(id, error) } */
-  constructor(host, doc, { quality = 'medium', coarse = false, loadHouse, on }) {
+  /**
+   * @param app — для прогулки: настройки, подсказки
+   * @param on { select(id), moved({ x, y, radius }), pose({ x, y, yaw, dist, walking }), walk(on), houseFailed(id, error) }
+   */
+  constructor(host, doc, { app, quality = 'medium', coarse = false, loadHouse, on }) {
     this.host = host;
     this.doc = doc;
     this.on = on;
@@ -44,6 +65,8 @@ export class CityView3D {
     this.quality = quality;
     this.coarse = coarse;
     this.low = quality === 'low';
+    this.reach = REACH[this.low ? 'low' : coarse ? 'coarse' : quality] || REACH.medium;
+    this._jobs = [];
     this.tiles = new Map();
     this.details = new Map(); // id → сетка подробностей
     this.houses = new Map(); // id → { ref, group }
@@ -62,13 +85,10 @@ export class CityView3D {
     host.append(renderer.domElement);
     this.renderer = renderer;
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2('#dde7ee', 0.00028);
-    this.camera = new THREE.PerspectiveCamera(50, 1, 1, 9000);
+    this.scene.fog = new THREE.FogExp2('#dde7ee', 0.000018);
+    this.camera = new THREE.PerspectiveCamera(50, 1, 1, 160000);
     this.sky = new Sky(renderer, this.scene);
     this.sky.envOn = !this.low;
-    this.mountains = buildMountains();
-    this.mountains.scale.setScalar(4);
-    this.scene.add(this.mountains);
     this.hemi = new THREE.HemisphereLight('#f4f8fc', '#8d8a7f', 1.25);
     this.sun = new THREE.DirectionalLight('#fff3e0', 2.6);
     this.sun.castShadow = !this.low;
@@ -77,13 +97,16 @@ export class CityView3D {
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.materials = new CityMaterials(this.low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     this.root = new THREE.Group();
-    this.scene.add(this.root, this._skirt());
+    this.terrain = new CityTerrain(doc.meta, this.ground, { low: this.low || coarse });
+    this.scene.add(this.root, this.terrain.group);
 
     this.controls = new OrbitControls(this.camera, renderer.domElement);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, maxPolarAngle: Math.PI * 0.49, minDistance: 12, maxDistance: 2600, screenSpacePanning: false });
+    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, maxPolarAngle: Math.PI * 0.49, minDistance: 12, maxDistance: 45000, screenSpacePanning: false });
     this.controls.addEventListener('change', () => (this.dirty = true));
     this.pace = new Pace(() => this.resize());
+    this.walk = new CityWalk(this, app);
     this.setNight(false);
+    this.camera.position.set(-0.5, 0, -1); // первый взгляд — на юг, к горам
     this.frame();
     this._bind();
     this._observer = new ResizeObserver(() => this.resize());
@@ -91,76 +114,147 @@ export class CityView3D {
     this._loop = this._loop.bind(this);
   }
 
-  /** Земля вокруг района: продолжает его край до самых гор. */
-  _skirt() {
-    const b = cityBounds(this.doc.meta);
-    const xs = [b.minX - SKIRT, b.minX, ...steps(b.minX, b.maxX, GRID), b.maxX, b.maxX + SKIRT];
-    const ys = [b.minY - SKIRT, b.minY, ...steps(b.minY, b.maxY, GRID), b.maxY, b.maxY + SKIRT];
-    const pos = [];
-    const idx = [];
-    for (const y of ys) for (const x of xs) pos.push(x, this.ground(x, y), y);
-    const n = xs.length;
-    for (let j = 0; j + 1 < ys.length; j++) {
-      for (let i = 0; i + 1 < n; i++) {
-        if (i > 0 && j > 0 && i < n - 2 && j < ys.length - 2) continue; // сам район
-        const k = j * n + i;
-        idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1);
-      }
+  /** Общий вид карты и крупные здания подгрузились. */
+  setFar({ overview, buildings }) {
+    if (this.disposed) return;
+    if (overview) this.terrain.setOverview(overview, this.materials.aniso);
+    if (buildings) this.terrain.setBuildings(buildings);
+    this.dirty = true;
+  }
+
+  get walking() {
+    return this.walk.active;
+  }
+
+  /** Вокруг чего строить город и бросать тень: манекен или точка, на которую смотрят; dist — насколько далеко взгляд. */
+  get focus() {
+    if (!this.walking) {
+      const t = this.controls.target;
+      return { x: t.x, y: t.z, dist: this.camera.position.distanceTo(t) };
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.computeVertexNormals();
-    this.skirt = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: GROUND, roughness: 1 }));
-    this.skirt.receiveShadow = true;
-    return this.skirt;
+    const p = this.walk.ctrl.pos;
+    return { x: p.x, y: p.z, dist: 40 + (p.y - this.ground(p.x, p.z)) * 1.2 };
   }
 
-  /** Показать весь район с высоты. */
+  /** Показать весь город с высоты. */
   frame() {
-    const b = cityBounds(this.doc.meta);
-    const x = (b.minX + b.maxX) / 2;
-    const y = (b.minY + b.maxY) / 2;
-    this.lookAt(x, y, Math.min(700, (b.maxX - b.minX) * 0.7));
+    this.walk.stop();
+    this.lookAt(0, 0, 9000);
   }
 
-  /** Подлететь к точке; dist — откуда смотреть. */
+  /** Подлететь к точке; dist — откуда смотреть. Сторона света, куда смотрим, остаётся прежней. */
   lookAt(x, y, dist = 160) {
+    if (this.walking) return this.walk.teleport({ x, y });
     const h = this.ground(x, y);
+    const from = this.camera.position.clone().sub(this.controls.target).setY(0);
+    if (from.lengthSq() < 1e-6) from.set(-0.5, 0, -1);
+    from.normalize().multiplyScalar(dist * 0.93).setY(dist * 0.6);
     this.controls.target.set(x, h + 8, y);
-    this.camera.position.set(x - dist * 0.55, h + dist * 0.6, y + dist * 0.75);
+    this.camera.position.copy(this.controls.target).add(from);
     this.controls.update();
     this.dirty = true;
   }
 
-  /** Построить или убрать квадраты по тому, что загружено в doc. */
+  /** Загруженные квадраты поменялись или сместился взгляд: что построить, что перестроить, что убрать. */
   sync() {
-    for (const key of this.tiles.keys()) if (!this.doc.tiles.has(key)) this._dropTile(key);
-    for (const key of this.doc.tiles.keys()) if (!this.tiles.has(key)) this._addTile(key);
+    const { x, y } = this.focus;
+    const { meta } = this.doc;
+    const R = this.reach;
+    for (const key of this.tiles.keys()) if (!this.doc.tiles.has(key) || tileDistance(meta, key, x, y) > R.mid * 1.5 + meta.tile) this._dropTile(key);
+    const jobs = [];
+    const half = meta.tile / 2;
+    for (const key of this.doc.tiles.keys()) {
+      const d = tileDistance(meta, key, x, y);
+      const t = this.tiles.get(key);
+      if (d > R.mid && !t) continue;
+      // запас: на границе дальности квадрат не перестраивается туда-сюда
+      const near = d <= (t?.near ? R.near * 1.4 : R.near);
+      if (!t?.ready || t.near !== near) jobs.push({ id: `${key} дома`, key, d, run: () => this._tileJob(key, near) });
+      if (!t?.ready) continue;
+      t.quarters.forEach((q, i) => {
+        const dq = Math.hypot(Math.max(q.x - x, 0, x - q.x - half), Math.max(q.y - y, 0, y - q.y - half));
+        const px = R.ground[dq < 250 ? 0 : dq < 900 ? 1 : 2];
+        if (px > q.px || px < q.px / 2) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
+        if (q.trees && dq > R.trees * 1.5) this._dropTrees(t, q);
+        else if (!q.trees && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
+      });
+    }
+    this._jobs = jobs.filter((j) => j.id !== this._job?.id).sort((a, b) => a.d - b.d);
     this.dirty = true;
   }
 
-  _addTile(key) {
+  /** Догрузился квадрат карты: строить его и сделать его дома твёрдыми для манекена. */
+  tileLoaded() {
+    this.sync();
+    this.walk.world?.reset();
+  }
+
+  /** Построено всё, что нужно вокруг. */
+  get settled() {
+    return !this._job && !this._jobs.length;
+  }
+
+  /** Кусочек работы за кадр. */
+  _work() {
+    if (this.settled) return;
+    const end = performance.now() + Math.max(BUDGET, Math.min(60, (this._frame || 0) * 0.25));
+    do {
+      this._job ||= this._next();
+      if (!this._job) break;
+      if (this._job.steps.next().done) {
+        this._job = null;
+        this.sync(); // следующий шаг для этого места: земля чётче, деревья
+      }
+    } while (performance.now() < end);
+    this.dirty = true;
+  }
+
+  _next() {
+    const j = this._jobs.shift();
+    return j ? { ...j, steps: j.run() } : null;
+  }
+
+  /** Квадрат: земля и дома; появляется целиком, а до того на его месте — общий вид. */
+  *_tileJob(key, near) {
     const tile = this.doc.tiles.get(key);
-    const g = new THREE.Group();
-    this.tiles.set(key, { group: g, ground: this._groundMesh(tile), trees: this._trees(tile), shells: [] });
-    g.add(this.tiles.get(key).ground, ...this.tiles.get(key).trees);
-    this.root.add(g);
-    this._shells(key);
+    let t = this.tiles.get(key);
+    if (!t) {
+      t = { tile, group: new THREE.Group(), quarters: [], shells: [], near, ready: false };
+      this.tiles.set(key, t);
+      const half = tile.size / 2;
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        const q = { x: tile.x + i * half, y: tile.y + j * half, size: half, tile, px: 0, trees: null };
+        q.mesh = this._groundMesh(q);
+        t.quarters.push(q);
+        t.group.add(q.mesh);
+        yield* this._quarterJob(q, this.reach.ground[2]);
+        yield;
+      }
+    }
+    yield* this._shellsJob(key, near);
+    if (t.ready) return;
+    t.ready = true;
+    this._detailsAt = null; // подробности ближних домов — и в этом квадрате
+    this.root.add(t.group);
+    if (t.again) for (const _ of this._shellsJob(key, near)); // eslint-disable-line no-unused-vars
+    this.terrain.setBuilt([...this.tiles].filter(([, v]) => v.ready).map(([k]) => k));
   }
 
   _dropTile(key) {
     const t = this.tiles.get(key);
+    if (this._job?.key === key) this._job = null;
+    this._jobs = this._jobs.filter((j) => j.key !== key);
     this.root.remove(t.group);
-    t.ground.material.map.dispose();
-    t.ground.material.dispose();
-    for (const m of t.trees) {
-      m.material.dispose();
-      m.dispose();
+    for (const q of t.quarters) {
+      this._dropTrees(t, q);
+      q.mesh.material.map?.dispose();
+      q.mesh.material.dispose();
     }
     t.group.traverse((o) => o.geometry?.dispose());
     this.tiles.delete(key);
+    this.terrain.setBuilt([...this.tiles].filter(([, v]) => v.ready).map(([k]) => k));
     for (const map of [this.details, this.houses]) for (const [id, v] of map) if (v.tile === key) this._remove(map, id);
+    this._shadowDirty = this.dirty = true;
   }
 
   _remove(map, id) {
@@ -172,25 +266,38 @@ export class CityView3D {
     map.delete(id);
   }
 
-  _groundMesh(tile) {
-    const px = this.low ? 512 : this.coarse ? 1024 : 2048;
+  /** Нарисовать землю куска с нужной чёткостью. */
+  *_quarterJob(q, px) {
     const canvas = Object.assign(document.createElement('canvas'), { width: px, height: px });
-    const k = px / tile.size;
+    const k = px / q.size;
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(k, 0, 0, k, -tile.x * k, -tile.y * k);
-    drawCityGround(ctx, tile, Math.min(0.5, 1 / k));
+    ctx.setTransform(k, 0, 0, k, -q.x * k, -q.y * k);
+    drawCityGround(ctx, q.tile, Math.min(1, 1 / k), q);
+    yield;
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
     map.anisotropy = this.materials.aniso;
-    const n = Math.round(tile.size / GRID);
+    // рисунок уже в видеопамяти — холст в памяти браузера больше не нужен
+    map.onUpdate = () => (canvas.width = canvas.height = 1);
+    q.mesh.material.map?.dispose();
+    q.mesh.material.map = map;
+    q.px = px;
+  }
+
+  _groundMesh(q) {
+    const n = Math.round(q.size / GRID);
     const pos = [];
+    const nor = [];
     const uv = [];
     const idx = [];
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
-        const x = tile.x + (i / n) * tile.size;
-        const y = tile.y + (j / n) * tile.size;
+        const x = q.x + (i / n) * q.size;
+        const y = q.y + (j / n) * q.size;
         pos.push(x, this.ground(x, y), y);
+        const v = [this.ground(x - GRID, y) - this.ground(x + GRID, y), 2 * GRID, this.ground(x, y - GRID) - this.ground(x, y + GRID)];
+        const l = Math.hypot(...v);
+        nor.push(v[0] / l, v[1] / l, v[2] / l);
         uv.push(i / n, 1 - j / n);
         if (i < n && j < n) {
           const a = j * (n + 1) + i;
@@ -200,55 +307,83 @@ export class CityView3D {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: 0.97 }));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.97 }));
     m.receiveShadow = true;
     return m;
   }
 
-  _trees(tile) {
-    const list = cityTrees(tile, this.low ? 250 : this.coarse ? 450 : 800);
-    if (!list.length) return [];
+  *_treesJob(t, q) {
+    const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 300 : 700, q);
+    yield;
+    if (!list.length) {
+      q.trees = [];
+      return;
+    }
     const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, this.low ? 0 : TREE_TRIS), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), list.length);
     const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 5), new THREE.MeshStandardMaterial({ color: '#6e5b48', roughness: 1 }), list.length);
     const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
+    const rot = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     const c = new THREE.Color();
-    list.forEach((t, i) => {
-      const y = this.ground(t.x, t.y);
-      const stem = 1.6 + t.r * 0.7;
-      q.setFromAxisAngle(up, i * 2.4);
-      crown.setMatrixAt(i, m.compose(new THREE.Vector3(t.x, y + stem + t.r * 0.9, t.y), q, new THREE.Vector3(t.r, t.r * 1.25, t.r)));
+    list.forEach((p, i) => {
+      const y = this.ground(p.x, p.y);
+      const stem = 1.6 + p.r * 0.7;
+      rot.setFromAxisAngle(up, i * 2.4);
+      crown.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem + p.r * 0.9, p.y), rot, new THREE.Vector3(p.r, p.r * 1.25, p.r)));
       crown.setColorAt(i, c.setHSL(0.25 + ((i * 7) % 10) * 0.006, 0.32, 0.26 + ((i * 13) % 10) * 0.009));
-      trunk.setMatrixAt(i, m.compose(new THREE.Vector3(t.x, y + stem / 2, t.y), q, new THREE.Vector3(t.r * 0.12, stem + 0.6, t.r * 0.12)));
+      trunk.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem / 2, p.y), rot, new THREE.Vector3(p.r * 0.12, stem + 0.6, p.r * 0.12)));
     });
     for (const o of [crown, trunk]) {
       o.castShadow = o === crown;
       o.computeBoundingSphere();
       o.raycast = () => {};
+      t.group.add(o);
     }
-    return [crown, trunk];
+    q.trees = [crown, trunk];
+    this._shadowDirty = true;
   }
 
-  /** Коробки квадрата: по сетке на облик, все здания вместе. */
+  _dropTrees(t, q) {
+    for (const m of q.trees || []) {
+      t.group.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+      m.dispose();
+    }
+    q.trees = null;
+  }
+
+  /** Перестроить дома квадрата сразу: правку должно быть видно без ожидания. */
   _shells(key) {
     const t = this.tiles.get(key);
     if (!t) return;
-    for (const m of t.shells) {
-      t.group.remove(m);
-      m.geometry.dispose();
+    if (!t.ready) {
+      t.again = true; // достроится — перестроим
+      return;
     }
+    if (this._job?.key === key) {
+      this._job = null; // начатое строилось по прежним данным
+      this.sync();
+    }
+    for (const _ of this._shellsJob(key, t.near)); // eslint-disable-line no-unused-vars
+  }
+
+  /** Коробки квадрата: по сетке на облик, все здания вместе. */
+  *_shellsJob(key, near) {
+    const t = this.tiles.get(key);
     const bins = new Map();
+    let n = 0;
     for (const b of this.doc.views(key)) {
       if (b.house && !this.houses.get(b.id)?.failed) {
         this._placeHouse(b);
         // пока проект грузится, на его месте прежняя коробка
         if (this.houses.get(b.id)?.mesh) continue;
       } else if (!b.house && this.houses.has(b.id)) this._remove(this.houses, b.id);
-      const s = buildingShell(b, this.ground);
+      if (++n % 30 === 0) yield;
+      const s = buildingShell(b, this.ground, { simple: !near });
       for (const [name, tris] of [[b.look, s.wall], ['', s.plain]]) {
         if (!tris.pos.length) continue;
         if (!bins.has(name)) bins.set(name, { list: [], ranges: [], n: 0 });
@@ -258,14 +393,20 @@ export class CityView3D {
         bin.ranges.push({ end: bin.n, id: b.id });
       }
     }
-    t.shells = [...bins].map(([name, bin]) => {
-      const all = {};
-      for (const k of ['pos', 'nor', 'uv', 'col']) all[k] = bin.list.flatMap((x) => x[k]);
-      const m = new THREE.Mesh(geometryOf(all), name ? this.materials.wall(name) : this.materials.plain);
+    const shells = [];
+    for (const [name, bin] of bins) {
+      yield;
+      const m = new THREE.Mesh(geometryOf(bin.list), name ? this.materials.wall(name) : this.materials.plain);
       m.castShadow = m.receiveShadow = true;
       m.userData.ranges = bin.ranges;
-      return m;
-    });
+      shells.push(m);
+    }
+    for (const m of t.shells) {
+      t.group.remove(m);
+      m.geometry.dispose();
+    }
+    t.shells = shells;
+    t.near = near;
     if (t.shells.length) t.group.add(...t.shells);
     this._shadowDirty = this.dirty = true;
   }
@@ -282,6 +423,8 @@ export class CityView3D {
       keys.add(b.tile);
     }
     for (const k of keys) this._shells(k);
+    this.sync();
+    this.walk.world?.reset();
     this._detailsAt = null;
     this.select(this.selected);
   }
@@ -298,6 +441,7 @@ export class CityView3D {
         this._remove(this.details, b.id); // балконы прежнего здания
         this.root.add(entry.mesh);
         this._shells(b.tile);
+        this.walk.world?.reset();
         this.select(this.selected);
       })
       .catch((err) => {
@@ -355,16 +499,17 @@ export class CityView3D {
 
   /** Подробности ближним домам: ближние первыми, понемногу за кадр. */
   _near() {
-    const { target } = this.controls;
-    const dist = this.camera.position.distanceTo(target);
     const eye = this.camera.position;
-    const reach = this.low ? 130 : this.coarse ? 200 : 380;
-    const at = `${Math.round(eye.x / 15)},${Math.round(eye.y / 15)},${Math.round(eye.z / 15)},${Math.round(target.x / 15)},${Math.round(target.z / 15)},${this.doc.tiles.size}`;
+    const reach = this.reach.details;
+    const at = `${Math.round(eye.x / 15)},${Math.round(eye.y / 15)},${Math.round(eye.z / 15)},${this.tiles.size}`;
     if (at !== this._detailsAt) {
       this._detailsAt = at;
       const want = [];
       const fromEye = (b) => Math.hypot(b.x - eye.x, b.y - eye.z, eye.y - this.ground(b.x, b.y));
-      if (dist < 1500) for (const tile of this.doc.tiles.values()) for (const b of tile.buildings) if (fromEye(b) < reach) want.push({ id: b.id, d: fromEye(b) });
+      for (const [key, t] of this.tiles) {
+        if (!t.ready || tileDistance(this.doc.meta, key, eye.x, eye.z) > reach) continue;
+        for (const b of t.tile.buildings) if (fromEye(b) < reach) want.push({ id: b.id, d: fromEye(b) });
+      }
       want.sort((a, b) => a.d - b.d).splice(this.low ? 25 : 120);
       const keep = new Set(want.map((w) => w.id));
       for (const id of [...this.details.keys()]) if (!keep.has(id)) this._remove(this.details, id);
@@ -379,7 +524,7 @@ export class CityView3D {
       const entry = { tile: b.tile, mesh: null };
       this.details.set(id, entry);
       if (!tris.pos.length) continue;
-      entry.mesh = new THREE.Mesh(geometryOf(tris), this.materials.plain);
+      entry.mesh = new THREE.Mesh(geometryOf([tris]), this.materials.plain);
       entry.mesh.castShadow = entry.mesh.receiveShadow = true;
       entry.mesh.userData.building = id;
       this.root.add(entry.mesh);
@@ -436,10 +581,25 @@ export class CityView3D {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), this.camera);
     const hit = ray.intersectObjects(this.root.children, true)[0];
-    if (!hit) return null;
+    if (!hit) {
+      const point = this._groundHit(ray.ray);
+      return point && { id: null, point };
+    }
     if (hit.object.userData.building) return { id: hit.object.userData.building, point: hit.point };
     const id = hit.object.userData.ranges?.find((x) => hit.faceIndex < x.end)?.id || null;
     return { id, point: hit.point };
+  }
+
+  /** Где луч упирается в землю там, где квадраты ещё не построены. */
+  _groundHit({ origin, direction }) {
+    const p = origin.clone();
+    for (let i = 0; i < 400; i++) {
+      const gap = p.y - this.ground(p.x, p.z);
+      if (gap < 1) return p;
+      p.addScaledVector(direction, Math.max(1, gap * 0.4));
+      if (p.distanceTo(origin) > 90000) return null;
+    }
+    return p;
   }
 
   setNight(on) {
@@ -456,7 +616,7 @@ export class CityView3D {
     this.hemi.color.set(on ? '#6f86ba' : '#f4f8fc');
     this.scene.fog.color.copy(horizon);
     this.sky.set({ zenith: new THREE.Color(on ? '#0b1222' : '#4a86cc'), horizon, ground, sunDir: dir, day });
-    setMountainLight(this.mountains, on ? 0.15 : 1, 0);
+    this.terrain.setNight(on);
     this.materials.setNight(on ? 1 : 0);
     this._shadowDirty = this.dirty = true;
   }
@@ -464,8 +624,15 @@ export class CityView3D {
   /** Тень — вокруг того места, куда смотрят: на весь город карты не хватит. */
   _shadow() {
     if (this.low) return;
-    const t = this.controls.target;
-    const r = Math.min(520, Math.max(90, this.camera.position.distanceTo(t) * 0.9));
+    const now = performance.now();
+    // тень идёт за манекеном; на телефоне и с высоты — реже или никогда
+    if (this.walking && this.walk.stirring && this.walk.height < 60 && now - (this._shadeAt || 0) > (this.coarse ? 120 : 0)) {
+      this._shadeAt = now;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+    const f = this.focus;
+    const t = new THREE.Vector3(f.x, this.ground(f.x, f.y), f.y);
+    const r = Math.min(700, Math.max(90, f.dist * 0.9));
     const last = this._shadowAt;
     if (!this._shadowDirty && last && Math.hypot(last.x - t.x, last.z - t.z) < r * 0.2 && Math.abs(last.r - r) < r * 0.25) return;
     this._shadowAt = { x: t.x, z: t.z, r };
@@ -484,6 +651,7 @@ export class CityView3D {
     this.visible = v;
     this._last = null;
     if (v) {
+      this._movedAt = this._tick = null; // пока 3D не было видно, квадраты вокруг могли выгрузить
       this.resize();
       requestAnimationFrame(this._loop);
     }
@@ -503,8 +671,13 @@ export class CityView3D {
   _loop(now) {
     if (!this.visible || this.disposed) return;
     requestAnimationFrame(this._loop);
-    const t = this.controls.target;
-    this.controls.update();
+    if (this.walking) {
+      this.walk.update(Math.min(0.05, this._tick ? (now - this._tick) / 1000 : 0.016));
+      this.dirty = true;
+    } else this.controls.update();
+    this._frame = this._tick ? now - this._tick : 0;
+    this._tick = now;
+    this._work();
     this._near();
     if (!this.dirty) {
       this.pace.tick(null);
@@ -512,35 +685,66 @@ export class CityView3D {
       return;
     }
     this.dirty = false;
-    if (!this.low) this.pace.tick(this._last ? now - this._last : null);
+    if (!this.low) this.pace.tick(this._last && this.settled ? now - this._last : null);
     this._last = now;
-    // камера не уходит под землю и далеко за район
-    const b = cityBounds(this.doc.meta);
-    const nx = Math.min(b.maxX, Math.max(b.minX, t.x));
-    const nz = Math.min(b.maxY, Math.max(b.minY, t.z));
-    const shift = new THREE.Vector3(nx - t.x, this.ground(nx, nz) + 8 - t.y, nz - t.z);
-    if (shift.lengthSq() > 1e-4) {
-      t.add(shift);
-      this.camera.position.add(shift);
-    }
     const eye = this.camera.position;
-    eye.y = Math.max(eye.y, this.ground(eye.x, eye.z) + 1.7);
-    const dist = eye.distanceTo(t);
-    const near = Math.min(20, Math.max(0.5, dist * 0.02));
+    if (!this.walking) this._hold();
+    const f = this.focus;
+    const near = this.walking ? (this.walk.flying ? 0.4 : 0.15) : Math.min(20, Math.max(0.5, f.dist * 0.02));
     if (Math.abs(near - this.camera.near) / this.camera.near > 0.15) {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();
     }
     this.sky.follow(this.camera);
-    this.mountains.position.set(eye.x, 0, eye.z);
     this._shadow();
     this.renderer.render(this.scene, this.camera);
     this.drawn = (this.drawn || 0) + 1;
-    const at = `${Math.round(t.x / 50)},${Math.round(t.z / 50)}`;
+    const radius = f.dist > HIGH_EYE ? 0 : this.reach.mid;
+    const at = `${Math.round(f.x / 60)},${Math.round(f.y / 60)},${radius}`;
     if (at !== this._movedAt) {
       this._movedAt = at;
-      this.on.moved({ x: t.x, y: t.z, radius: 1500 });
+      this.sync();
+      this.on.moved({ x: f.x, y: f.y, radius });
     }
+    if (now - (this._posedAt || 0) < 60) return;
+    this._posedAt = now;
+    const p = this.walking ? { x: f.x, y: f.y } : { x: eye.x, y: eye.z };
+    const dir = this.camera.getWorldDirection(new THREE.Vector3());
+    this.on.pose({ ...p, yaw: this.walking ? this.walk.cam.yaw : Math.atan2(dir.x, dir.z), dist: f.dist, walking: this.walking });
+  }
+
+  /** Камера не уходит под землю, а взгляд — за край города. */
+  _hold() {
+    const t = this.controls.target;
+    const b = cityBounds(this.doc.meta);
+    const nx = Math.min(b.maxX - 1, Math.max(b.minX + 1, t.x));
+    const nz = Math.min(b.maxY - 1, Math.max(b.minY + 1, t.z));
+    const shift = new THREE.Vector3(nx - t.x, this.ground(nx, nz) + 8 - t.y, nz - t.z);
+    const eye = this.camera.position;
+    if (shift.lengthSq() > 1e-4) {
+      t.add(shift);
+      eye.add(shift);
+    }
+    eye.y = Math.max(eye.y, this.ground(eye.x, eye.z) + 1.7);
+  }
+
+  /** Пойти пешком от точки (или оттуда, куда смотрим). */
+  startWalk(at = null) {
+    const t = this.controls.target;
+    this.walk.start({ at: at || { x: t.x, y: t.z } });
+    this.controls.enabled = false;
+    this._movedAt = null;
+    this.on.walk(true);
+  }
+
+  /** Прогулка кончилась: смотрим на то же место сверху. */
+  _walkEnded(p) {
+    this.controls.enabled = true;
+    const h = Math.max(0, p.y - this.ground(p.x, p.z));
+    this.controls.target.set(p.x, this.ground(p.x, p.z) + 8, p.z);
+    this.lookAt(p.x, p.z, Math.max(90, h * 1.6));
+    this._movedAt = null;
+    this.on.walk(false);
   }
 
   _bind() {
@@ -548,17 +752,25 @@ export class CityView3D {
     let down = null;
     el.addEventListener('pointerdown', (e) => (down = down || !e.isPrimary ? null : { x: e.clientX, y: e.clientY }));
     el.addEventListener('pointerup', (e) => {
-      if (down && e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) this.on.select(this.pick(e.clientX, e.clientY)?.id || null);
+      if (down && !this.walking && e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) this.on.select(this.pick(e.clientX, e.clientY)?.id || null);
       down = null;
     });
     el.addEventListener('pointercancel', () => (down = null));
+    // видеопамять отобрали и вернули (телефон свернул браузер): рисунки земли готовим заново
+    el.addEventListener('webglcontextrestored', () => {
+      for (const t of this.tiles.values()) for (const q of t.quarters) q.px = 0;
+      this._shadowDirty = true;
+      this.sync();
+    });
     el.addEventListener('dblclick', (e) => {
+      if (this.walking) return;
       const p = this.pick(e.clientX, e.clientY)?.point;
-      if (p) this.lookAt(p.x, p.z, Math.min(160, this.camera.position.distanceTo(this.controls.target) * 0.5));
+      if (p) this.lookAt(p.x, p.z, Math.max(120, this.camera.position.distanceTo(this.controls.target) * 0.5));
     });
   }
 
   dispose() {
+    this.walk.stop(true);
     this.disposed = true;
     this._observer.disconnect();
     this.controls.dispose();
@@ -572,9 +784,7 @@ export class CityView3D {
       for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
       m.dispose();
     }
-    this.skirt.geometry.dispose();
-    this.skirt.material.dispose();
-    this.mountains.traverse((o) => (o.geometry?.dispose(), o.material?.dispose()));
+    this.terrain.dispose();
     this.sky.setEnv(false);
     this.sky.pmrem?.dispose();
     this.sky.dome.geometry.dispose();
@@ -589,11 +799,4 @@ export class CityView3D {
 function offsetHull(points, pad) {
   const hull = convexHull(points);
   return insetPolygon(hull, hull.map(() => -pad));
-}
-
-/** Внутренние точки отрезка с шагом step. */
-function steps(a, b, step) {
-  const out = [];
-  for (let v = a + step; v < b - 1e-6; v += step) out.push(v);
-  return out;
 }

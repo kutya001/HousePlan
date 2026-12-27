@@ -1,18 +1,19 @@
 /**
  * Город: настоящий район из открытой карты и правки пользователя поверх него. Без DOM и без three.
  *
- * Карта лежит в cities/<id>/: city.json (центр, рельеф, список квадратов) и по файлу на квадрат
- * <i>_<j>.json. Квадрат: b — здания { i: id, p: контур, f: этажей, h: высота, k: вид, n: название },
+ * Карта лежит в cities/<id>/: city.json (центр, границы, список квадратов, населённые пункты), heights.json
+ * (рельеф города и гор вокруг), overview.webp (общий вид сверху), far.bin (крупные здания для вида издалека)
+ * и по файлу на квадрат <i>_<j>.json. Квадрат: b — здания { i: id, p: контур, f: этажей, h: высота, k: вид, n: название },
  * r — дороги { c: класс, w: ширина, p, n }, a — участки земли { k, p }, t — деревья.
  * Контуры — дециметры от угла квадрата: первая точка целиком, дальше приращения.
- * Координаты города, как и плана: x — на восток, y — на юг, метры от центра района.
+ * Координаты города, как и плана: x — на восток, y — на юг, метры от центра города.
  *
  * Файлы карты не меняются. Правки — отдельно, { id здания: { floors, kind, look, color, name, house, turn } },
  * поэтому карту можно обновить, не потеряв сделанное.
  */
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
 
-export const CITY_VERSION = 1;
+export const CITY_VERSION = 2;
 export const MAX_FLOORS = 60;
 
 /** Виды зданий: название, высота этажа, этажность по умолчанию и облик, когда о здании ничего не известно. */
@@ -117,27 +118,32 @@ export function decodeTile(raw, key, size) {
   };
 }
 
-/** Вид здания, если карта его не знает: по размеру и этажности. */
-function guessKind(b) {
+/** Вид здания, если карта его не знает: по размеру, этажности и тому, есть ли рядом многоэтажки. */
+function guessKind(b, urban) {
   if (b.floors >= 4) return 'apartments';
   if (b.area < 35) return 'shed';
   if (b.area < 330) return 'house';
+  // в селе и среди частных домов длинный корпус — ферма, склад или мастерская
+  if (!urban && !b.floors) return b.area > 700 || b.rect.w / (b.rect.d || 1) > 2.4 ? 'industrial' : 'house';
   // длинный узкий корпус в микрорайоне — жилой дом, большой и широкий — магазин или склад
   if (b.rect.w / (b.rect.d || 1) > 2.4 && b.rect.d < 20) return 'apartments';
   return b.area > 2500 ? 'retail' : b.floors ? 'public' : 'apartments';
 }
 
 const NEAR = 260; // м: в микрорайоне дома одной серии стоят рядом
+const URBAN = 400; // м: многоэтажка не дальше — значит, вокруг городская застройка
 
 /**
  * Заполнить то, чего нет в карте: вид и этажность. Этажность — как у похожих по размеру соседей,
  * иначе обычная для вида. Догадка помечается (floorsGuess, kindGuess), чтобы её не приняли за факт.
  */
 export function completeBuildings(buildings) {
-  const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: b.kind || guessKind(b) }));
+  const tall = buildings.filter((b) => b.floors >= 4 || (b.kind === 'apartments' && b.area > 330));
+  const urban = (b) => b.area >= 330 && tall.some((t) => Math.abs(t.x - b.x) < URBAN && Math.abs(t.y - b.y) < URBAN);
+  const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: b.kind || guessKind(b, true) }));
   for (const b of buildings) {
     b.kindGuess = !b.kind;
-    b.kind = b.kind || guessKind(b);
+    b.kind = b.kind || guessKind(b, urban(b));
     b.floorsGuess = !b.floors && !b.height;
     if (b.floors) continue;
     const def = CITY_KINDS[b.kind];
@@ -205,6 +211,9 @@ export function normalizeEdits(raw) {
   return out;
 }
 
+/** Здания, правка которых поменялась: только их записываем и перестраиваем — чужие правки из соседней вкладки целы. */
+const differ = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]));
+
 /** Открытый город: загруженные квадраты, правки и их отмена. */
 export class CityDoc {
   constructor(meta, edits = {}) {
@@ -258,11 +267,10 @@ export class CityDoc {
 
   /** Все правки разом (файл). */
   replaceEdits(raw) {
-    const ids = new Set(Object.keys(this.edits));
+    const before = this.edits;
     this._remember();
     this.edits = normalizeEdits(raw);
-    for (const id of Object.keys(this.edits)) ids.add(id);
-    this._changed([...ids]);
+    this._changed(differ(before, this.edits));
   }
 
   get canUndo() {
@@ -271,14 +279,14 @@ export class CityDoc {
 
   undo() {
     if (!this.canUndo) return;
-    const ids = new Set(Object.keys(this.edits));
+    const before = this.edits;
     this.edits = JSON.parse(this._undo.pop());
-    for (const id of Object.keys(this.edits)) ids.add(id);
-    this._changed([...ids]);
+    this._changed(differ(before, this.edits));
   }
 
   _changed(ids) {
-    this._views.clear();
+    // остальные квадраты прежние: их рисунок на карте остаётся в памяти
+    for (const id of ids) if (this.byId.has(id)) this._views.delete(this.byId.get(id).tile);
     this.onChange(ids);
   }
 
@@ -288,45 +296,108 @@ export class CityDoc {
   }
 }
 
-/** Высота земли, м над самой низкой точкой района: сетка высот, между узлами — плавно, за краем — как на краю. */
+/** heights.json → сетки высот в метрах: near — сам город, far — горы вокруг, крупнее. */
+export function unpackHeights(raw) {
+  const out = {};
+  for (const [name, h] of Object.entries(raw)) {
+    const z = new Float32Array(h.nx * h.ny);
+    for (let j = 0, k = 0; j < h.ny; j++) for (let i = 0, v = 0; i < h.nx; i++, k++) z[k] = (v += h.d[k]) / h.k;
+    out[name] = { x0: h.x0, y0: h.y0, step: h.step, nx: h.nx, ny: h.ny, z };
+  }
+  return out;
+}
+
+const BLEND = 3000; // м: на таком пути за краем карты рельеф переходит из подробного в грубый
+
+/** Высота земли, м над самой низкой точкой города: сетка высот, между узлами — плавно, за краем — как на краю. */
 export function cityGround(meta, x, y) {
-  const h = meta.heights;
-  if (!h) return 0;
+  const { near, far } = meta.heights || {};
+  if (!near) return 0;
+  if (!far) return heightIn(near, x, y);
+  // за краем карты подробный рельеф плавно переходит в грубый: ступеньки на границе нет
+  const b = cityBounds(meta);
+  const cx = Math.min(b.maxX, Math.max(b.minX, x));
+  const cy = Math.min(b.maxY, Math.max(b.minY, y));
+  const out = Math.hypot(x - cx, y - cy);
+  if (!out) return heightIn(near, x, y);
+  const h = heightIn(far, x, y);
+  return out < BLEND ? h + (heightIn(near, cx, cy) - heightIn(far, cx, cy)) * (1 - out / BLEND) : h;
+}
+
+function heightIn(h, x, y) {
   const u = Math.min(h.nx - 1, Math.max(0, (x - h.x0) / h.step));
   const v = Math.min(h.ny - 1, Math.max(0, (y - h.y0) / h.step));
   const i = Math.min(h.nx - 2, Math.floor(u));
-  const j = Math.min(h.ny - 2, Math.floor(v));
-  const at = (a, b) => h.dm[b * h.nx + a] / 10;
-  const top = at(i, j) + (at(i + 1, j) - at(i, j)) * (u - i);
-  const low = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * (u - i);
-  return top + (low - top) * (v - j);
+  const k = Math.min(h.ny - 2, Math.floor(v)) * h.nx + i;
+  const top = h.z[k] + (h.z[k + 1] - h.z[k]) * (u - i);
+  const low = h.z[k + h.nx] + (h.z[k + h.nx + 1] - h.z[k + h.nx]) * (u - i);
+  return top + (low - top) * (v - Math.floor(k / h.nx));
 }
+
+const known = new WeakMap(); // карта → множество её квадратов: спрашивают при каждом сдвиге
 
 /** Какие квадраты нужны вокруг точки, ближние — первыми. */
 export function wantedTiles(meta, x, y, radius) {
+  if (!known.has(meta)) known.set(meta, new Set(meta.tiles));
+  const all = known.get(meta);
   const s = meta.tile;
-  return meta.tiles
-    .map((key) => {
-      const [i, j] = key.split('_').map(Number);
-      const dx = Math.max(i * s - x, 0, x - (i + 1) * s);
-      const dy = Math.max(j * s - y, 0, y - (j + 1) * s);
-      return { key, d: Math.hypot(dx, dy) };
-    })
-    .filter((t) => t.d <= radius)
-    .sort((a, b) => a.d - b.d)
-    .map((t) => t.key);
+  const out = [];
+  const cell = (v) => Math.floor(v / s);
+  for (let i = cell(x - radius); i <= cell(x + radius); i++) {
+    for (let j = cell(y - radius); j <= cell(y + radius); j++) {
+      const key = `${i}_${j}`;
+      const d = tileDistance(meta, key, x, y);
+      if (d <= radius && all.has(key)) out.push({ key, d });
+    }
+  }
+  return out.sort((a, b) => a.d - b.d).map((t) => t.key);
 }
 
-/** Границы района, м. */
-export function cityBounds(meta) {
-  const keys = meta.tiles.map((k) => k.split('_').map(Number));
+/** Сколько метров от точки до квадрата; 0 — точка внутри. */
+export function tileDistance(meta, key, x, y) {
   const s = meta.tile;
-  return {
-    minX: Math.min(...keys.map((k) => k[0])) * s,
-    minY: Math.min(...keys.map((k) => k[1])) * s,
-    maxX: (Math.max(...keys.map((k) => k[0])) + 1) * s,
-    maxY: (Math.max(...keys.map((k) => k[1])) + 1) * s,
-  };
+  const [i, j] = key.split('_').map(Number);
+  return Math.hypot(Math.max(i * s - x, 0, x - (i + 1) * s), Math.max(j * s - y, 0, y - (j + 1) * s));
+}
+
+/** Границы города, м. */
+export function cityBounds(meta) {
+  const [minX, minY, maxX, maxY] = meta.box;
+  return { minX, minY, maxX, maxY };
+}
+
+const FAR = 9; // байт на здание
+const FAR_LOOKS = Object.keys(CITY_LOOKS);
+
+/** Крупные здания всего города для вида издалека: место, размеры, поворот, этажи и облик — по 9 байт. */
+export function packFar(list, meta) {
+  const [x0, y0] = meta.box;
+  const out = new Uint8Array(list.length * FAR);
+  const v = new DataView(out.buffer);
+  list.forEach((b, i) => {
+    const k = i * FAR;
+    v.setUint16(k, Math.round(b.rect.x - x0));
+    v.setUint16(k + 2, Math.round(b.rect.y - y0));
+    out[k + 4] = Math.min(255, Math.round(b.rect.w));
+    out[k + 5] = Math.min(255, Math.max(1, Math.round(b.rect.d)));
+    out[k + 6] = Math.floor((b.rect.angle / 180) * 256) % 256;
+    out[k + 7] = Math.min(255, Math.round((b.height || b.floors * b.floorH) + 1));
+    const colors = CITY_LOOKS[b.look].colors;
+    out[k + 8] = FAR_LOOKS.indexOf(b.look) * 16 + Math.max(0, colors.indexOf(b.color));
+  });
+  return out;
+}
+
+/** @returns [{ x, y, w, d, angle, h, color }] */
+export function unpackFar(bytes, meta) {
+  const [x0, y0] = meta.box;
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = [];
+  for (let k = 0; k + FAR <= bytes.length; k += FAR) {
+    const { colors } = CITY_LOOKS[FAR_LOOKS[bytes[k + 8] >> 4]];
+    out.push({ x: x0 + v.getUint16(k), y: y0 + v.getUint16(k + 2), w: bytes[k + 4], d: bytes[k + 5], angle: (bytes[k + 6] / 256) * 180, h: bytes[k + 7], color: colors[bytes[k + 8] % 16] });
+  }
+  return out;
 }
 
 /**

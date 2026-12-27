@@ -11,12 +11,13 @@ const R = 50; // ход джойстика, px
 export class WalkHUD {
   /**
    * @param host — контейнер панели 3D
-   * @param opts.handlers { exit, toggleCamera, action, jump, sit, lie, run(on), move(x, y), respawn, lock, catalog, clean(on) }
+   * @param opts.handlers { exit, toggleCamera, action, jump, fly, lift(−1 | 0 | 1), sit, lie, run(on), move(x, y), respawn, lock, catalog, clean(on) }
    * @param opts.ui() → { joystick, buttons, hints } — что оставить на экране (из настроек)
    * @param opts.panel() → разделы панели «Вид»: [{ title, items: [{ id, label, icon, on?, run }] }]
    */
-  constructor(host, { touch, handlers, ui, panel }) {
+  constructor(host, { touch, handlers, ui, panel, city = false }) {
     this.touch = touch;
+    this.city = city; // в городе нет предметов, дверей и мебели
     this.handlers = handlers;
     this.ui = ui;
     this.panelItems = panel;
@@ -25,7 +26,9 @@ export class WalkHUD {
     const btn = (cls, ic, label, tip, fn) => h('button', { class: `btn walk-btn ${cls}`, onclick: fn, 'aria-label': tip, 'data-tip': tip }, icon(ic, 18), h('span', {}, label));
     const exit = btn('walk-exit', 'close', 'Выйти', 'Выйти из прогулки (Esc)', () => hd.exit());
     this.camBtn = btn('walk-cam', 'eye', 'Из глаз', 'Вид из глаз / со спины (V)', () => hd.toggleCamera());
-    const add = btn('walk-add', 'sofa', 'Предмет', 'Поставить предмет из каталога (B)', () => hd.catalog());
+    const add = city ? null : btn('walk-add', 'sofa', 'Предмет', 'Поставить предмет из каталога (B)', () => hd.catalog());
+    this.flyBtn = btn('walk-fly', 'fly', 'Полёт', 'Летать сквозь стены / ходить (F)', () => hd.fly());
+    this.flyBtn.setAttribute('aria-pressed', 'false');
     this.lockBtn = touch ? null : btn('walk-lock', 'mouse', 'Мышь', 'Захват мыши: смотреть без зажатой кнопки (M)', () => hd.lock());
     this.viewBtn = btn('walk-view', 'settings', 'Вид', 'Убрать, что мешает: кнопки, мебель, двери', () => this.togglePanel());
     this.viewBtn.append((this.badge = h('i', { class: 'walk-badge', hidden: true })));
@@ -35,7 +38,7 @@ export class WalkHUD {
     this.panel = h('section', { class: 'walk-panel', hidden: true, 'aria-label': 'Что показывать в прогулке' });
     this.restore = h('button', { class: 'walk-restore', hidden: true, 'aria-label': 'Вернуть кнопки (H)', 'data-tip': 'Вернуть кнопки (H)', onclick: () => this.setClean(false) }, icon('eye', 20));
     this.hint = h('div', { class: 'walk-hint', hidden: true });
-    const children = [h('div', { class: 'walk-top' }, h('div', { class: 'walk-left' }, touch ? exit : null, this.status), h('div', { class: 'walk-top-btns' }, add, this.lockBtn, this.camBtn, this.viewBtn, hide, touch ? null : exit)), this.prompt, this.hint];
+    const children = [h('div', { class: 'walk-top' }, h('div', { class: 'walk-left' }, touch ? exit : null, this.status), h('div', { class: 'walk-top-btns' }, add, this.flyBtn, this.lockBtn, this.camBtn, this.viewBtn, hide, touch ? null : exit)), this.prompt, this.hint];
     if (touch) children.push(...this._touchControls());
     else children.push(...this._desktopHelp());
     children.push(this.panel, this.restore);
@@ -53,7 +56,14 @@ export class WalkHUD {
       hd.run(this.running);
     });
     this.useBtn = ab('use', 'hand', 'Действие', () => hd.action(), 'primary');
-    this.actions = h('div', { class: 'walk-actions' }, this.useBtn, this.runBtn, ab('jump', 'jump', 'Прыжок', () => hd.jump()));
+    // в полёте держат: выше и ниже
+    const lift = (name, ic, label, v) => {
+      const b = ab(name, ic, label, () => hd.lift(v));
+      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => hd.lift(0));
+      return b;
+    };
+    this.actions = h('div', { class: 'walk-actions' }, this.useBtn, this.runBtn, ab('jump', 'jump', 'Прыжок', () => hd.jump()), lift('up', 'chevronUp', 'Выше', 1), lift('down', 'chevronDown', 'Ниже', -1));
+    if (this.city) this.useBtn.remove();
     // кружок под пальцем, когда джойстик убран с экрана
     this.float = h('div', { class: 'joystick-float', hidden: true, 'aria-hidden': 'true' }, h('div', { class: 'joystick-knob' }));
     this.pad = this._joystick();
@@ -66,20 +76,21 @@ export class WalkHUD {
       ['W A S D', 'идти'],
       ['Shift', 'бег'],
       ['Пробел', 'прыжок / залезть'],
-      ['E', 'дверь, сесть, лечь'],
-      ['C', 'сесть'],
+      !this.city && ['E', 'дверь, сесть, лечь'],
+      ['C', 'сесть; в полёте — ниже'],
       ['Z', 'лечь'],
       ['V', 'вид из глаз'],
       ['R', 'в точку появления'],
+      ['F', 'полёт сквозь стены'],
       ['M', 'захват мыши'],
-      ['клик', 'выбрать предмет'],
-      ['G', 'взять выбранное'],
-      ['B', 'каталог'],
+      ['клик', this.city ? 'выбрать здание' : 'выбрать предмет'],
+      !this.city && ['G', 'взять выбранное'],
+      !this.city && ['B', 'каталог'],
       ['H', 'скрыть кнопки'],
       ['колесо', 'ближе / дальше'],
       ['Esc', 'курсор, ещё раз — выйти'],
     ];
-    this.keysEl = h('div', { class: 'walk-keys', title: 'Управление' }, ...keys.map(([k, t]) => h('span', { class: 'walk-key' }, h('kbd', {}, k), t)));
+    this.keysEl = h('div', { class: 'walk-keys', title: 'Управление' }, ...keys.filter(Boolean).map(([k, t]) => h('span', { class: 'walk-key' }, h('kbd', {}, k), t)));
     this.cross = h('div', { class: 'walk-cross', hidden: true, 'aria-hidden': 'true' });
     this._keysTimer = setTimeout(() => this.keysEl.classList.add('collapsed'), 12000);
     return [this.keysEl, this.cross];
@@ -250,6 +261,12 @@ export class WalkHUD {
     if (this.cross) this.cross.hidden = !on;
     this.lockBtn?.classList.toggle('active', on);
     this.lockBtn?.setAttribute('aria-pressed', String(on));
+  }
+
+  setFlying(on) {
+    this.el.classList.toggle('flying', on);
+    this.flyBtn.classList.toggle('active', on);
+    this.flyBtn.setAttribute('aria-pressed', String(on));
   }
 
   setCamera(firstPerson) {

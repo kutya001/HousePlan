@@ -1,4 +1,4 @@
-/** Режим «Город» в настоящем браузере: карта, правка здания, 3D, свой дом на месте здания, хранение правок. */
+/** Режим «Город» в настоящем браузере: карта, правка здания, 3D, прогулка и полёт, мини-карта, свой дом на месте здания, хранение правок. */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openApp } from '../support/browser.mjs';
@@ -6,10 +6,20 @@ import { openApp } from '../support/browser.mjs';
 let app;
 let page;
 
+const ASANBAJ = { x: 1190, y: 6177 };
+/** Карта над Асанбаем, квадраты вокруг загружены. */
+const atAsanbaj = async () => {
+  await page.waitForFunction(() => houseplan.city?.map);
+  await page.evaluate((p) => houseplan.city.map.center(p.x, p.y, 1), ASANBAJ);
+  await loaded();
+};
+const loaded = () => page.waitForFunction(() => houseplan.city.doc.tiles.size >= 2 && !houseplan.city.loading.size);
 const openCity = async () => {
   await page.evaluate(() => houseplan.openCity());
-  await page.waitForFunction(() => houseplan.city?.doc && houseplan.city.doc.tiles.size === houseplan.city.doc.meta.tiles.length);
+  await atAsanbaj();
 };
+/** 3D построило всё вокруг. */
+const settled = () => page.waitForFunction(() => houseplan.city.view?.tiles.size > 0 && houseplan.city.view.settled && !houseplan.city.loading.size, null, { timeout: 90000, polling: 200 });
 
 before(async () => {
   app = await openApp({ view: 'plan' });
@@ -19,7 +29,12 @@ after(() => app?.close());
 
 test('город открывается кнопкой, здание выбирается на карте, этажность правится и отменяется', async () => {
   await page.click('.topbar button[aria-label="Город"]');
-  await page.waitForFunction(() => houseplan.city?.doc && houseplan.city.doc.tiles.size === houseplan.city.doc.meta.tiles.length);
+  await page.waitForFunction(() => houseplan.city?.map?.overview);
+  // весь город — одной картинкой: квадраты издалека не качаем
+  await page.evaluate(() => houseplan.city.map.fit());
+  assert.equal(await page.evaluate(() => houseplan.city.map.detailed), false);
+  await atAsanbaj();
+  assert.ok((await page.evaluate(() => houseplan.city.doc.tiles.size)) < 40, 'грузится только то, что рядом');
   const at = await page.evaluate(() => {
     const { doc, map } = houseplan.city;
     const b = [...doc.byId.values()].filter((x) => x.points.length === 4 && x.floors === 9).sort((p, q) => q.area - p.area)[0];
@@ -38,7 +53,7 @@ test('город открывается кнопкой, здание выбир�
 
 test('3D города: квадраты построены, здание находится лучом, вблизи появляются подробности', async () => {
   await page.click('[data-city-mode="3d"]');
-  await page.waitForFunction(() => houseplan.city.view?.drawn > 1);
+  await settled();
   const ok = await page.evaluate(() => {
     const { view, doc } = houseplan.city;
     const b = doc.view(houseplan.city.selected);
@@ -49,9 +64,9 @@ test('3D города: квадраты построены, здание нах�
     const r = view.renderer.domElement.getBoundingClientRect();
     const hit = view.pick(r.left + r.width / 2, r.top + r.height / 2);
     view.lookAt(b.x, b.y, 80);
-    return { same: hit?.id === b.id, tiles: view.tiles.size, shells: [...view.tiles.values()].every((t) => t.shells.length > 0) };
+    return { same: hit?.id === b.id, built: view.tiles.size > 1, shells: [...view.tiles.values()].every((t) => t.ready && t.shells.length > 0) };
   });
-  assert.deepEqual(ok, { same: true, tiles: 4, shells: true });
+  assert.deepEqual(ok, { same: true, built: true, shells: true });
   await page.waitForFunction(() => houseplan.city.view.details.has(houseplan.city.selected));
 });
 
@@ -66,7 +81,9 @@ test('этажность набрали и сразу нажали кнопку:
 test('готовый дом встаёт на место здания; правка переживает закрытие города', async () => {
   const id = await page.evaluate(() => {
     const { doc } = houseplan.city;
-    const b = [...doc.byId.values()].find((x) => x.kind === 'house');
+    // ближайший к месту взгляда: далёкие от камеры дома строятся, только когда подойдёшь
+    const eye = houseplan.city.view.camera.position;
+    const b = [...doc.byId.values()].filter((x) => x.kind === 'house').sort((p, q) => Math.hypot(p.x - eye.x, p.y - eye.z) - Math.hypot(q.x - eye.x, q.y - eye.z))[0];
     doc.edit(b.id, { house: 'library:dacha-6x8' });
     return b.id;
   });
@@ -111,6 +128,108 @@ test('из здания получается проект в редакторе,
   await page.waitForFunction(() => !houseplan.city);
 });
 
+test('прогулка по городу: карта и 3D рядом, метка идёт следом, в дом не войти; полёт — сквозь стену и выше', async () => {
+  await openCity();
+  await page.click('.city-walk');
+  await page.waitForFunction(() => houseplan.city.view?.walking && houseplan.city.mode === 'split');
+  await settled();
+  const pose = () => page.evaluate(() => ({ ...houseplan.city.map.pose, h: houseplan.city.view.walk.height }));
+  await page.waitForFunction(() => houseplan.city.map.pose?.walking);
+  const a = await pose();
+  assert.ok(a.h < 1, `стоит на земле: ${a.h}`);
+  await page.keyboard.down('KeyW');
+  await page.waitForFunction((p) => Math.hypot(houseplan.city.map.pose.x - p.x, houseplan.city.map.pose.y - p.y) > 1.5, a);
+  await page.keyboard.up('KeyW');
+  // к стене многоэтажки: пешком она держит, в полёте — нет
+  const inside = await page.evaluate(() => {
+    const { doc, view } = houseplan.city;
+    const { walk } = view;
+    const b = [...doc.byId.values()].filter((x) => x.floors >= 9 && x.points.length === 4 && x.rect.fill > 0.95).sort((p, q) => q.area - p.area)[0];
+    const [p, q] = b.points;
+    const L = Math.hypot(q.x - p.x, q.y - p.y);
+    const n = { x: (q.y - p.y) / L, y: -(q.x - p.x) / L };
+    const run = (fly) => {
+      walk.toggleFly(fly);
+      walk._placeAt({ x: (p.x + q.x) / 2 + n.x * 3, y: (p.y + q.y) / 2 + n.y * 3 });
+      for (let i = 0; i < 200; i++) walk.ctrl.update(1 / 60, { x: -n.x, y: 0, z: -n.y });
+      const at = walk.ctrl.pos;
+      return (at.x - p.x) * n.x + (at.z - p.y) * n.y < 0; // за плоскостью стены
+    };
+    return [run(false), run(true)];
+  });
+  assert.deepEqual(inside, [false, true]);
+  assert.equal(await page.evaluate(() => houseplan.city.view.walk.flying), true);
+  await page.keyboard.down('Space');
+  await page.waitForFunction(() => houseplan.city.view.walk.height > 6);
+  await page.keyboard.up('Space');
+  // только 3D — на экране мини-карта, нажатие по ней переносит, высота остаётся
+  await page.evaluate(() => document.exitPointerLock?.());
+  await page.evaluate(() => houseplan.city.setMode('3d'));
+  assert.equal(await page.locator('.city-mini').isVisible(), true);
+  await page.waitForFunction(() => houseplan.city.mini.pose);
+  const b = await page.evaluate(() => ({ x: houseplan.city.view.walk.ctrl.pos.x, y: houseplan.city.view.walk.ctrl.pos.z }));
+  await page.locator('.city-mini canvas').click({ position: { x: 30, y: 30 }, force: true });
+  await page.waitForFunction((p) => Math.hypot(houseplan.city.view.walk.ctrl.pos.x - p.x, houseplan.city.view.walk.ctrl.pos.z - p.y) > 50, b);
+  assert.ok((await page.evaluate(() => houseplan.city.view.walk.height)) > 4);
+  await page.keyboard.press('KeyF');
+  assert.equal(await page.evaluate(() => houseplan.city.view.walk.flying), false);
+  await page.click('.city-walk');
+  assert.equal(await page.evaluate(() => houseplan.city.view.walking), false);
+});
+
+test('с карты издалека обратно в 3D: квадраты вокруг догружаются сами, сбой сети не оставляет дыр', async () => {
+  await page.click('[data-city-mode="3d"]');
+  await settled();
+  const was = await page.evaluate(() => houseplan.city.view.tiles.size);
+  const b = await page.evaluate(() => {
+    const c = houseplan.city;
+    const f = c.view.focus;
+    const near = [...c.doc.byId.values()].sort((p, q) => Math.hypot(p.x - f.x, p.y - f.y) - Math.hypot(q.x - f.x, q.y - f.y))[0];
+    c.select(near.id);
+    c.view.lookAt(near.x, near.y, Math.max(90, c.doc.view(near.id).rect.w * 1.6 + c.doc.view(near.id).floors * 4));
+    return near.id;
+  });
+  await settled();
+  await page.click('[data-city-mode="map"]');
+  await page.evaluate(() => houseplan.city.map.center(-9000, 0, 1));
+  await loaded();
+  await page.click('[data-city-mode="3d"]');
+  await page.waitForFunction((n) => houseplan.city.view.tiles.size >= n - 2, was);
+  assert.equal(await page.evaluate(() => houseplan.city.selected), b);
+  // один сбой: квадрат приходит со второй попытки
+  await page.evaluate(() => {
+    // запросы идут через service worker, page.route их не видит
+    const real = window.fetch;
+    window.failed = 0;
+    window.fetch = (url, ...a) => (/\/20_-?\d+\.json/.test(String(url)) && window.failed < 3 ? (window.failed++, Promise.reject(new Error('сети нет'))) : real(url, ...a));
+    houseplan.city.select(null);
+    houseplan.city.view.lookAt(20500, 0, 300);
+  });
+  await page.waitForFunction(() => [...houseplan.city.doc.tiles.keys()].filter((k) => k.startsWith('20_')).length >= 2 && !houseplan.city.failed.size);
+  assert.equal(await page.evaluate(() => window.failed), 3);
+});
+
+test('поиск места: Кант находится, карта и 3D переезжают туда', async () => {
+  await page.click('.city-bar button[aria-label="Найти место"]');
+  await page.fill('.modal input[type="search"]', 'кант');
+  await page.click('.city-place');
+  await page.waitForFunction(() => houseplan.city.view.focus.x > 15000 && [...houseplan.city.doc.tiles.keys()].some((k) => Number(k.split('_')[0]) > 15));
+  await page.click('[data-city-mode="map"]');
+  assert.ok((await page.evaluate(() => houseplan.city.map.cam.x)) > 15000);
+  await page.click('.city-bar button[aria-label="Вернуться к дому"]');
+});
+
+test('правки прежней карты Асанбая переезжают в большой город один раз', async () => {
+  const got = await page.evaluate(async () => {
+    const m = await import('./js/io/cityStore.js');
+    await m.saveCityEdits('old-map', ['q1'], { q1: { floors: 7 } });
+    const first = await m.loadCityEdits('new-map', ['old-map']);
+    await m.saveCityEdits('new-map', ['q1'], {}); // правку убрали — из старой карты она не возвращается
+    return [first, await m.loadCityEdits('new-map', ['old-map'])];
+  });
+  assert.deepEqual(got, [{ q1: { floors: 7 } }, {}]);
+});
+
 test('правки не прочитались — город не открывается пустым и ничего не затирает', async () => {
   const r = await page.evaluate(async () => {
     const get = IDBObjectStore.prototype.get;
@@ -121,7 +240,7 @@ test('правки не прочитались — город не открыв�
     const opened = !!houseplan.city;
     IDBObjectStore.prototype.get = get;
     const m = await import('./js/io/cityStore.js');
-    return { opened, other: (await m.loadCityEdits('bishkek-asanbaj')).other };
+    return { opened, other: (await m.loadCityEdits('bishkek')).other };
   });
   assert.deepEqual(r, { opened: false, other: { floors: 3 } });
 });

@@ -1,25 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
-import { CityDoc, buildingView, cityBounds, cityGround, completeBuildings, decodeTile, housePlacement, minRect, normalizeEdits, wantedTiles } from '../../js/model/city.js';
+import { CityDoc, buildingView, cityBounds, cityGround, completeBuildings, decodeTile, housePlacement, minRect, normalizeEdits, tileDistance, unpackFar, unpackHeights, wantedTiles } from '../../js/model/city.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../js/geometry/cityBuilding.js';
 import { buildingProject } from '../../js/model/cityHouse.js';
 import { pointInPolygon, polygonArea, toWorld } from '../../js/core/geometry.js';
 import { normalizeProject } from '../../js/model/project.js';
 import { checkProject } from '../../js/model/validate.js';
 import { importProject } from '../../js/io/exchange.js';
+import { CityWorld } from '../../js/view3d/city/CityWorld.js';
+import { CharacterController } from '../../js/view3d/character/CharacterController.js';
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../../cities/${f}`, import.meta.url), 'utf8'));
 const cities = read('index.json').cities;
 const id = cities[0].id;
 const meta = read(`${id}/city.json`);
+meta.heights = unpackHeights(read(`${id}/heights.json`));
+// весь город для проверки слишком велик: микрорайоны Асанбая, центр, частный сектор, Кант
+const SOME = ['0_5', '1_6', '0_0', '-3_2', '20_-3'];
 const load = (edits) => {
   const doc = new CityDoc(meta, edits);
-  for (const key of meta.tiles) doc.addTile(key, read(`${id}/${key}.json`));
+  for (const key of SOME) doc.addTile(key, read(`${id}/${key}.json`));
   return doc;
 };
 const doc = load();
-const all = meta.tiles.flatMap((k) => doc.views(k));
+const all = SOME.flatMap((k) => doc.views(k));
+// геометрию проверяем на каждом десятом доме частного сектора и на всех остальных
+const shown = all.filter((b, i) => b.tile !== '-3_2' || i % 10 === 0);
 const ground = (x, y) => cityGround(meta, x, y);
 
 test('карты городов: файлы на месте, здания лежат в своих квадратах, источник указан', () => {
@@ -27,10 +34,17 @@ test('карты городов: файлы на месте, здания леж
     const m = read(`${c.id}/city.json`);
     assert.equal(m.id, c.id);
     assert.match(m.source.text, /OpenStreetMap/);
-    assert.equal(m.heights.dm.length, m.heights.nx * m.heights.ny);
+    const { near, far } = unpackHeights(read(`${c.id}/heights.json`));
+    for (const g of [near, far]) {
+      assert.equal(g.z.length, g.nx * g.ny);
+      assert.ok(g.z.every((z) => Number.isFinite(z) && z > -1000 && z < 6000));
+    }
+    assert.ok(m.places.length > 0);
+    for (const f of ['overview.webp', 'far.bin']) assert.ok(existsSync(new URL(`../../cities/${c.id}/${f}`, import.meta.url)), f);
     for (const k of m.tiles) assert.ok(existsSync(new URL(`../../cities/${c.id}/${k}.json`, import.meta.url)), k);
   }
-  assert.ok(all.length > 250);
+  assert.ok(all.length > 3000);
+  assert.ok(meta.tiles.length > 1500 && meta.buildings > 400000);
   assert.equal(new Set(all.map((b) => b.id)).size, all.length, 'id повторяются');
   for (const b of all) {
     const t = doc.tiles.get(b.tile);
@@ -60,7 +74,7 @@ test('прямоугольник вокруг повёрнутого дома: �
 test('неизвестная этажность — как у похожих соседей и помечена; известная не меняется', () => {
   const at = (id, x, floors) => ({ id, x, y: 0, area: 900, floors, height: 0, kind: '', rect: { w: 75, d: 12, fill: 1 } });
   const list = completeBuildings([at('a', 0, 9), at('b', 60, 9), at('c', 120, 5), at('x', 30, 0), at('far', 5000, 0)]);
-  assert.deepEqual(list.map((b) => b.floors), [9, 9, 5, 9, 5]);
+  assert.deepEqual(list.map((b) => b.floors), [9, 9, 5, 9, 1]);
   assert.deepEqual(list.map((b) => b.floorsGuess), [false, false, false, true, true]);
   assert.equal(list[3].kind, 'apartments');
   assert.ok(all.every((b) => b.floors >= 1 && b.floors <= 40));
@@ -82,13 +96,20 @@ test('правки: применяются поверх карты, отменя
   d.undo();
   assert.equal(d.view(b.id).floors, b.floors);
   assert.equal(d.canUndo, false);
+  // отмена называет только изменённое здание: остальные записали бы поверх правок соседней вкладки
+  d.edit(b.id, { floors: 3 });
+  const other = all.find((x) => x.id !== b.id);
+  d.edit(other.id, { floors: 4 });
+  seen.length = 0;
+  d.undo();
+  assert.deepEqual(seen, [[other.id]]);
   const bad = normalizeEdits(JSON.parse('{"a":{"floors":500,"kind":"toString","color":"red","house":"http://x"},"__proto__":{"floors":2},"b":{"kind":"zzz"},"c d":{"floors":3}}'));
   assert.deepEqual(bad, { a: { floors: 60 } });
   assert.deepEqual(normalizeEdits([1]), {});
 });
 
 test('здания в 3D: без NaN, стены смотрят наружу, крыша — вверх, всё в габаритах дома', () => {
-  for (const b of all) {
+  for (const b of shown) {
     const { low, top } = buildingLevels(b, ground);
     const s = buildingShell(b, ground);
     const d = buildingDetails(b, ground);
@@ -97,12 +118,19 @@ test('здания в 3D: без NaN, стены смотрят наружу, к
       assert.equal(t.pos.length, t.col.length);
       assert.equal((t.pos.length / 3) * 2, t.uv.length);
       const box = { x0: Math.min(...b.points.map((p) => p.x)), x1: Math.max(...b.points.map((p) => p.x)), y0: Math.min(...b.points.map((p) => p.y)), y1: Math.max(...b.points.map((p) => p.y)) };
-      const extra = pad + (t === s.plain ? b.rect.w * 0.2 : 0); // крыша — по прямоугольнику вокруг дома
+      if (t === s.plain) {
+        // скатная крыша — по прямоугольнику вокруг дома
+        const r = b.rect;
+        for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const c = toWorld({ x: (u * r.w) / 2, y: (v * r.d) / 2 }, r.x, r.y, r.angle);
+          Object.assign(box, { x0: Math.min(box.x0, c.x), x1: Math.max(box.x1, c.x), y0: Math.min(box.y0, c.y), y1: Math.max(box.y1, c.y) });
+        }
+      }
       for (let i = 0; i < t.pos.length; i += 9) {
         const [ax, ay, az, bx, by, bz, cx, cy, cz] = t.pos.slice(i, i + 9);
         assert.ok([ax, ay, az, bx, by, bz, cx, cy, cz, ...t.nor.slice(i, i + 3)].every(Number.isFinite), b.id);
         for (const [x, y, z] of [[ax, ay, az], [bx, by, bz], [cx, cy, cz]]) {
-          assert.ok(x > box.x0 - extra && x < box.x1 + extra && z > box.y0 - extra && z < box.y1 + extra, `${b.id} вышел за контур`);
+          assert.ok(x > box.x0 - pad && x < box.x1 + pad && z > box.y0 - pad && z < box.y1 + pad, `${b.id} вышел за контур`);
           assert.ok(y >= low - 2 && y <= top + over, `${b.id} по высоте`);
         }
         // порядок вершин и нормаль согласны — иначе грань видно только изнутри
@@ -121,22 +149,60 @@ test('здания в 3D: без NaN, стены смотрят наружу, к
   }
 });
 
-test('район лёгкий: коробки всего района — меньше одного особняка, подробности дома — в пределах', () => {
-  let tris = 0;
-  let most = 0;
-  for (const b of all) {
-    const s = buildingShell(b, ground);
-    tris += (s.wall.pos.length + s.plain.pos.length) / 9;
-    most = Math.max(most, buildingDetails(b, ground).pos.length / 9);
+test('город лёгкий: самый плотный квадрат в простом виде — меньше особняка, подробности дома — в пределах', () => {
+  const tris = (key, simple) => doc.views(key).reduce((n, b) => {
+    const s = buildingShell(b, ground, { simple });
+    return n + (s.wall.pos.length + s.plain.pos.length) / 9;
+  }, 0);
+  assert.ok(tris('-3_2', true) < 45000, `просто: ${tris('-3_2', true)}`);
+  assert.ok(tris('-3_2', false) < 90000, `подробно: ${tris('-3_2', false)}`);
+  for (const b of shown) {
+    const n = buildingDetails(b, ground).pos.length / 9;
+    assert.ok(n < 40000, `${b.id}: ${n}`);
   }
-  assert.ok(tris < 60000, `коробки: ${tris}`);
-  assert.ok(most < 40000, `подробности: ${most}`);
+});
+
+test('дальние здания: далеко видны все высотки, на своих местах и своей высоты', () => {
+  const far = unpackFar(new Uint8Array(readFileSync(new URL(`../../cities/${id}/far.bin`, import.meta.url))), meta);
+  assert.ok(far.length > 10000);
+  for (const b of all.filter((x) => x.floors >= 5)) {
+    const f = far.find((q) => Math.hypot(q.x - b.rect.x, q.y - b.rect.y) < 3);
+    assert.ok(f, `${b.id} не виден издалека`);
+  }
+});
+
+test('по городу: в дом не войти, сквозь стену — только в полёте; камера не заходит в стену', () => {
+  const b = shown.filter((x) => x.floors >= 9 && x.points.length === 4 && x.look !== 'canopy').sort((p, q) => q.area - p.area)[0];
+  const run = (fly) => {
+    const world = new CityWorld(doc, ground);
+    const [p, q] = b.points;
+    const L = Math.hypot(q.x - p.x, q.y - p.y);
+    const out = { x: (q.y - p.y) / L, y: -(q.x - p.x) / L }; // наружу: обход контура по часовой стрелке в осях плана
+    const at = { x: (p.x + q.x) / 2 + out.x * 3, y: (p.y + q.y) / 2 + out.y * 3 };
+    assert.equal(pointInPolygon(at, b.points), false);
+    assert.equal(world.focus(at.x, at.y), true);
+    assert.equal(world.focus(at.x + 1, at.y), false);
+    const c = new CharacterController(world);
+    c.place(at.x, at.y, ground(at.x, at.y) + 1);
+    assert.ok(Math.abs(c.pos.y - ground(at.x, at.y)) < 0.4, 'стоит на земле');
+    if (fly) c.setFlying(true);
+    for (let t = 0; t < 4; t += 1 / 60) c.update(1 / 60, { x: -out.x, y: 0, z: -out.y });
+    const eye = { x: at.x, y: ground(at.x, at.y) + 1.6, z: at.y };
+    assert.ok(world.clear(eye, { x: -out.x, y: 0, z: -out.y }, 20) < 3.1);
+    assert.equal(world.clear({ ...eye, y: eye.y + 200 }, { x: -out.x, y: 0, z: -out.y }, 20), 20);
+    assert.equal(world.clear(eye, { x: -out.x, y: 0, z: -out.y }, 5, { groundOnly: true }) > 3.1, true, 'в полёте стена камеру не держит');
+    return pointInPolygon({ x: c.pos.x, y: c.pos.z }, b.points);
+  };
+  assert.equal(run(false), false);
+  assert.equal(run(true), true);
 });
 
 test('деревья — не в домах и не на проезжей части', () => {
   for (const t of doc.tiles.values()) {
     const list = cityTrees(t);
     assert.ok(list.length > 50 && list.length <= 700, `${t.key}: ${list.length}`);
+    const part = { x: t.x, y: t.y, size: t.size / 2 };
+    for (const p of cityTrees(t, 200, part)) assert.ok(p.x >= part.x && p.y >= part.y && p.x <= part.x + part.size && p.y <= part.y + part.size, 'дерево чужой четверти');
     for (const p of list) {
       assert.ok(!t.buildings.some((b) => pointInPolygon(p, b.points)), 'дерево в доме');
       for (const r of t.roads) {
@@ -153,13 +219,18 @@ test('деревья — не в домах и не на проезжей час
 
 test('земля и квадраты: высота плавная, за краем не обрывается; грузится только нужное', () => {
   const b = cityBounds(meta);
-  assert.deepEqual(b, { minX: -500, minY: -500, maxX: 500, maxY: 500 });
-  assert.equal(ground(-5000, 0), ground(-500, 0));
-  for (let x = -500; x < 500; x += 10) assert.ok(Math.abs(ground(x, 33) - ground(x + 10, 33)) < 1.5);
-  assert.ok(ground(0, 500) > ground(0, -500), 'к горам, на юг, земля выше');
+  assert.deepEqual(b, { minX: -30000, minY: -12000, maxX: 30000, maxY: 20000 });
+  for (let x = -2000; x < 2000; x += 10) assert.ok(Math.abs(ground(x, 33) - ground(x + 10, 33)) < 1.5);
+  // край подробного рельефа и дальние горы сходятся без обрыва
+  for (let x = b.minX; x < b.maxX; x += 500) assert.ok(Math.abs(ground(x, b.maxY - 1) - ground(x, b.maxY + 1)) < 25, `уступ у ${x}`);
+  assert.ok(ground(0, 10000) > ground(0, 0) + 50, 'к горам, на юг, земля выше');
+  assert.ok(ground(0, 35000) > 1500, 'горы на юге');
+  assert.ok(Number.isFinite(ground(-500000, 0)));
   assert.deepEqual(wantedTiles(meta, 400, 400, 50), ['0_0']);
   assert.equal(wantedTiles(meta, 0, 0, 10).length, 4);
-  assert.deepEqual(wantedTiles(meta, 9000, 0, 100), []);
+  assert.deepEqual(wantedTiles(meta, 90000, 0, 100), []);
+  assert.equal(tileDistance(meta, '0_0', 500, 500), 0);
+  assert.equal(tileDistance(meta, '0_0', 1300, 500), 300);
 });
 
 test('проект из здания: стены по контуру, этажи и окна; встаёт обратно на своё место', () => {

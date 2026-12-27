@@ -3,7 +3,7 @@
  * и на земле в 3D (текстурой, поэтому слои не мерцают). Холст уже настроен на метры города.
  */
 
-const AREA = { yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691' };
+const AREA = { field: '#a9a87c', yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691' };
 export const GROUND = '#9aa582';
 const ASPHALT = '#7a7975';
 const WALK = '#c3bfb5';
@@ -16,14 +16,17 @@ function trace(ctx, points, close = false) {
   if (close) ctx.closePath();
 }
 
-/** @param pixel — метров в точке экрана: тонкое не рисуем, когда его всё равно не видно */
-export function drawCityGround(ctx, tile, pixel = 0.25) {
+/**
+ * @param pixel — метров в точке экрана: тонкое не рисуем, когда его всё равно не видно
+ * @param part { x, y, size } — нужный кусок квадрата; без него — весь
+ */
+export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
   ctx.save();
   ctx.beginPath();
-  ctx.rect(tile.x, tile.y, tile.size, tile.size);
+  ctx.rect(part.x, part.y, part.size, part.size);
   ctx.clip();
   ctx.fillStyle = GROUND;
-  ctx.fillRect(tile.x, tile.y, tile.size, tile.size);
+  ctx.fillRect(part.x, part.y, part.size, part.size);
   for (const a of tile.areas) {
     ctx.fillStyle = AREA[a.kind] || GROUND;
     trace(ctx, a.points, true);

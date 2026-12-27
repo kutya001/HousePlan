@@ -42,9 +42,15 @@ export class CollisionWorld {
   constructor(project, { doorPassable = () => false, skip = () => false } = {}) {
     this.solids = [];
     this.pools = [];
+    this.pits = [];
+    this.levels = [];
+    this.roofs = [];
+    this.terrain = null;
+    this.groundId = null;
+    this.minY = 0;
     this.doorPassable = doorPassable;
     this.skip = skip;
-    this.build(project);
+    if (project) this.build(project); // без проекта — мир города: тела собирает CityWorld
   }
 
   _add(poly, y0, y1, info = {}) {

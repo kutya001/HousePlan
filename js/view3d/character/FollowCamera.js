@@ -33,6 +33,7 @@ export class FollowCamera {
     this.yaw = 0; // куда смотрит камера (как yaw персонажа)
     this.pitch = 0.42; // вниз — положительный
     this.dist = 3.8;
+    this.maxDist = MAX_DIST;
     this.curDist = 3.8;
     this.firstPerson = false;
     this.pivot = new THREE.Vector3();
@@ -67,7 +68,7 @@ export class FollowCamera {
       this.firstPerson = true;
       this.dist = MIN_DIST;
     }
-    this.dist = Math.min(MAX_DIST, this.dist);
+    this.dist = Math.min(this.maxDist, this.dist);
   }
 
   /** Направление «вперёд» камеры в плане. */
@@ -96,7 +97,8 @@ export class FollowCamera {
 
   /**
    * @param head — мировая точка головы манекена; eye — глаз
-   * @param obstacles — сетки сцены рядом с манекеном: стены между ним и камерой
+   * @param obstacles — сетки сцены рядом с манекеном: стены между ним и камерой;
+   *   функция (точка, направление, даль) → сколько метров свободно — в городе
    */
   update(dt, head, eye, obstacles) {
     const cam = this.camera;
@@ -114,6 +116,10 @@ export class FollowCamera {
     const dir = this._dir.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp).normalize();
     let want = this.dist;
     const fade = new Set();
+    if (typeof obstacles === 'function') {
+      want = Math.max(0.35, obstacles(piv, dir, want));
+      obstacles = null;
+    }
     if (obstacles) {
       this._ray.set(piv, dir);
       this._ray.far = want + 0.2;
@@ -129,7 +135,7 @@ export class FollowCamera {
           if (!m.material?.transparent || m.material.userData.fadedFrom) fade.add(m);
           continue;
         }
-        if (m.material?.transparent) continue;
+        if (this.through || m.material?.transparent) continue;
         want = Math.max(0.35, h.distance - 0.22);
         break;
       }
@@ -145,6 +151,9 @@ export class FollowCamera {
     // к препятствию — сразу (чтобы не заглянуть за перекрытие), от него — плавно
     this.curDist = want < this.curDist ? want : this.curDist + (want - this.curDist) * Math.min(1, dt * 2.5);
     cam.position.copy(piv).addScaledVector(dir, this.curDist);
+    // в полёте перекрытия не держат — но под землю камера не уходит, пока сам манекен над ней
+    const floor = this.floorAt?.(cam.position.x, cam.position.z) + 0.3;
+    if (floor < piv.y) cam.position.y = Math.max(cam.position.y, floor);
     cam.lookAt(piv);
     // стены, закрывающие туловище и ноги, тоже делаем прозрачными
     if (obstacles) {

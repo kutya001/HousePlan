@@ -292,7 +292,7 @@ function mode({ selection = [], project = createEmptyProject() } = {}) {
   m.active = true;
   m.keyFocus = true;
   m.cam = new FollowCamera(new THREE.PerspectiveCamera());
-  for (const k of ['action', 'sit', 'lie', 'toggleCamera', 'respawn', 'stop', 'openCatalog', 'toggleLock']) m[k] = () => calls.push(k);
+  for (const k of ['action', 'sit', 'lie', 'toggleCamera', 'respawn', 'stop', 'openCatalog', 'toggleLock', 'toggleFly']) m[k] = () => calls.push(k);
   return { m, calls };
 }
 const key = (code, more = {}) => ({ code, ...more });
@@ -328,8 +328,33 @@ test('прогулка: клавиши действий; удержание не
   assert.equal(m._input().jump, true);
   assert.equal(m._input().jump, false, 'прыжок — один раз на нажатие');
   for (const c of ['KeyF', 'KeyB', 'KeyG']) assert.equal(m.keyDown(key(c)), true, `${c} включил бы инструмент плана`);
+  assert.ok(calls.includes('toggleFly'), 'F — полёт');
   assert.equal(m.keyDown(key('KeyZ', { ctrlKey: true })), false, 'Ctrl+Z — отмена, не «лечь»');
   assert.equal(m.keyDown(key('Delete')), false, 'Delete — правке');
+});
+
+test('прогулка: в полёте стены не мешают, высоту держит; выключили — падает на пол и стены снова твёрдые', () => {
+  const { p, lvl } = empty();
+  p.walls.push(createWall(lvl, { x: -5, y: 2 }, { x: 5, y: 2 }));
+  const c = hero(p, 0, 0);
+  hold(c, { z: 1 }, 3);
+  assert.ok(c.pos.z < 2, 'пешком сквозь стену не проходит');
+  c.setFlying(true);
+  hold(c, { z: 1 }, 2);
+  assert.ok(c.pos.z > 3, `сквозь стену: ${c.pos.z}`);
+  hold(c, { y: 1 }, 1);
+  const y = c.pos.y;
+  assert.ok(y > 1.5, `поднялся на ${y}`);
+  hold(c, {}, 1);
+  assert.ok(Math.abs(c.pos.y - y) < 0.6, 'висит на месте');
+  hold(c, { y: -1 }, 20);
+  assert.ok(c.pos.y > -50 && Number.isFinite(c.pos.y));
+  c.setFlying(false);
+  c.place(0, 4, 3);
+  hold(c, {}, 2);
+  assert.ok(Math.abs(c.pos.y) < 0.2, `стоит на земле: ${c.pos.y}`);
+  hold(c, { z: -1 }, 3);
+  assert.ok(c.pos.z > 2, 'стена снова держит');
 });
 
 test('прогулка: R поворачивает выделенное, окно без фокуса отпускает клавиши, клавиши у плана — плану', () => {
@@ -384,6 +409,17 @@ test('прогулка: камера не переворачивается и н
   assert.equal(cam.firstPerson, true);
   cam.zoom(1.15);
   assert.equal(cam.firstPerson, false);
+});
+
+test('прогулка: в полёте камера не уходит под землю, если смотреть снизу вверх', () => {
+  const cam = new FollowCamera(new THREE.PerspectiveCamera());
+  cam.pitch = -0.6;
+  cam.dist = 6;
+  cam.through = true;
+  cam.floorAt = () => 0;
+  const head = new THREE.Vector3(0, 1.7, 0);
+  for (let i = 0; i < 120; i++) cam.update(DT, head, head, null);
+  assert.ok(cam.camera.position.y >= 0.3 - 1e-9, `камера на ${cam.camera.position.y}`);
 });
 
 test('прогулка: по картине, зеркалу и вешалке на стене не «спотыкается»', () => {

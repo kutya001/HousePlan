@@ -1,6 +1,6 @@
 /**
- * Режим «Город» поверх редактора дома: карта и 3D района, карточка выбранного здания,
- * подгрузка квадратов вокруг того места, куда смотрят.
+ * Режим «Город» поверх редактора дома: карта, 3D или оба рядом, мини-карта, прогулка и полёт,
+ * карточка выбранного здания, подгрузка квадратов вокруг того места, куда смотрят.
  */
 import { h, icon, clear } from './dom.js';
 import { openMenu } from './ContextMenu.js';
@@ -8,10 +8,13 @@ import { openModal } from './feedback.js';
 import { onBack } from './dismiss.js';
 import { CityDoc, CITY_KINDS, CITY_LOOKS, MAX_FLOORS, wantedTiles } from '../model/city.js';
 import { buildingProject, MAX_PROJECT_FLOORS } from '../model/cityHouse.js';
-import { cityEditsFile, loadCityEdits, loadCityHouse, loadCityIndex, loadCityMeta, loadCityTile, readCityEdits, saveCityEdits, saveCityHouse } from '../io/cityStore.js';
+import { cityEditsFile, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityTile, readCityEdits, saveCityEdits, saveCityHouse } from '../io/cityStore.js';
 import { CityMap2D, FLOOR_SCALE } from '../editor/CityMap2D.js';
 
 const KEEP = 1.6; // квадрат забываем, когда он дальше радиуса показа во столько раз
+const STREETS = ['primary', 'secondary', 'tertiary', 'residential']; // проезды и дорожки ведут во дворы и к стенам
+const RETRY = 8000; // мс: не загрузился квадрат — пробуем снова сами
+const AT_ONCE = 6; // квадратов грузим одновременно: ближние — первыми, а при полёте очередь меняется
 const nf = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 const floorsWord = (n) => {
   const t = n % 100;
@@ -26,7 +29,8 @@ export class CityScreen {
     this.mode = 'map';
     this.selected = null;
     this.loading = new Map();
-    this.failed = new Set();
+    this.failed = new Map(); // квадрат → когда не загрузился
+    this.looks = {}; // откуда смотрят карта и 3D: { map, view } → { x, y, radius }
     this._render();
   }
 
@@ -35,11 +39,14 @@ export class CityScreen {
     this.titleEl = h('strong', { class: 'city-title' }, 'Город');
     this.undoBtn = btn('undo', 'Отменить правку города', () => this.doc?.undo(), { disabled: true });
     this.nightBtn = btn('moon', 'Вечер', () => this._night(), { 'aria-pressed': 'false', hidden: true });
-    this.modeBtns = [['map', 'plan', 'Карта'], ['3d', 'cube', '3D']].map(([id, ic, label]) =>
-      h('button', { class: 'seg-btn', dataset: { cityMode: id }, onclick: () => this.setMode(id) }, icon(ic, 18), h('span', { class: 'seg-label' }, label)),
+    this.modeBtns = [['map', 'plan', 'Карта'], ['split', 'split', 'Карта и 3D'], ['3d', 'cube', '3D']].map(([id, ic, label]) =>
+      h('button', { class: 'seg-btn', 'aria-label': label, dataset: { cityMode: id }, onclick: () => this.setMode(id) }, icon(ic, 18), h('span', { class: 'seg-label' }, label)),
     );
-    this.mapHost = h('div', { class: 'city-host' });
-    this.host3d = h('div', { class: 'city-host', hidden: true });
+    this.walkBtn = h('button', { class: 'btn city-walk', 'aria-pressed': 'false', onclick: () => this.toggleWalk() }, icon('person', 18), h('span', { class: 'seg-label' }, 'Прогулка'));
+    this.miniHost = h('div', { class: 'city-mini', hidden: true });
+    this.followBtn = h('button', { class: 'btn city-follow', hidden: true, onclick: () => this.map?.setFollow(true) }, icon('pin', 18), 'Где я');
+    this.mapHost = h('div', { class: 'city-host city-map' }, this.followBtn);
+    this.host3d = h('div', { class: 'city-host city-3d', hidden: true }, this.miniHost);
     this.status = h('div', { class: 'city-status', role: 'status' }, 'Загружаю карту…');
     this.source = h('div', { class: 'city-source' });
     this.legend = h(
@@ -51,7 +58,7 @@ export class CityScreen {
     this.card = h('aside', { class: 'city-card', 'aria-label': 'Здание', hidden: true });
     this.root = h(
       'div',
-      { class: 'city-screen', id: 'city-screen', role: 'dialog', 'aria-label': 'Город' },
+      { class: 'city-screen', id: 'city-screen', role: 'dialog', 'aria-label': 'Город', dataset: { mode: 'map' } },
       h(
         'header',
         { class: 'city-bar' },
@@ -60,7 +67,9 @@ export class CityScreen {
         h('div', { class: 'city-gap' }),
         this.undoBtn,
         this.nightBtn,
-        btn('fit', 'Показать весь район', () => (this.mode === '3d' ? this.view?.frame() : this.map?.fit())),
+        btn('search', 'Найти место', () => this._places()),
+        btn('fit', 'Показать весь город', () => this._fit(), { class: 'icon-btn city-fit' }),
+        this.walkBtn,
         h('div', { class: 'seg', role: 'group', 'aria-label': 'Карта или 3D' }, this.modeBtns),
         btn('menu', 'Меню города', (e) => this._menu(e.currentTarget)),
       ),
@@ -80,6 +89,11 @@ export class CityScreen {
     this._onKey = (e) => {
       if (this.app.modalOpen || e.defaultPrevented || document.querySelector('.ctx-menu')) return;
       const typing = e.target.closest?.('input, select, textarea');
+      // в прогулке клавиши — манекену; Escape сначала закрывает карточку
+      if (this.view?.walking && !typing && !(e.key === 'Escape' && this.selected && !this.view.walk.locked) && this.view.walk.keyDown(e)) {
+        e.preventDefault();
+        return;
+      }
       if (e.key === 'Escape') {
         e.preventDefault(); // иначе тот же Escape закроет и город
         if (typing) typing.blur();
@@ -90,44 +104,157 @@ export class CityScreen {
         this.doc?.undo();
       }
     };
+    this._onKeyUp = (e) => this.view?.walk.keyUp(e);
+    this._onBlur = () => this.view?.walk.releaseInput();
+    this._onOnline = () => this.doc && this._retry();
   }
 
   async open() {
     document.body.append(this.root);
     document.getElementById('app').inert = true; // под городом ничего не нажать и не сфокусировать
     document.addEventListener('keydown', this._onKey);
+    document.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+    window.addEventListener('online', this._onOnline);
     this._forgetBack = onBack(this.app, () => this.app.closeCity());
     const entry = (await loadCityIndex())[0];
     if (!entry) throw new Error('в папке cities нет карт');
-    const [meta, edits] = await Promise.all([loadCityMeta(entry.id), loadCityEdits(entry.id)]);
+    const meta = await loadCityMeta(entry.id);
+    const edits = await loadCityEdits(entry.id, meta.replaces);
     // правки не прочитались — город не открываем: иначе новые легли бы поверх сохранённых
     if (this.disposed) return;
     this.doc = new CityDoc(meta, edits);
     this.doc.onChange = (ids) => this._changed(ids);
     this.titleEl.textContent = meta.name;
     this.source.textContent = meta.source.text;
-    this.map = new CityMap2D(this.mapHost, this.doc, { select: (id) => this.select(id), moved: (v) => this._stream(v) });
-    this.map.resize();
+    this.map = new CityMap2D(this.mapHost, this.doc, {
+      select: (id) => this.select(id),
+      moved: (v) => this.mode !== '3d' && this._stream('map', v),
+      go: (p) => this._go(p),
+      follow: (on) => this._syncFollow(on),
+    });
+    this.mini = new CityMap2D(this.miniHost, this.doc, { select: () => {}, moved: () => {}, go: (p) => this._go(p) }, { mini: true });
+    this._overview = loadCityOverview(entry.id)
+      .then((img) => {
+        this.map.overview = this.mini.overview = img;
+        this.map.draw();
+        return img;
+      })
+      .catch((err) => console.warn('Общий вид города не загрузился', err));
     await this.setMode('map');
+  }
+
+  /** Перелететь в точку карты: 3D — туда же; без 3D карта просто приближается. */
+  _go({ x, y }) {
+    if (this.mode === 'map') this.map.center(x, y);
+    else this.view?.lookAt(x, y, Math.min(700, Math.max(160, this.view.focus.dist)));
+  }
+
+  _fit() {
+    if (this.mode !== '3d') this.map?.fit();
+    if (this.mode !== 'map') this.view?.frame();
+  }
+
+  _syncFollow(on = this.map?.follow) {
+    this.followBtn.hidden = this.mode !== 'split' || !!on;
+  }
+
+  /** Пойти по городу манекеном или закончить прогулку. */
+  async toggleWalk() {
+    if (this.view?.walking) return this.view.walk.stop();
+    if (!this.doc) return;
+    const b = this.selected && this.doc.view(this.selected);
+    // с карты — туда, что на ней в середине; из 3D — туда, куда смотрим
+    const at = b ? { x: b.rect.x, y: b.rect.y } : this.mode === 'map' ? { x: this.map.cam.x, y: this.map.cam.y } : null;
+    if (this.mode === 'map') await this.setMode(this.app.state.isPhone ? '3d' : 'split');
+    await this._viewLoading;
+    // пока 3D собиралось, могли вернуться на карту, закрыть город или нажать ещё раз
+    if (!this.view || this.disposed || this.mode === 'map' || this.view.walking) return;
+    this.select(null);
+    this.view.startWalk(at && this._street(at));
+  }
+
+  /** Ближайшая улица к точке: выходить лучше на неё, а не в чужой двор, и смотреть вдоль неё (yaw). */
+  _street(p) {
+    let best = { d: 200, ...p };
+    for (const key of wantedTiles(this.doc.meta, p.x, p.y, 200)) {
+      for (const r of this.doc.tiles.get(key)?.roads || []) {
+        if (!STREETS.includes(r.cls)) continue;
+        r.points.forEach((q, i) => {
+          const d = Math.hypot(q.x - p.x, q.y - p.y);
+          const n = r.points[i + 1] || r.points[i - 1];
+          if (d < best.d) best = { d, x: q.x, y: q.y, yaw: Math.atan2(n.x - q.x, n.y - q.y) };
+        });
+      }
+    }
+    return best;
+  }
+
+  /** Поиск города, села или микрорайона. */
+  _places() {
+    if (!this.doc) return;
+    const list = h('div', { class: 'city-places' });
+    const fill = (text) => {
+      const q = text.trim().toLowerCase().replaceAll('ё', 'е');
+      clear(list);
+      const found = this.doc.meta.places.filter((p) => p.n.toLowerCase().replaceAll('ё', 'е').includes(q)).slice(0, 60);
+      list.append(
+        ...found.map((p) =>
+          h(
+            'button',
+            {
+              class: 'city-place',
+              onclick: () => {
+                modal.close();
+                this.map.setFollow(false);
+                this.map.center(p.x, p.y, p.k === 'town' ? 0.35 : 0.8);
+                if (this.mode !== 'map') this.view?.lookAt(p.x, p.y, p.k === 'town' ? 900 : 450);
+              },
+            },
+            h('strong', {}, p.n),
+            h('span', { class: 'muted small' }, p.p ? `${nf.format(p.p)} жителей` : p.k === 'town' ? 'населённый пункт' : 'район'),
+          ),
+        ),
+      );
+      if (!found.length) list.append(h('p', { class: 'muted' }, 'Такого места на карте нет'));
+    };
+    const input = h('input', { type: 'search', placeholder: 'Кант, Асанбай, Чон-Арык…', 'aria-label': 'Название', oninput: (e) => fill(e.target.value) });
+    const modal = openModal(this.app, { title: 'Найти место', content: h('div', {}, input, list) });
+    fill('');
+    if (!this.app.state.coarse) input.focus();
   }
 
   async setMode(mode) {
     if (!this.doc) return;
+    const was = this.mode;
     this.mode = mode;
-    const three = mode === '3d';
+    const three = mode !== 'map';
+    this.root.dataset.mode = mode;
     for (const b of this.modeBtns) {
       b.classList.toggle('active', b.dataset.cityMode === mode);
       b.setAttribute('aria-pressed', String(b.dataset.cityMode === mode));
     }
-    this.mapHost.hidden = three;
-    this.legend.hidden = three;
+    this.mapHost.hidden = mode === '3d';
+    this.legend.hidden = mode !== 'map';
     this.host3d.hidden = !three;
+    this.miniHost.hidden = mode !== '3d';
     this.nightBtn.hidden = !three;
+    this.map.follow = true;
+    this._syncFollow(true);
+    delete this.looks[three ? (mode === '3d' ? 'map' : '') : 'view'];
     if (!three) {
+      this.view?.walk.stop();
       this.view?.setVisible(false);
+      this.map.setPose(null);
+      if (was !== 'map' && this.view) {
+        // карта — на том же месте, куда смотрели в 3D
+        const f = this.view.focus;
+        this.map.center(f.x, f.y, Math.min(3, 700 / f.dist));
+      }
       this.map.resize();
       return;
     }
+    const { cam } = this.map;
     if (!this.view && !this._viewLoading) {
       this.status.hidden = false;
       this.status.textContent = 'Собираю 3D…';
@@ -136,17 +263,24 @@ export class CityScreen {
           if (this.disposed) return;
           const s = this.app.state;
           this.view = new CityView3D(this.host3d, this.doc, {
+            app: this.app,
             quality: s.settings.quality || 'medium',
             coarse: s.coarse,
             loadHouse: loadCityHouse,
             on: {
               select: (id) => this.select(id),
-              moved: (v) => this._stream(v),
+              moved: (v) => this._stream('view', v),
+              pose: (p) => this._pose(p),
+              walk: (on) => this._walkChanged(on),
               houseFailed: (id, err) => this.app.toast(`Дом не встал на место: ${err.message}`, 'warn'),
             },
           });
           this.view.sync();
           this.view.select(this.selected);
+          this._overview.then((overview) => this.view?.setFar({ overview }));
+          loadCityFar(this.doc.meta)
+            .then((buildings) => this.view?.setFar({ buildings }))
+            .catch((err) => console.warn('Дальние здания не загрузились', err));
         })
         .catch((err) => {
           if (this.disposed) return;
@@ -160,43 +294,82 @@ export class CityScreen {
         });
     }
     await this._viewLoading;
-    if (!this.view || this.mode !== '3d') return;
+    if (!this.view || this.mode === 'map') return;
     const b = this.selected && this.doc.view(this.selected);
-    if (b) this.view.lookAt(b.x, b.y, Math.max(90, b.rect.w * 1.6 + b.floors * 4));
+    if (was === 'map') {
+      if (b) this.view.lookAt(b.x, b.y, Math.max(90, b.rect.w * 1.6 + b.floors * 4));
+      else this.view.lookAt(cam.x, cam.y, Math.min(9000, Math.max(200, 600 / cam.k)));
+    }
     this.view.setVisible(true);
+    this.view.resize();
+    if (this.mode === 'split') {
+      const f = this.view.focus;
+      this.map.resize();
+      this.map.center(f.x, f.y, Math.max(cam.k, 0.3));
+    } else this.mini.resize();
   }
 
-  /** Подгрузить квадраты вокруг взгляда и забыть далёкие. */
-  _stream({ x, y, radius }) {
+  /** Камера или манекен сдвинулись: метка на карте и мини-карте. */
+  _pose(p) {
+    if (this.disposed) return;
+    if (this.mode === 'split') this.map.setPose(p);
+    else if (this.mode === '3d') this.mini.setPose(p);
+  }
+
+  _walkChanged(on) {
+    if (this.disposed) return;
+    this.walkBtn.setAttribute('aria-pressed', String(on));
+    this.root.classList.toggle('walking', on);
+  }
+
+  /** Подгрузить квадраты вокруг взгляда карты или 3D и забыть далёкие от обоих. */
+  _stream(who, look) {
     if (this.disposed) return;
     const { meta, tiles } = this.doc;
-    this._look = { x, y, radius };
-    const far = new Set(wantedTiles(meta, x, y, radius * KEEP + meta.tile));
+    this.looks[who] = look;
+    const looks = Object.values(this.looks);
+    const keep = new Set(looks.flatMap((l) => wantedTiles(meta, l.x, l.y, l.radius * KEEP + meta.tile)));
+    const own = this.doc.view(this.selected)?.tile;
     let dropped = false;
     for (const key of [...tiles.keys()]) {
-      if (far.has(key) || this.doc.view(this.selected)?.tile === key) continue;
+      if (keep.has(key) || key === own) continue;
       this.doc.dropTile(key);
       dropped = true;
     }
     if (dropped) this.view?.sync();
-    for (const key of wantedTiles(meta, x, y, radius)) {
-      if (tiles.has(key) || this.loading.has(key) || this.failed.has(key)) continue;
+    this._wanted = looks.filter((l) => l.radius).flatMap((l) => wantedTiles(meta, l.x, l.y, l.radius));
+    this._pump();
+  }
+
+  /** Загрузить следующие квадраты из нужных. */
+  _pump() {
+    const { meta, tiles } = this.doc;
+    for (const key of this._wanted || []) {
+      if (this.loading.size >= AT_ONCE) break;
+      if (tiles.has(key) || this.loading.has(key) || performance.now() - this.failed.get(key) < RETRY) continue;
       this.loading.set(
         key,
         loadCityTile(meta.id, key)
           .then((raw) => {
             if (this.disposed) return;
+            this.failed.delete(key);
             this.doc.addTile(key, raw);
             this.map.draw();
-            this.view?.sync();
+            this.view?.tileLoaded();
           })
           .catch((err) => {
-            this.failed.add(key);
-            if (!this.disposed) this.app.toast(`Часть карты не загрузилась: ${err.message}`, 'warn', { action: { label: 'Повторить', onClick: () => this._retry() } });
+            const now = performance.now();
+            this.failed.set(key, now);
+            clearTimeout(this._again);
+            this._again = setTimeout(() => !this.disposed && this._pump(), RETRY + 100);
+            const first = now - (this._told ?? -Infinity) > 60000;
+            if (first) this._told = now;
+            console.warn('Квадрат карты не загрузился', key, err);
+            if (!this.disposed && first) this.app.toast(`Часть карты не загрузилась: ${err.message}`, 'warn', { action: { label: 'Повторить', onClick: () => this._retry() } });
           })
           .finally(() => {
             this.loading.delete(key);
-            this._syncStatus();
+            if (!this.disposed) this._pump();
           }),
       );
     }
@@ -205,12 +378,14 @@ export class CityScreen {
 
   _retry() {
     this.failed.clear();
-    if (this._look) this._stream(this._look);
+    if (!this.disposed) this._pump();
   }
 
   _syncStatus() {
-    this.status.hidden = !this.loading.size && !this._viewLoading;
-    this.status.textContent = this.loading.size ? 'Загружаю карту…' : 'Собираю 3D…';
+    // мелкая карта: подсказать, как увидеть дома
+    const far = this.mode === 'map' && this.map && !this.map.detailed;
+    this.status.hidden = !this.loading.size && !this._viewLoading && !far;
+    this.status.textContent = this._viewLoading ? 'Собираю 3D…' : this.loading.size ? 'Загружаю карту…' : 'Приблизьте карту — появятся дома';
   }
 
   _changed(ids) {
@@ -240,7 +415,7 @@ export class CityScreen {
     this._forgetCard?.();
     this._forgetCard = id ? onBack(this.app, () => this.select(null)) : null;
     const b = id && this.doc.view(id);
-    if (!b || this.mode !== 'map') return;
+    if (!b || this.mode === '3d') return;
     this.map.resize(); // на телефоне карточка сужает карту
     this.map.reveal(b.x, b.y);
   }
@@ -390,6 +565,7 @@ export class CityScreen {
       sheet: this.app.state.isPhone,
       title: 'Город',
       items: [
+        { label: 'Показать весь город', icon: 'fit', onClick: () => this._fit() },
         { label: 'Сохранить правки в файл', icon: 'save', onClick: () => this._save() },
         { label: 'Открыть файл правок…', icon: 'open', onClick: () => this._load() },
         { separator: true },
@@ -412,7 +588,7 @@ export class CityScreen {
       accept: '.json,application/json',
       onchange: async () => {
         try {
-          this.doc.replaceEdits(await readCityEdits(this.doc.meta.id, await input.files[0].text()));
+          this.doc.replaceEdits(await readCityEdits([this.doc.meta.id, ...(this.doc.meta.replaces || [])], await input.files[0].text()));
           this.app.toast('Правки города загружены');
         } catch (err) {
           this.app.toast(`Файл не подошёл: ${err.message}`, 'warn');
@@ -440,10 +616,15 @@ export class CityScreen {
     this.disposed = true;
     document.getElementById('app').inert = false;
     document.removeEventListener('keydown', this._onKey);
+    document.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    window.removeEventListener('online', this._onOnline);
+    clearTimeout(this._again);
     for (const ev of ['pointerup', 'pointercancel']) window.removeEventListener(ev, this._onUp);
     this._forgetCard?.();
     this._forgetBack?.();
     this.map?.dispose();
+    this.mini?.dispose();
     this.view?.dispose();
     this.root.remove();
   }
