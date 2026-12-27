@@ -1,4 +1,4 @@
-/** Классический декор, крыша вокруг башенки, кирпичная ограда и особняк 16×16 из библиотеки. */
+/** Классический декор, крыша вокруг башенки, кирпичная ограда и особняк 16×16. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,8 @@ import { buildRoof } from '../../js/view3d/builders/buildRoof.js';
 import { buildFence } from '../../js/view3d/builders/buildFence.js';
 import { CollisionWorld } from '../../js/view3d/character/CollisionWorld.js';
 
-const villa = () => importProject(readFileSync(new URL('../../houses/klassicheskij-osobnyak-16x16.houseplan-ai.json', import.meta.url), 'utf8')).project;
+// образец — первый вариант особняка, со скатной крышей; дом в библиотеке владелец меняет сам (сейчас там терраса)
+const villa = () => importProject(readFileSync(new URL('../fixtures/osobnyak-skatnaya-krysha.houseplan-ai.json', import.meta.url), 'utf8')).project;
 const footprint = (p, i) => levelFootprints(p.walls.filter((w) => w.levelId === p.levels[i].id));
 
 function points(root, fn) {

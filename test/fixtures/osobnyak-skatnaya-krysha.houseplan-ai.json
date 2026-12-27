@@ -1,0 +1,3802 @@
+{
+ "format": "houseplan-ai",
+ "version": 1,
+ "name": "Классический особняк 16×16",
+ "units": "m",
+ "foundation": 1.2,
+ "foundationType": "strip",
+ "plinth": {
+  "finish": "stone",
+  "color": "#b9b2a4"
+ },
+ "blindArea": 1,
+ "facade": "plaster",
+ "facadeDecor": "classic",
+ "site": {
+  "boundary": [
+   [
+    -22.6,
+    -18.5
+   ],
+   [
+    17.4,
+    -18.5
+   ],
+   [
+    17.4,
+    25.5
+   ],
+   [
+    -22.6,
+    25.5
+   ]
+  ],
+  "fence": true,
+  "fenceHeight": 4,
+  "fenceType": "masonry",
+  "fenceColor": "#c4694c",
+  "north": 0
+ },
+ "levels": [
+  {
+   "name": "1 этаж",
+   "kind": "floor",
+   "height": 4.1,
+   "slab": 0.3,
+   "walls": [
+    {
+     "id": "n",
+     "from": [
+      -7.65,
+      -7.95
+     ],
+     "to": [
+      7.65,
+      -7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "e",
+     "from": [
+      7.65,
+      -7.95
+     ],
+     "to": [
+      7.65,
+      10.05
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "s",
+     "from": [
+      7.65,
+      10.05
+     ],
+     "to": [
+      -5.4,
+      10.05
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "r",
+     "from": [
+      -5.4,
+      10.05
+     ],
+     "to": [
+      -5.4,
+      7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "a",
+     "from": [
+      -5.4,
+      7.95
+     ],
+     "to": [
+      -7.65,
+      7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "w1",
+     "from": [
+      -7.65,
+      7.95
+     ],
+     "to": [
+      -7.65,
+      2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "ps",
+     "from": [
+      -7.65,
+      2.48
+     ],
+     "to": [
+      -11.78,
+      2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.45,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "pw",
+     "from": [
+      -11.78,
+      2.48
+     ],
+     "to": [
+      -11.78,
+      -2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.45,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "pn",
+     "from": [
+      -11.78,
+      -2.48
+     ],
+     "to": [
+      -7.65,
+      -2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.45,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "w2",
+     "from": [
+      -7.65,
+      -2.48
+     ],
+     "to": [
+      -7.65,
+      -7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "pin",
+     "from": [
+      -7.65,
+      2.48
+     ],
+     "to": [
+      -7.65,
+      -2.48
+     ],
+     "type": "interior",
+     "material": "bearing_brick",
+     "thickness": 0.51,
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "hn1",
+     "from": [
+      -7.65,
+      -3
+     ],
+     "to": [
+      -4,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn2",
+     "from": [
+      -4,
+      -3
+     ],
+     "to": [
+      -2.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn3",
+     "from": [
+      -2.5,
+      -3
+     ],
+     "to": [
+      2.9,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn4",
+     "from": [
+      2.9,
+      -3
+     ],
+     "to": [
+      5.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn5",
+     "from": [
+      5.5,
+      -3
+     ],
+     "to": [
+      7.65,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs1",
+     "from": [
+      -7.65,
+      3
+     ],
+     "to": [
+      -4,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs2",
+     "from": [
+      -4,
+      3
+     ],
+     "to": [
+      1.125,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs3",
+     "from": [
+      1.125,
+      3
+     ],
+     "to": [
+      5.5,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs4",
+     "from": [
+      5.5,
+      3
+     ],
+     "to": [
+      7.65,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "vw",
+     "from": [
+      -4,
+      -3
+     ],
+     "to": [
+      -4,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "ve1",
+     "from": [
+      5.5,
+      -3
+     ],
+     "to": [
+      5.5,
+      0
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "ve2",
+     "from": [
+      5.5,
+      0
+     ],
+     "to": [
+      5.5,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "x0",
+     "from": [
+      5.5,
+      0
+     ],
+     "to": [
+      7.65,
+      0
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "kn",
+     "from": [
+      -2.5,
+      -7.95
+     ],
+     "to": [
+      -2.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "gn",
+     "from": [
+      2.9,
+      -7.95
+     ],
+     "to": [
+      2.9,
+      -3
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "bn",
+     "from": [
+      5.5,
+      -7.95
+     ],
+     "to": [
+      5.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "ss",
+     "from": [
+      1.125,
+      3
+     ],
+     "to": [
+      1.125,
+      10.05
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    }
+   ],
+   "openings": [
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 11.225,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 8.085,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 4.965,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 1.825,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 1.23,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 3.9,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w2",
+     "type": "window",
+     "style": "double",
+     "offset": 1.57,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w2",
+     "type": "window",
+     "style": "double",
+     "offset": 4.24,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "pw",
+     "type": "door",
+     "style": "double",
+     "offset": 2.48,
+     "width": 1.5,
+     "height": 2.9,
+     "leaf": "glazed",
+     "transom": 0.5,
+     "color": "#5a3a2c",
+     "frameColor": "#5a3a2c"
+    },
+    {
+     "wall": "pw",
+     "type": "window",
+     "style": "single",
+     "offset": 0.85,
+     "width": 0.94,
+     "height": 2.4,
+     "sill": 0.5,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "pw",
+     "type": "window",
+     "style": "single",
+     "offset": 4.11,
+     "width": 0.94,
+     "height": 2.4,
+     "sill": 0.5,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "ps",
+     "type": "window",
+     "style": "double",
+     "offset": 1.49,
+     "width": 1.75,
+     "height": 2.4,
+     "sill": 0.5,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "ps",
+     "type": "window",
+     "style": "single",
+     "offset": 3.34,
+     "width": 0.83,
+     "height": 2.4,
+     "sill": 0.5,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "pn",
+     "type": "window",
+     "style": "double",
+     "offset": 2.64,
+     "width": 1.75,
+     "height": 2.4,
+     "sill": 0.5,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "pn",
+     "type": "window",
+     "style": "single",
+     "offset": 0.79,
+     "width": 0.83,
+     "height": 2.4,
+     "sill": 0.5,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "pin",
+     "type": "door",
+     "style": "double",
+     "offset": 2.48,
+     "width": 1.6,
+     "height": 2.6,
+     "leaf": "panel",
+     "color": "#5a3a2c"
+    },
+    {
+     "wall": "vw",
+     "type": "arch",
+     "offset": 4,
+     "width": 2.2,
+     "height": 3
+    },
+    {
+     "wall": "hs1",
+     "type": "door",
+     "style": "double",
+     "offset": 1.9,
+     "width": 1.5,
+     "height": 2.4,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hs3",
+     "type": "door",
+     "style": "double",
+     "offset": 1.3,
+     "width": 1.5,
+     "height": 2.4,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ss",
+     "type": "door",
+     "style": "double",
+     "offset": 3.6,
+     "width": 1.6,
+     "height": 2.4,
+     "leaf": "glazed"
+    },
+    {
+     "wall": "hn1",
+     "type": "door",
+     "style": "single",
+     "offset": 1.9,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hn3",
+     "type": "door",
+     "style": "single",
+     "offset": 4.72,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hn4",
+     "type": "door",
+     "style": "single",
+     "offset": 0.85,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "bn",
+     "type": "door",
+     "style": "single",
+     "offset": 4.1,
+     "width": 0.8,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ve1",
+     "type": "door",
+     "style": "single",
+     "offset": 1.5,
+     "width": 0.8,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ve2",
+     "type": "door",
+     "style": "single",
+     "offset": 1.5,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 1.45,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 3.7,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 6.55,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 8.85,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 11.6,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "single",
+     "offset": 14.2,
+     "width": 0.9,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "door",
+     "style": "single",
+     "offset": 2.35,
+     "width": 1,
+     "height": 2.2,
+     "leaf": "metal",
+     "color": "#5a3a2c"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "single",
+     "offset": 6.45,
+     "width": 0.8,
+     "height": 1.2,
+     "sill": 1.7,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "door",
+     "style": "single",
+     "offset": 9.45,
+     "width": 1.1,
+     "height": 2.2,
+     "leaf": "metal",
+     "color": "#5a3a2c"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "double",
+     "offset": 13.15,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "double",
+     "offset": 16.05,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Парадный тамбур",
+     "floor": "stone",
+     "points": [
+      [
+       -11.78,
+       -2.48
+      ],
+      [
+       -7.65,
+       -2.48
+      ],
+      [
+       -7.65,
+       2.48
+      ],
+      [
+       -11.78,
+       2.48
+      ]
+     ]
+    },
+    {
+     "name": "Вестибюль",
+     "floor": "stone",
+     "points": [
+      [
+       -7.65,
+       -3
+      ],
+      [
+       -4,
+       -3
+      ],
+      [
+       -4,
+       3
+      ],
+      [
+       -7.65,
+       3
+      ]
+     ]
+    },
+    {
+     "name": "Парадный холл",
+     "floor": "stone",
+     "points": [
+      [
+       -4,
+       -3
+      ],
+      [
+       5.5,
+       -3
+      ],
+      [
+       5.5,
+       3
+      ],
+      [
+       -4,
+       3
+      ]
+     ]
+    },
+    {
+     "name": "Гостиная",
+     "floor": "parquet",
+     "points": [
+      [
+       -7.65,
+       3
+      ],
+      [
+       1.125,
+       3
+      ],
+      [
+       1.125,
+       10.05
+      ],
+      [
+       -5.4,
+       10.05
+      ],
+      [
+       -5.4,
+       7.95
+      ],
+      [
+       -7.65,
+       7.95
+      ]
+     ]
+    },
+    {
+     "name": "Кухня-столовая",
+     "floor": "tile",
+     "points": [
+      [
+       1.125,
+       3
+      ],
+      [
+       7.65,
+       3
+      ],
+      [
+       7.65,
+       10.05
+      ],
+      [
+       1.125,
+       10.05
+      ]
+     ]
+    },
+    {
+     "name": "Кабинет",
+     "floor": "parquet",
+     "points": [
+      [
+       -7.65,
+       -7.95
+      ],
+      [
+       -2.5,
+       -7.95
+      ],
+      [
+       -2.5,
+       -3
+      ],
+      [
+       -7.65,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Гостевая спальня",
+     "floor": "parquet",
+     "points": [
+      [
+       -2.5,
+       -7.95
+      ],
+      [
+       2.9,
+       -7.95
+      ],
+      [
+       2.9,
+       -3
+      ],
+      [
+       -2.5,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Прачечная",
+     "floor": "tile",
+     "points": [
+      [
+       2.9,
+       -7.95
+      ],
+      [
+       5.5,
+       -7.95
+      ],
+      [
+       5.5,
+       -3
+      ],
+      [
+       2.9,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Котельная",
+     "floor": "tile",
+     "points": [
+      [
+       5.5,
+       -7.95
+      ],
+      [
+       7.65,
+       -7.95
+      ],
+      [
+       7.65,
+       -3
+      ],
+      [
+       5.5,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Санузел",
+     "floor": "tile",
+     "points": [
+      [
+       5.5,
+       -3
+      ],
+      [
+       7.65,
+       -3
+      ],
+      [
+       7.65,
+       0
+      ],
+      [
+       5.5,
+       0
+      ]
+     ],
+     "heatedFloor": true
+    },
+    {
+     "name": "Задняя прихожая",
+     "floor": "tile",
+     "points": [
+      [
+       5.5,
+       0
+      ],
+      [
+       7.65,
+       0
+      ],
+      [
+       7.65,
+       3
+      ],
+      [
+       5.5,
+       3
+      ]
+     ]
+    }
+   ],
+   "stairs": [
+    {
+     "shape": "U",
+     "x": -1.275,
+     "y": -1.555,
+     "rotation": 270,
+     "width": 2.6,
+     "length": 5,
+     "flight": 1.2,
+     "railStyle": "forged",
+     "style": "solid"
+    }
+   ],
+   "furniture": [
+    {
+     "type": "hall_wardrobe",
+     "x": -7.165,
+     "y": -2.05,
+     "rotation": 270
+    },
+    {
+     "type": "mirror",
+     "x": -4.6,
+     "y": -2.835
+    },
+    {
+     "type": "console_table",
+     "x": -7.2,
+     "y": 1.75,
+     "rotation": 270
+    },
+    {
+     "type": "round_rug",
+     "x": -5.8,
+     "y": 0
+    },
+    {
+     "type": "chandelier",
+     "x": -5.8,
+     "y": -0.005,
+     "d": 0.75
+    },
+    {
+     "type": "plant",
+     "x": -11.2,
+     "y": -1.95
+    },
+    {
+     "type": "plant",
+     "x": -11.2,
+     "y": 1.95
+    },
+    {
+     "type": "ceiling_light",
+     "x": -9.7,
+     "y": 0
+    },
+    {
+     "type": "round_rug",
+     "x": 3.4,
+     "y": 0.4,
+     "w": 2.6,
+     "d": 2.6
+    },
+    {
+     "type": "round_table",
+     "x": 3.4,
+     "y": 0.4
+    },
+    {
+     "type": "floor_vase",
+     "x": 5,
+     "y": -2.4
+    },
+    {
+     "type": "daybed",
+     "x": -1.6,
+     "y": 2.455,
+     "rotation": 180
+    },
+    {
+     "type": "console_table",
+     "x": 0.35,
+     "y": 2.68,
+     "rotation": 180
+    },
+    {
+     "type": "chandelier",
+     "x": 3.4,
+     "y": 0.4
+    },
+    {
+     "type": "chandelier",
+     "x": -1.2,
+     "y": 1.4
+    },
+    {
+     "type": "floor_vase",
+     "x": -3.4,
+     "y": 2.675,
+     "rotation": 180
+    },
+    {
+     "type": "rug",
+     "x": -3.4,
+     "y": 6.6,
+     "w": 3.6,
+     "d": 2.6
+    },
+    {
+     "type": "fireplace",
+     "x": 0.73,
+     "y": 8.75,
+     "rotation": 90
+    },
+    {
+     "type": "sofa",
+     "x": -3.4,
+     "y": 4.95
+    },
+    {
+     "type": "sofa",
+     "x": -3.4,
+     "y": 8.3,
+     "rotation": 180
+    },
+    {
+     "type": "coffee_table",
+     "x": -3.4,
+     "y": 6.6
+    },
+    {
+     "type": "armchair",
+     "x": -5.6,
+     "y": 6,
+     "rotation": 270
+    },
+    {
+     "type": "armchair",
+     "x": -5.6,
+     "y": 7.2,
+     "rotation": 270
+    },
+    {
+     "type": "piano",
+     "x": -2.35,
+     "y": 3.445
+    },
+    {
+     "type": "bookcase_wide",
+     "x": -0.3,
+     "y": 3.325
+    },
+    {
+     "type": "floor_lamp",
+     "x": -1.9,
+     "y": 8.5
+    },
+    {
+     "type": "chandelier",
+     "x": -3.4,
+     "y": 6.6
+    },
+    {
+     "type": "radiator",
+     "x": -3.575,
+     "y": 9.725,
+     "rotation": 180
+    },
+    {
+     "type": "radiator",
+     "x": -0.435,
+     "y": 9.725,
+     "rotation": 180
+    },
+    {
+     "type": "plant",
+     "x": -7,
+     "y": 7.3
+    },
+    {
+     "type": "tv_stand",
+     "x": 0.755,
+     "y": 4.9,
+     "rotation": 90
+    },
+    {
+     "type": "dining_table",
+     "x": 3.6,
+     "y": 7.6,
+     "w": 2.4,
+     "d": 1.1
+    },
+    {
+     "type": "chair",
+     "x": 2.8,
+     "y": 6.95
+    },
+    {
+     "type": "chair",
+     "x": 2.8,
+     "y": 8.25,
+     "rotation": 180
+    },
+    {
+     "type": "chair",
+     "x": 3.6,
+     "y": 6.95
+    },
+    {
+     "type": "chair",
+     "x": 3.6,
+     "y": 8.25,
+     "rotation": 180
+    },
+    {
+     "type": "chair",
+     "x": 4.4,
+     "y": 6.95
+    },
+    {
+     "type": "chair",
+     "x": 4.4,
+     "y": 8.25,
+     "rotation": 180
+    },
+    {
+     "type": "fridge_double",
+     "x": 7.005,
+     "y": 3.65,
+     "rotation": 90
+    },
+    {
+     "type": "kitchen_counter",
+     "x": 7.075,
+     "y": 5.4,
+     "rotation": 90
+    },
+    {
+     "type": "kitchen_sink",
+     "x": 7.075,
+     "y": 7.05,
+     "rotation": 90
+    },
+    {
+     "type": "dishwasher",
+     "x": 7.075,
+     "y": 7.8,
+     "rotation": 90
+    },
+    {
+     "type": "stove",
+     "x": 7.075,
+     "y": 8.45,
+     "rotation": 90
+    },
+    {
+     "type": "kitchen_island",
+     "x": 5.6,
+     "y": 5.4,
+     "rotation": 90
+    },
+    {
+     "type": "chandelier",
+     "x": 3.6,
+     "y": 7.6
+    },
+    {
+     "type": "display_cabinet",
+     "x": 1.47,
+     "y": 9.2,
+     "rotation": 270
+    },
+    {
+     "type": "radiator",
+     "x": 2.685,
+     "y": 9.725,
+     "rotation": 180
+    },
+    {
+     "type": "executive_desk",
+     "x": -5.1,
+     "y": -5.6
+    },
+    {
+     "type": "office_chair",
+     "x": -5.1,
+     "y": -6.45
+    },
+    {
+     "type": "bookcase_wide",
+     "x": -2.76,
+     "y": -5.8,
+     "rotation": 90
+    },
+    {
+     "type": "file_cabinet",
+     "x": -7.165,
+     "y": -3.6,
+     "rotation": 270
+    },
+    {
+     "type": "armchair",
+     "x": -4.2,
+     "y": -4.1,
+     "rotation": 180
+    },
+    {
+     "type": "ceiling_light",
+     "x": -5.1,
+     "y": -5.6
+    },
+    {
+     "type": "radiator",
+     "x": -6.2,
+     "y": -7.625
+    },
+    {
+     "type": "bed_double",
+     "x": -1.37,
+     "y": -5.6,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": -2.22,
+     "y": -7.2,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": -2.22,
+     "y": -4,
+     "rotation": 270
+    },
+    {
+     "type": "wardrobe",
+     "x": 0.4,
+     "y": -3.445,
+     "rotation": 180
+    },
+    {
+     "type": "dresser",
+     "x": 2.57,
+     "y": -6.2,
+     "rotation": 90
+    },
+    {
+     "type": "ceiling_light",
+     "x": 0.05,
+     "y": -5.5
+    },
+    {
+     "type": "radiator",
+     "x": 1.2,
+     "y": -7.625
+    },
+    {
+     "type": "washing_machine",
+     "x": 3.28,
+     "y": -7,
+     "rotation": 270
+    },
+    {
+     "type": "dryer",
+     "x": 3.28,
+     "y": -6.3,
+     "rotation": 270
+    },
+    {
+     "type": "kitchen_sink",
+     "x": 3.28,
+     "y": -5.5,
+     "rotation": 270
+    },
+    {
+     "type": "laundry_basket",
+     "x": 3.3,
+     "y": -4.7
+    },
+    {
+     "type": "ceiling_light",
+     "x": 4.05,
+     "y": -5.5
+    },
+    {
+     "type": "boiler",
+     "x": 6.4,
+     "y": -3.345,
+     "rotation": 180
+    },
+    {
+     "type": "water_heater",
+     "x": 7.05,
+     "y": -3.37,
+     "rotation": 180
+    },
+    {
+     "type": "el_panel",
+     "x": 5.65,
+     "y": -6.6,
+     "rotation": 270
+    },
+    {
+     "type": "ceiling_light",
+     "x": 6.55,
+     "y": -5.5
+    },
+    {
+     "type": "manifold",
+     "x": 5.64,
+     "y": -7.2,
+     "rotation": 270
+    },
+    {
+     "type": "toilet",
+     "x": 7,
+     "y": -2.505
+    },
+    {
+     "type": "washbasin",
+     "x": 6.9,
+     "y": -0.305,
+     "rotation": 180
+    },
+    {
+     "type": "shower",
+     "x": 6.12,
+     "y": -2.405
+    },
+    {
+     "type": "ceiling_light",
+     "x": 6.55,
+     "y": -1.5
+    },
+    {
+     "type": "water_point",
+     "x": 6.9,
+     "y": -0.12,
+     "rotation": 180
+    },
+    {
+     "type": "sewer_point",
+     "x": 7.25,
+     "y": -2.795
+    },
+    {
+     "type": "coat_rack",
+     "x": 6.6,
+     "y": 0.22
+    },
+    {
+     "type": "shoe_cabinet",
+     "x": 6.6,
+     "y": 2.725,
+     "rotation": 180
+    },
+    {
+     "type": "ceiling_light",
+     "x": 6.55,
+     "y": 1.5
+    }
+   ],
+   "roofs": []
+  },
+  {
+   "name": "2 этаж",
+   "kind": "floor",
+   "height": 4.9,
+   "slab": 0.35,
+   "walls": [
+    {
+     "id": "n",
+     "from": [
+      -7.65,
+      -7.95
+     ],
+     "to": [
+      7.65,
+      -7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "e",
+     "from": [
+      7.65,
+      -7.95
+     ],
+     "to": [
+      7.65,
+      10.05
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "s",
+     "from": [
+      7.65,
+      10.05
+     ],
+     "to": [
+      -5.4,
+      10.05
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "r",
+     "from": [
+      -5.4,
+      10.05
+     ],
+     "to": [
+      -5.4,
+      7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "a",
+     "from": [
+      -5.4,
+      7.95
+     ],
+     "to": [
+      -7.65,
+      7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "w1",
+     "from": [
+      -7.65,
+      7.95
+     ],
+     "to": [
+      -7.65,
+      2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "ps",
+     "from": [
+      -7.65,
+      2.48
+     ],
+     "to": [
+      -11.78,
+      2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.45,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "pw",
+     "from": [
+      -11.78,
+      2.48
+     ],
+     "to": [
+      -11.78,
+      -2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.45,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "pn",
+     "from": [
+      -11.78,
+      -2.48
+     ],
+     "to": [
+      -7.65,
+      -2.48
+     ],
+     "type": "exterior",
+     "thickness": 0.45,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "w2",
+     "from": [
+      -7.65,
+      -2.48
+     ],
+     "to": [
+      -7.65,
+      -7.95
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "pin",
+     "from": [
+      -7.65,
+      2.48
+     ],
+     "to": [
+      -7.65,
+      -2.48
+     ],
+     "type": "interior",
+     "material": "bearing_brick",
+     "thickness": 0.51,
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "hn1",
+     "from": [
+      -7.65,
+      -3
+     ],
+     "to": [
+      -4,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn2",
+     "from": [
+      -4,
+      -3
+     ],
+     "to": [
+      -2.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn3",
+     "from": [
+      -2.5,
+      -3
+     ],
+     "to": [
+      2.9,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn4",
+     "from": [
+      2.9,
+      -3
+     ],
+     "to": [
+      5.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hn5",
+     "from": [
+      5.5,
+      -3
+     ],
+     "to": [
+      7.65,
+      -3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs1",
+     "from": [
+      -7.65,
+      3
+     ],
+     "to": [
+      -4,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs2",
+     "from": [
+      -4,
+      3
+     ],
+     "to": [
+      -2,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs3",
+     "from": [
+      -2,
+      3
+     ],
+     "to": [
+      1.125,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs4",
+     "from": [
+      1.125,
+      3
+     ],
+     "to": [
+      4.3,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs5",
+     "from": [
+      4.3,
+      3
+     ],
+     "to": [
+      5.5,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "hs6",
+     "from": [
+      5.5,
+      3
+     ],
+     "to": [
+      7.65,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "vw",
+     "from": [
+      -4,
+      -3
+     ],
+     "to": [
+      -4,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "ve1",
+     "from": [
+      5.5,
+      -3
+     ],
+     "to": [
+      5.5,
+      0
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "ve2",
+     "from": [
+      5.5,
+      0
+     ],
+     "to": [
+      5.5,
+      3
+     ],
+     "type": "interior",
+     "material": "bearing_brick"
+    },
+    {
+     "id": "x0",
+     "from": [
+      5.5,
+      0
+     ],
+     "to": [
+      7.65,
+      0
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "kn",
+     "from": [
+      -2.5,
+      -7.95
+     ],
+     "to": [
+      -2.5,
+      -3
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "gn",
+     "from": [
+      2.9,
+      -7.95
+     ],
+     "to": [
+      2.9,
+      -3
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "ms1",
+     "from": [
+      -2,
+      3
+     ],
+     "to": [
+      -2,
+      6.2
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "ms2",
+     "from": [
+      -2,
+      6.2
+     ],
+     "to": [
+      -2,
+      10.05
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "mg",
+     "from": [
+      -2,
+      6.2
+     ],
+     "to": [
+      1.125,
+      6.2
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "ss1",
+     "from": [
+      1.125,
+      3
+     ],
+     "to": [
+      1.125,
+      6.2
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "ss2",
+     "from": [
+      1.125,
+      6.2
+     ],
+     "to": [
+      1.125,
+      10.05
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    },
+    {
+     "id": "sd",
+     "from": [
+      4.3,
+      3
+     ],
+     "to": [
+      4.3,
+      10.05
+     ],
+     "type": "interior",
+     "material": "part_brick"
+    }
+   ],
+   "openings": [
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 11.225,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 8.085,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 4.965,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "s",
+     "type": "window",
+     "style": "double",
+     "offset": 1.825,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 1.23,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w1",
+     "type": "window",
+     "style": "double",
+     "offset": 3.9,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w2",
+     "type": "window",
+     "style": "double",
+     "offset": 1.57,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "w2",
+     "type": "window",
+     "style": "double",
+     "offset": 4.24,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "pw",
+     "type": "arch",
+     "offset": 2.48,
+     "width": 1.4,
+     "height": 3.55
+    },
+    {
+     "wall": "pw",
+     "type": "arch",
+     "offset": 0.87,
+     "width": 0.98,
+     "height": 3.55
+    },
+    {
+     "wall": "pw",
+     "type": "arch",
+     "offset": 4.09,
+     "width": 0.98,
+     "height": 3.55
+    },
+    {
+     "wall": "ps",
+     "type": "arch",
+     "offset": 1.49,
+     "width": 1.75,
+     "height": 3.55
+    },
+    {
+     "wall": "ps",
+     "type": "arch",
+     "offset": 3.34,
+     "width": 0.83,
+     "height": 3.55
+    },
+    {
+     "wall": "pn",
+     "type": "arch",
+     "offset": 2.64,
+     "width": 1.75,
+     "height": 3.55
+    },
+    {
+     "wall": "pn",
+     "type": "arch",
+     "offset": 0.79,
+     "width": 0.83,
+     "height": 3.55
+    },
+    {
+     "wall": "pin",
+     "type": "door",
+     "style": "sliding",
+     "offset": 2.48,
+     "width": 3.2,
+     "height": 2.9,
+     "leaf": "glass",
+     "color": "#5a3a2c",
+     "frameColor": "#5a3a2c"
+    },
+    {
+     "wall": "vw",
+     "type": "arch",
+     "offset": 4,
+     "width": 2.2,
+     "height": 3.2
+    },
+    {
+     "wall": "hs1",
+     "type": "door",
+     "style": "double",
+     "offset": 1.9,
+     "width": 1.4,
+     "height": 2.4,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ms1",
+     "type": "door",
+     "style": "single",
+     "offset": 1.6,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ms2",
+     "type": "door",
+     "style": "single",
+     "offset": 0.9,
+     "width": 0.8,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hs4",
+     "type": "door",
+     "style": "single",
+     "offset": 1.1,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hs5",
+     "type": "door",
+     "style": "single",
+     "offset": 0.6,
+     "width": 0.8,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hn1",
+     "type": "door",
+     "style": "single",
+     "offset": 1.9,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hn3",
+     "type": "door",
+     "style": "single",
+     "offset": 4.72,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "hn4",
+     "type": "door",
+     "style": "single",
+     "offset": 0.95,
+     "width": 0.9,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ve1",
+     "type": "door",
+     "style": "single",
+     "offset": 2.3,
+     "width": 0.8,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "ve2",
+     "type": "door",
+     "style": "single",
+     "offset": 0.7,
+     "width": 0.8,
+     "height": 2.2,
+     "leaf": "panel"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 1.45,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 3.7,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 6.55,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 8.85,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 11.6,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "n",
+     "type": "window",
+     "style": "double",
+     "offset": 13.95,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "double",
+     "offset": 2.45,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "single",
+     "offset": 6.45,
+     "width": 0.8,
+     "height": 1.2,
+     "sill": 1.7,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "single",
+     "offset": 9.45,
+     "width": 0.8,
+     "height": 1.2,
+     "sill": 1.7,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "double",
+     "offset": 13.15,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "double",
+     "offset": 16.05,
+     "width": 1.55,
+     "height": 2,
+     "sill": 0.9,
+     "frameColor": "#5a3a2c",
+     "dressing": "blinds",
+     "dressingColor": "#6b5346"
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Лоджия",
+     "floor": "stone",
+     "points": [
+      [
+       -11.78,
+       -2.48
+      ],
+      [
+       -7.65,
+       -2.48
+      ],
+      [
+       -7.65,
+       2.48
+      ],
+      [
+       -11.78,
+       2.48
+      ]
+     ]
+    },
+    {
+     "name": "Холл второго этажа",
+     "floor": "parquet",
+     "points": [
+      [
+       -7.65,
+       -3
+      ],
+      [
+       -4,
+       -3
+      ],
+      [
+       -4,
+       3
+      ],
+      [
+       -7.65,
+       3
+      ]
+     ]
+    },
+    {
+     "name": "Галерея",
+     "floor": "parquet",
+     "points": [
+      [
+       -4,
+       -3
+      ],
+      [
+       5.5,
+       -3
+      ],
+      [
+       5.5,
+       3
+      ],
+      [
+       -4,
+       3
+      ]
+     ]
+    },
+    {
+     "name": "Главная спальня",
+     "floor": "parquet",
+     "points": [
+      [
+       -7.65,
+       3
+      ],
+      [
+       -2,
+       3
+      ],
+      [
+       -2,
+       10.05
+      ],
+      [
+       -5.4,
+       10.05
+      ],
+      [
+       -5.4,
+       7.95
+      ],
+      [
+       -7.65,
+       7.95
+      ]
+     ]
+    },
+    {
+     "name": "Гардеробная",
+     "floor": "parquet",
+     "points": [
+      [
+       -2,
+       3
+      ],
+      [
+       1.125,
+       3
+      ],
+      [
+       1.125,
+       6.2
+      ],
+      [
+       -2,
+       6.2
+      ]
+     ]
+    },
+    {
+     "name": "Ванная при спальне",
+     "floor": "tile",
+     "points": [
+      [
+       -2,
+       6.2
+      ],
+      [
+       1.125,
+       6.2
+      ],
+      [
+       1.125,
+       10.05
+      ],
+      [
+       -2,
+       10.05
+      ]
+     ],
+     "heatedFloor": true
+    },
+    {
+     "name": "Спальня",
+     "floor": "parquet",
+     "points": [
+      [
+       1.125,
+       3
+      ],
+      [
+       4.3,
+       3
+      ],
+      [
+       4.3,
+       10.05
+      ],
+      [
+       1.125,
+       10.05
+      ]
+     ]
+    },
+    {
+     "name": "Спальня восточная",
+     "floor": "parquet",
+     "points": [
+      [
+       4.3,
+       3
+      ],
+      [
+       7.65,
+       3
+      ],
+      [
+       7.65,
+       10.05
+      ],
+      [
+       4.3,
+       10.05
+      ]
+     ]
+    },
+    {
+     "name": "Детская",
+     "floor": "parquet",
+     "points": [
+      [
+       -7.65,
+       -7.95
+      ],
+      [
+       -2.5,
+       -7.95
+      ],
+      [
+       -2.5,
+       -3
+      ],
+      [
+       -7.65,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Детская вторая",
+     "floor": "parquet",
+     "points": [
+      [
+       -2.5,
+       -7.95
+      ],
+      [
+       2.9,
+       -7.95
+      ],
+      [
+       2.9,
+       -3
+      ],
+      [
+       -2.5,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Гостевая",
+     "floor": "parquet",
+     "points": [
+      [
+       2.9,
+       -7.95
+      ],
+      [
+       7.65,
+       -7.95
+      ],
+      [
+       7.65,
+       -3
+      ],
+      [
+       2.9,
+       -3
+      ]
+     ]
+    },
+    {
+     "name": "Санузел северный",
+     "floor": "tile",
+     "points": [
+      [
+       5.5,
+       -3
+      ],
+      [
+       7.65,
+       -3
+      ],
+      [
+       7.65,
+       0
+      ],
+      [
+       5.5,
+       0
+      ]
+     ],
+     "heatedFloor": true
+    },
+    {
+     "name": "Санузел южный",
+     "floor": "tile",
+     "points": [
+      [
+       5.5,
+       0
+      ],
+      [
+       7.65,
+       0
+      ],
+      [
+       7.65,
+       3
+      ],
+      [
+       5.5,
+       3
+      ]
+     ],
+     "heatedFloor": true
+    }
+   ],
+   "stairs": [
+    {
+     "shape": "U",
+     "x": -1.275,
+     "y": -1.555,
+     "rotation": 270,
+     "width": 2.6,
+     "length": 5,
+     "flight": 1.2,
+     "railStyle": "forged",
+     "style": "solid"
+    }
+   ],
+   "furniture": [
+    {
+     "type": "railing_wood",
+     "x": -11.66,
+     "y": 0,
+     "rotation": 90,
+     "w": 1.4,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "railing_wood",
+     "x": -11.66,
+     "y": 1.61,
+     "rotation": 90,
+     "w": 0.98,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "railing_wood",
+     "x": -11.66,
+     "y": -1.61,
+     "rotation": 90,
+     "w": 0.98,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "railing_wood",
+     "x": -9.14,
+     "y": 2.36,
+     "w": 1.75,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "railing_wood",
+     "x": -10.99,
+     "y": 2.36,
+     "w": 0.83,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "railing_wood",
+     "x": -9.14,
+     "y": -2.36,
+     "w": 1.75,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "railing_wood",
+     "x": -10.99,
+     "y": -2.36,
+     "w": 0.83,
+     "h": 1,
+     "color": "#f5f2ea"
+    },
+    {
+     "type": "round_table",
+     "x": -9.9,
+     "y": 0
+    },
+    {
+     "type": "chair",
+     "x": -9.9,
+     "y": -0.75
+    },
+    {
+     "type": "chair",
+     "x": -9.9,
+     "y": 0.75,
+     "rotation": 180
+    },
+    {
+     "type": "round_rug",
+     "x": -5.8,
+     "y": 0
+    },
+    {
+     "type": "chandelier",
+     "x": -5.8,
+     "y": 0
+    },
+    {
+     "type": "plant",
+     "x": -7.05,
+     "y": 2.4
+    },
+    {
+     "type": "plant",
+     "x": -7.05,
+     "y": -2.4
+    },
+    {
+     "type": "floor_vase",
+     "x": -4.4,
+     "y": 2.6
+    },
+    {
+     "type": "floor_vase",
+     "x": -4.4,
+     "y": -2.6
+    },
+    {
+     "type": "bookcase_wide",
+     "x": -2.4,
+     "y": 2.675,
+     "rotation": 180
+    },
+    {
+     "type": "bookcase_wide",
+     "x": 0,
+     "y": 2.675,
+     "rotation": 180
+    },
+    {
+     "type": "armchair",
+     "x": 3.2,
+     "y": 0.6
+    },
+    {
+     "type": "armchair",
+     "x": 4.4,
+     "y": 0.6
+    },
+    {
+     "type": "chandelier",
+     "x": 3.4,
+     "y": 0.2
+    },
+    {
+     "type": "side_table",
+     "x": 3.8,
+     "y": 0.6
+    },
+    {
+     "type": "bed_double",
+     "x": -6.325,
+     "y": 5.4,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": -7.175,
+     "y": 3.8,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": -7.175,
+     "y": 6.95,
+     "rotation": 270
+    },
+    {
+     "type": "dresser",
+     "x": -2.33,
+     "y": 8.6,
+     "rotation": 90
+    },
+    {
+     "type": "armchair",
+     "x": -4.4,
+     "y": 9.2,
+     "rotation": 180
+    },
+    {
+     "type": "rug",
+     "x": -5.2,
+     "y": 5.4,
+     "w": 2.4,
+     "d": 2
+    },
+    {
+     "type": "chandelier",
+     "x": -4.7,
+     "y": 6.2
+    },
+    {
+     "type": "radiator",
+     "x": -3.575,
+     "y": 9.725,
+     "rotation": 180
+    },
+    {
+     "type": "tv_wall",
+     "x": -2.12,
+     "y": 5.85,
+     "rotation": 90
+    },
+    {
+     "type": "wardrobe",
+     "x": 0,
+     "y": 3.445,
+     "w": 2
+    },
+    {
+     "type": "wardrobe",
+     "x": 0,
+     "y": 5.82,
+     "rotation": 180,
+     "w": 2
+    },
+    {
+     "type": "pouf",
+     "x": -0.2,
+     "y": 4.6
+    },
+    {
+     "type": "ceiling_light",
+     "x": -0.44,
+     "y": 4.6
+    },
+    {
+     "type": "bathtub",
+     "x": -0.44,
+     "y": 9.4,
+     "rotation": 180
+    },
+    {
+     "type": "double_basin",
+     "x": 0.795,
+     "y": 7.7,
+     "rotation": 90
+    },
+    {
+     "type": "toilet",
+     "x": 0.2,
+     "y": 6.63
+    },
+    {
+     "type": "shower",
+     "x": -1.47,
+     "y": 8.15,
+     "rotation": 270
+    },
+    {
+     "type": "ceiling_light",
+     "x": -0.44,
+     "y": 8.1
+    },
+    {
+     "type": "bath_mirror",
+     "x": 1.02,
+     "y": 7.7,
+     "rotation": 90
+    },
+    {
+     "type": "towel_rail",
+     "x": -0.6,
+     "y": 6.33
+    },
+    {
+     "type": "bed_double",
+     "x": 3.17,
+     "y": 7.6,
+     "rotation": 90
+    },
+    {
+     "type": "nightstand",
+     "x": 4.02,
+     "y": 6.35,
+     "rotation": 90
+    },
+    {
+     "type": "nightstand",
+     "x": 4.02,
+     "y": 8.85,
+     "rotation": 90
+    },
+    {
+     "type": "wardrobe",
+     "x": 1.505,
+     "y": 5.4,
+     "rotation": 270
+    },
+    {
+     "type": "ceiling_light",
+     "x": 2.7,
+     "y": 6.5
+    },
+    {
+     "type": "desk",
+     "x": 1.53,
+     "y": 8.8,
+     "rotation": 270
+    },
+    {
+     "type": "office_chair",
+     "x": 2.1,
+     "y": 8.8,
+     "rotation": 90
+    },
+    {
+     "type": "radiator",
+     "x": 2.685,
+     "y": 9.725,
+     "rotation": 180
+    },
+    {
+     "type": "bed_double",
+     "x": 5.43,
+     "y": 8,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": 4.58,
+     "y": 6.7,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": 4.58,
+     "y": 9.3,
+     "rotation": 270
+    },
+    {
+     "type": "wardrobe",
+     "x": 4.68,
+     "y": 5.2,
+     "rotation": 270
+    },
+    {
+     "type": "dressing_table",
+     "x": 7.15,
+     "y": 6.65,
+     "rotation": 90
+    },
+    {
+     "type": "ceiling_light",
+     "x": 6,
+     "y": 6.5
+    },
+    {
+     "type": "radiator",
+     "x": 5.825,
+     "y": 9.725,
+     "rotation": 180
+    },
+    {
+     "type": "bed_single",
+     "x": -6.375,
+     "y": -5.4,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": -7.175,
+     "y": -4.5,
+     "rotation": 270
+    },
+    {
+     "type": "desk",
+     "x": -5.1,
+     "y": -7.35
+    },
+    {
+     "type": "office_chair",
+     "x": -5.1,
+     "y": -6.7,
+     "rotation": 180
+    },
+    {
+     "type": "wardrobe",
+     "x": -2.88,
+     "y": -5.8,
+     "rotation": 90
+    },
+    {
+     "type": "rug",
+     "x": -4.9,
+     "y": -4.6
+    },
+    {
+     "type": "ceiling_light",
+     "x": -5.1,
+     "y": -5.5
+    },
+    {
+     "type": "toy_box",
+     "x": -3.4,
+     "y": -3.355,
+     "rotation": 180
+    },
+    {
+     "type": "bed_single",
+     "x": -1.42,
+     "y": -6.6,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": -2.22,
+     "y": -5.7,
+     "rotation": 270
+    },
+    {
+     "type": "desk",
+     "x": 0.05,
+     "y": -7.35
+    },
+    {
+     "type": "office_chair",
+     "x": 0.05,
+     "y": -6.7,
+     "rotation": 180
+    },
+    {
+     "type": "wardrobe",
+     "x": -1.2,
+     "y": -3.445,
+     "rotation": 180
+    },
+    {
+     "type": "rug",
+     "x": 0.6,
+     "y": -5
+    },
+    {
+     "type": "ceiling_light",
+     "x": 0.05,
+     "y": -5.5
+    },
+    {
+     "type": "bookshelf",
+     "x": 2.645,
+     "y": -6.4,
+     "rotation": 90
+    },
+    {
+     "type": "bed_double",
+     "x": 6.325,
+     "y": -4.95,
+     "rotation": 90
+    },
+    {
+     "type": "wardrobe",
+     "x": 3.28,
+     "y": -6.4,
+     "rotation": 270
+    },
+    {
+     "type": "nightstand",
+     "x": 7.175,
+     "y": -3.75,
+     "rotation": 90
+    },
+    {
+     "type": "ceiling_light",
+     "x": 5.1,
+     "y": -5.5
+    },
+    {
+     "type": "dresser",
+     "x": 5.12,
+     "y": -7.425
+    },
+    {
+     "type": "armchair",
+     "x": 3.6,
+     "y": -4.6,
+     "rotation": 270
+    },
+    {
+     "type": "toilet",
+     "x": 7,
+     "y": -2.505
+    },
+    {
+     "type": "washbasin",
+     "x": 7,
+     "y": -0.305,
+     "rotation": 180
+    },
+    {
+     "type": "shower",
+     "x": 6.12,
+     "y": -2.405
+    },
+    {
+     "type": "ceiling_light",
+     "x": 6.55,
+     "y": -1.5
+    },
+    {
+     "type": "toilet",
+     "x": 7,
+     "y": 0.43
+    },
+    {
+     "type": "washbasin",
+     "x": 7,
+     "y": 2.63,
+     "rotation": 180
+    },
+    {
+     "type": "shower",
+     "x": 6.12,
+     "y": 2.405,
+     "rotation": 180
+    },
+    {
+     "type": "ceiling_light",
+     "x": 6.55,
+     "y": 1.5
+    }
+   ],
+   "roofs": [
+    {
+     "cover": "seam",
+     "color": "#6a625c",
+     "type": "hip",
+     "x": 0,
+     "y": 0,
+     "w": 16.41,
+     "d": 15.81,
+     "rotation": 90,
+     "pitch": 14,
+     "overhang": 0.85
+    },
+    {
+     "cover": "seam",
+     "color": "#6a625c",
+     "type": "hip",
+     "x": 1.115,
+     "y": 6.3,
+     "w": 13.54,
+     "d": 8,
+     "pitch": 14,
+     "overhang": 0.85
+    },
+    {
+     "cover": "seam",
+     "color": "#6a625c",
+     "type": "gable",
+     "x": 1.125,
+     "y": 7,
+     "w": 6.6,
+     "d": 8.9,
+     "rotation": 90,
+     "pitch": 18.5,
+     "overhang": 0.7
+    },
+    {
+     "cover": "seam",
+     "color": "#6a625c",
+     "type": "gable",
+     "x": -8.5,
+     "y": 0,
+     "w": 7,
+     "d": 5.41,
+     "pitch": 15,
+     "overhang": 0.85
+    }
+   ]
+  },
+  {
+   "name": "Бельведер",
+   "kind": "floor",
+   "height": 3.3,
+   "slab": 0.3,
+   "walls": [
+    {
+     "id": "n",
+     "from": [
+      -4,
+      -3
+     ],
+     "to": [
+      5.5,
+      -3
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "e",
+     "from": [
+      5.5,
+      -3
+     ],
+     "to": [
+      5.5,
+      3
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "s",
+     "from": [
+      5.5,
+      3
+     ],
+     "to": [
+      -4,
+      3
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    },
+    {
+     "id": "w",
+     "from": [
+      -4,
+      3
+     ],
+     "to": [
+      -4,
+      -3
+     ],
+     "type": "exterior",
+     "thickness": 0.51,
+     "material": "brick",
+     "sideB": {
+      "finish": "plaster",
+      "color": "#f1e3b8"
+     }
+    }
+   ],
+   "openings": [
+    {
+     "wall": "w",
+     "type": "window",
+     "style": "panoramic",
+     "offset": 3,
+     "width": 4.2,
+     "height": 0.9,
+     "sill": 1.1,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    },
+    {
+     "wall": "e",
+     "type": "window",
+     "style": "panoramic",
+     "offset": 3,
+     "width": 4.2,
+     "height": 0.9,
+     "sill": 1.1,
+     "frameColor": "#5a3a2c",
+     "dressingColor": "#6b5346"
+    }
+   ],
+   "rooms": [
+    {
+     "name": "Бельведер",
+     "floor": "parquet",
+     "points": [
+      [
+       -4,
+       -3
+      ],
+      [
+       5.5,
+       -3
+      ],
+      [
+       5.5,
+       3
+      ],
+      [
+       -4,
+       3
+      ]
+     ]
+    }
+   ],
+   "stairs": [],
+   "furniture": [
+    {
+     "type": "billiard",
+     "x": 3,
+     "y": 1
+    },
+    {
+     "type": "sofa",
+     "x": -1.8,
+     "y": 2.25,
+     "rotation": 180
+    },
+    {
+     "type": "coffee_table",
+     "x": -1.8,
+     "y": 1.05
+    },
+    {
+     "type": "bar_counter",
+     "x": 4.925,
+     "y": -1.6,
+     "rotation": 90
+    },
+    {
+     "type": "bar_stool",
+     "x": 4.2,
+     "y": -1.9,
+     "rotation": 90
+    },
+    {
+     "type": "bar_stool",
+     "x": 4.2,
+     "y": -1.3,
+     "rotation": 90
+    },
+    {
+     "type": "chandelier",
+     "x": 3,
+     "y": 1
+    },
+    {
+     "type": "bookshelf",
+     "x": 0.6,
+     "y": 2.55,
+     "rotation": 180
+    },
+    {
+     "type": "plant",
+     "x": -3.3,
+     "y": 0.2
+    }
+   ],
+   "roofs": [
+    {
+     "cover": "seam",
+     "color": "#6a625c",
+     "type": "hip",
+     "x": 0.75,
+     "y": 0,
+     "w": 10.01,
+     "d": 6.51,
+     "pitch": 8,
+     "overhang": 0.9
+    }
+   ]
+  }
+ ],
+ "outdoor": [
+  {
+   "type": "wicket",
+   "x": -22.6,
+   "y": 0,
+   "rotation": 90,
+   "w": 1.2,
+   "h": 2.4,
+   "d": 0.1
+  },
+  {
+   "type": "gate_swing",
+   "x": 12.6,
+   "y": 25.5,
+   "w": 4,
+   "h": 2.6
+  },
+  {
+   "type": "fountain",
+   "x": -17.2,
+   "y": 0,
+   "w": 2.2,
+   "d": 2.2
+  },
+  {
+   "type": "car",
+   "x": 12.6,
+   "y": 12,
+   "rotation": 90
+  },
+  {
+   "type": "conifer",
+   "x": -1.8,
+   "y": 14.6,
+   "h": 5,
+   "w": 2.1,
+   "d": 2.1
+  },
+  {
+   "type": "conifer",
+   "x": 4.2,
+   "y": 14.8,
+   "h": 5.6,
+   "w": 2.352,
+   "d": 2.352
+  },
+  {
+   "type": "conifer",
+   "x": -9.6,
+   "y": 10.4,
+   "h": 5.2,
+   "w": 2.184,
+   "d": 2.184
+  },
+  {
+   "type": "conifer",
+   "x": -19.6,
+   "y": -6,
+   "h": 8.5,
+   "w": 3.57,
+   "d": 3.57
+  },
+  {
+   "type": "conifer",
+   "x": -20,
+   "y": 8.5,
+   "h": 9,
+   "w": 3.78,
+   "d": 3.78
+  },
+  {
+   "type": "tree",
+   "x": 6.2,
+   "y": 22.8,
+   "w": 3.6,
+   "d": 3.6,
+   "h": 7
+  },
+  {
+   "type": "tree",
+   "x": -20,
+   "y": 13.2,
+   "w": 3.6,
+   "d": 3.6,
+   "h": 7
+  },
+  {
+   "type": "tree",
+   "x": -13.6,
+   "y": -15,
+   "w": 3.6,
+   "d": 3.6,
+   "h": 7
+  },
+  {
+   "type": "tree",
+   "x": -4,
+   "y": -15,
+   "w": 3.6,
+   "d": 3.6,
+   "h": 7
+  },
+  {
+   "type": "tree",
+   "x": 6,
+   "y": -15,
+   "w": 3.6,
+   "d": 3.6,
+   "h": 7
+  },
+  {
+   "type": "tree",
+   "x": -20,
+   "y": -13.5,
+   "w": 3.6,
+   "d": 3.6,
+   "h": 7
+  },
+  {
+   "type": "street_lamp",
+   "x": -15,
+   "y": 1.9
+  },
+  {
+   "type": "street_lamp",
+   "x": -15,
+   "y": -1.9
+  },
+  {
+   "type": "street_lamp",
+   "x": -20.4,
+   "y": 1.9
+  },
+  {
+   "type": "street_lamp",
+   "x": -20.4,
+   "y": -1.9
+  },
+  {
+   "type": "bench",
+   "x": -17.2,
+   "y": 3.2,
+   "rotation": 180
+  },
+  {
+   "type": "bench",
+   "x": -17.2,
+   "y": -3.2
+  },
+  {
+   "type": "gazebo",
+   "x": 12.6,
+   "y": -13.5
+  },
+  {
+   "type": "bush",
+   "x": -13.4,
+   "y": 3.6
+  },
+  {
+   "type": "bush",
+   "x": -13.4,
+   "y": -3.6
+  },
+  {
+   "type": "bush",
+   "x": -13.4,
+   "y": 5.4
+  },
+  {
+   "type": "bush",
+   "x": -13.4,
+   "y": -5.4
+  }
+ ],
+ "zones": [
+  {
+   "material": "paving",
+   "points": [
+    [
+     -22.6,
+     -1.3
+    ],
+    [
+     -19.6,
+     -1.3
+    ],
+    [
+     -19.6,
+     1.3
+    ],
+    [
+     -22.6,
+     1.3
+    ]
+   ]
+  },
+  {
+   "material": "paving",
+   "points": [
+    [
+     -19.6,
+     -2.7
+    ],
+    [
+     -14.8,
+     -2.7
+    ],
+    [
+     -14.8,
+     2.7
+    ],
+    [
+     -19.6,
+     2.7
+    ]
+   ]
+  },
+  {
+   "material": "paving",
+   "points": [
+    [
+     10.4,
+     8
+    ],
+    [
+     15,
+     8
+    ],
+    [
+     15,
+     25.5
+    ],
+    [
+     10.4,
+     25.5
+    ]
+   ]
+  },
+  {
+   "material": "paving",
+   "points": [
+    [
+     8.8,
+     -7
+    ],
+    [
+     10.4,
+     -7
+    ],
+    [
+     10.4,
+     9.6
+    ],
+    [
+     8.8,
+     9.6
+    ]
+   ]
+  }
+ ]
+}
