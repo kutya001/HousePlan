@@ -40,6 +40,7 @@ export class CommandPalette {
     cmd('Показать весь дом', 'fit', () => app.editor.fitToContent(), 'Home');
     cmd('Показать весь участок', 'fit', () => app.editor.fitToContent({ includeSite: true }));
     cmd('Готовые дома: библиотека проектов', 'presets', () => app.ui.presets.open('library'), 'Файл');
+    cmd('Город: настоящий район Бишкека на карте и в 3D', 'city', () => app.openCity(), 'Файл');
     cmd('Вид: план', 'plan', () => app.setViewMode('plan'), 'Вид · 1');
     cmd('Вид: план и 3D', 'split', () => app.setViewMode('split'), 'Вид · 2');
     cmd('Вид: 3D', 'cube', () => app.setViewMode('3d'), 'Вид · 3');

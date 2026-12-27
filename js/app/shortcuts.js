@@ -101,7 +101,7 @@ function isTyping(el) {
 
 export function setupShortcuts(app) {
   window.addEventListener('keydown', (ev) => {
-    if (app.modalOpen) return;
+    if (app.modalOpen || app.city) return;
     if (isTyping(ev.target)) {
       if (ev.key === 'Escape') ev.target.blur();
       return;

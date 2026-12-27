@@ -55,6 +55,7 @@ export class App {
     this.ui = {};
     this.modalOpen = false;
     this.view3d = null;
+    this.city = null; // открытый режим «Город»
     this._view3dPromise = null;
   }
 
@@ -157,7 +158,8 @@ export class App {
     }
     if (mode !== 'plan') {
       const v = await this.ensure3D();
-      v?.setVisible(true);
+      // пока 3D загружалось, могли открыть «Город» или вернуться к плану
+      v?.setVisible(!this.city && this.state.viewMode !== 'plan');
     } else this.view3d?.setVisible(false);
     requestAnimationFrame(() => {
       this.editor.resize();
@@ -175,7 +177,7 @@ export class App {
       if (!hasFile(e) || e.target.closest?.('.xch-input, .ai-body')) return;
       e.preventDefault();
       const file = e.dataTransfer.files[0];
-      if (!file || this.modalOpen) return;
+      if (!file || this.modalOpen || this.city) return;
       this.ui.exchange.open('import', { text: await file.text() });
     });
   }
@@ -190,6 +192,39 @@ export class App {
       items,
       sheet: this.state.isPhone || (touch && this.state.compact),
     });
+  }
+
+  /** Режим «Город» поверх редактора: модули грузятся при первом открытии. */
+  async openCity() {
+    if (this.city || this._cityLoading) return this._cityLoading;
+    let screen = null;
+    const loading = import('../ui/CityScreen.js')
+      .then(async ({ CityScreen }) => {
+        screen = new CityScreen(this);
+        this.view3d?.setVisible(false); // две сцены разом телефон не потянет
+        this.city = screen;
+        await screen.open();
+      })
+      .catch((err) => {
+        if (screen?.disposed) return; // закрыли, не дождавшись
+        console.warn('Город не открылся', err);
+        this.closeCity();
+        this.toast(`Город не открылся: ${err.message}`, 'warn');
+      })
+      .finally(() => {
+        if (this._cityLoading === loading) this._cityLoading = null;
+      });
+    this._cityLoading = loading;
+    return loading;
+  }
+
+  closeCity() {
+    if (!this.city) return;
+    const screen = this.city;
+    this.city = null;
+    this._cityLoading = null;
+    screen.dispose();
+    this.setViewMode(this.state.viewMode);
   }
 
   /** Каталог сбоку, предметы ставятся прямо в 3D. */

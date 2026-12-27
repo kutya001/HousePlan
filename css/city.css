@@ -1,0 +1,177 @@
+/* Режим «Город»: на весь экран поверх редактора, но под окнами, меню и уведомлениями. */
+.city-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.city-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--top-h);
+  padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(12px + var(--safe-left));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.city-title {
+  overflow: hidden;
+  font-size: var(--fs-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.city-gap {
+  flex: 1;
+}
+.city-bar .icon-btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.city-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.city-host {
+  position: absolute;
+  inset: 0;
+}
+.city-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+.city-status {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: var(--surface-float);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-s);
+  transform: translateX(-50%);
+}
+.city-legend,
+.city-source {
+  position: absolute;
+  left: calc(10px + var(--safe-left));
+  padding: 4px 9px;
+  border-radius: var(--radius);
+  background: var(--surface-float);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+.city-source {
+  bottom: calc(8px + var(--safe-bottom));
+}
+.city-legend {
+  bottom: calc(38px + var(--safe-bottom));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.city-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.city-card {
+  position: absolute;
+  top: 12px;
+  right: calc(12px + var(--safe-right));
+  width: 312px;
+  max-height: calc(100% - 24px);
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+.city-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.city-card h3 {
+  margin: 0;
+  font-size: var(--fs-l);
+  overflow-wrap: anywhere;
+}
+.city-card p {
+  margin: 2px 0 10px;
+}
+.city-guess {
+  display: block;
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+.city-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 14px 0 8px;
+}
+.city-houses {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+}
+.city-house {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+.city-house:hover {
+  border-color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .city-bar {
+    gap: 2px;
+  }
+  .city-back,
+  .city-bar .seg-label {
+    display: none;
+  }
+  .city-card {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    height: 52%;
+    max-height: none;
+    padding-bottom: calc(14px + var(--safe-bottom));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+  /* карта и 3D — над карточкой: выбранный дом остаётся виден */
+  .has-card .city-host {
+    bottom: 50%;
+  }
+  .has-card .city-legend,
+  .has-card .city-source {
+    top: 8px;
+    bottom: auto;
+  }
+  .has-card .city-legend {
+    display: none;
+  }
+}

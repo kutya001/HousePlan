@@ -1,0 +1,342 @@
+/**
+ * Город: настоящий район из открытой карты и правки пользователя поверх него. Без DOM и без three.
+ *
+ * Карта лежит в cities/<id>/: city.json (центр, рельеф, список квадратов) и по файлу на квадрат
+ * <i>_<j>.json. Квадрат: b — здания { i: id, p: контур, f: этажей, h: высота, k: вид, n: название },
+ * r — дороги { c: класс, w: ширина, p, n }, a — участки земли { k, p }, t — деревья.
+ * Контуры — дециметры от угла квадрата: первая точка целиком, дальше приращения.
+ * Координаты города, как и плана: x — на восток, y — на юг, метры от центра района.
+ *
+ * Файлы карты не меняются. Правки — отдельно, { id здания: { floors, kind, look, color, name, house, turn } },
+ * поэтому карту можно обновить, не потеряв сделанное.
+ */
+import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
+
+export const CITY_VERSION = 1;
+export const MAX_FLOORS = 60;
+
+/** Виды зданий: название, высота этажа, этажность по умолчанию и облик, когда о здании ничего не известно. */
+export const CITY_KINDS = {
+  apartments: { name: 'Многоквартирный дом', floorH: 2.9, floors: 5, look: 'plaster' },
+  house: { name: 'Частный дом', floorH: 2.9, floors: 1, look: 'private' },
+  office: { name: 'Офисы, гостиница', floorH: 3.4, floors: 4, look: 'glass' },
+  retail: { name: 'Магазин, торговый центр', floorH: 4, floors: 2, look: 'glass' },
+  school: { name: 'Школа, вуз', floorH: 3.4, floors: 3, look: 'public' },
+  kindergarten: { name: 'Детский сад', floorH: 3.2, floors: 2, look: 'public' },
+  public: { name: 'Общественное здание', floorH: 3.6, floors: 2, look: 'public' },
+  industrial: { name: 'Производство, склад', floorH: 5, floors: 1, look: 'industrial' },
+  garage: { name: 'Гаражи', floorH: 2.8, floors: 1, look: 'plain' },
+  shed: { name: 'Хозпостройка, киоск', floorH: 2.7, floors: 1, look: 'plain' },
+  roof: { name: 'Навес', floorH: 3.2, floors: 1, look: 'canopy' },
+};
+
+/** Облик фасада и его цвета на выбор. */
+export const CITY_LOOKS = {
+  panel: { name: 'Панельный', colors: ['#d9d4c8', '#cfd3d4', '#d8cdb8', '#c9d2cf'] },
+  brick: { name: 'Кирпичный', colors: ['#b9785a', '#c49a72', '#a8694f', '#d0b089'] },
+  plaster: { name: 'Штукатурка, новый ЖК', colors: ['#e6dccb', '#dcd6cf', '#e8d3b4', '#cfc6bb', '#d9c3a6'] },
+  glass: { name: 'Стеклянный', colors: ['#c8d2d8', '#b9c6cf', '#d5d9da'] },
+  public: { name: 'Общественное здание', colors: ['#e3d8c4', '#d9dcd9', '#e0cfae'] },
+  private: { name: 'Частный дом', colors: ['#e6dfd2', '#d8c3a2', '#c98f6c', '#dfe0dc', '#ccb79a'] },
+  industrial: { name: 'Производственный', colors: ['#b9c0c4', '#c6c2b8', '#a9b3b8'] },
+  plain: { name: 'Без окон', colors: ['#c2bcb0', '#b3b3ae', '#a98f78'] },
+  canopy: { name: 'Навес на столбах', colors: ['#9fa9ae', '#a78f7a'] },
+};
+
+/** Точки контура в метрах города. */
+function unpack(p, ox, oy) {
+  const out = [];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i + 1 < p.length; i += 2) {
+    x += p[i];
+    y += p[i + 1];
+    out.push({ x: ox + x / 10, y: oy + y / 10 });
+  }
+  return out;
+}
+
+/** Число 0…1 из строки: у каждого здания свой цвет и окна, но всегда одни и те же. */
+export function cityHash(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+/**
+ * Прямоугольник наименьшей площади вокруг контура: w — длинная сторона, angle — её поворот, градусы;
+ * fill — какую долю прямоугольника занимает контур.
+ */
+export function minRect(points) {
+  const hull = convexHull(points);
+  let best = null;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const an = Math.atan2(b.y - a.y, b.x - a.x);
+    const c = Math.cos(an);
+    const s = Math.sin(an);
+    const box = bboxOf(hull.map((p) => ({ x: p.x * c + p.y * s, y: -p.x * s + p.y * c })));
+    const w = box.maxX - box.minX;
+    const d = box.maxY - box.minY;
+    if (best && w * d >= best.w * best.d - 1e-9) continue;
+    const u = (box.minX + box.maxX) / 2;
+    const v = (box.minY + box.maxY) / 2;
+    best = { x: u * c - v * s, y: u * s + v * c, w, d, angle: (an * 180) / Math.PI };
+  }
+  if (!best) return { x: points[0]?.x || 0, y: points[0]?.y || 0, w: 0, d: 0, angle: 0, fill: 0 };
+  if (best.d > best.w) [best.w, best.d, best.angle] = [best.d, best.w, best.angle + 90];
+  best.angle = ((best.angle % 180) + 180) % 180; // длинная сторона смотрит всегда в одну половину круга
+  best.fill = polygonArea(points) / (best.w * best.d || 1);
+  return best;
+}
+
+/** Квадрат карты → объекты в метрах города. */
+export function decodeTile(raw, key, size) {
+  const [i, j] = key.split('_').map(Number);
+  const ox = i * size;
+  const oy = j * size;
+  const buildings = [];
+  for (const b of raw.b || []) {
+    let points = simplifyPolygon(unpack(b.p, ox, oy), 0.02);
+    if (points.length < 3 || polygonArea(points) < 4) continue;
+    if (polygonSignedArea(points) < 0) points = points.reverse(); // обход один и тот же — наружная сторона известна
+    const c = polygonCentroid(points);
+    buildings.push({ id: b.i, tile: key, points, x: c.x, y: c.y, area: polygonArea(points), floors: b.f || 0, height: b.h || 0, kind: CITY_KINDS[b.k] ? b.k : '', name: b.n || '', rect: minRect(points) });
+  }
+  return {
+    key,
+    x: ox,
+    y: oy,
+    size,
+    buildings,
+    roads: (raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })),
+    areas: (raw.a || []).map((a) => ({ kind: a.k, points: unpack(a.p, ox, oy) })),
+    trees: unpack(raw.t || [], ox, oy),
+  };
+}
+
+/** Вид здания, если карта его не знает: по размеру и этажности. */
+function guessKind(b) {
+  if (b.floors >= 4) return 'apartments';
+  if (b.area < 35) return 'shed';
+  if (b.area < 330) return 'house';
+  // длинный узкий корпус в микрорайоне — жилой дом, большой и широкий — магазин или склад
+  if (b.rect.w / (b.rect.d || 1) > 2.4 && b.rect.d < 20) return 'apartments';
+  return b.area > 2500 ? 'retail' : b.floors ? 'public' : 'apartments';
+}
+
+const NEAR = 260; // м: в микрорайоне дома одной серии стоят рядом
+
+/**
+ * Заполнить то, чего нет в карте: вид и этажность. Этажность — как у похожих по размеру соседей,
+ * иначе обычная для вида. Догадка помечается (floorsGuess, kindGuess), чтобы её не приняли за факт.
+ */
+export function completeBuildings(buildings) {
+  const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: b.kind || guessKind(b) }));
+  for (const b of buildings) {
+    b.kindGuess = !b.kind;
+    b.kind = b.kind || guessKind(b);
+    b.floorsGuess = !b.floors && !b.height;
+    if (b.floors) continue;
+    const def = CITY_KINDS[b.kind];
+    if (b.height) {
+      b.floors = Math.max(1, Math.round(b.height / def.floorH));
+      continue;
+    }
+    if (b.kind === 'apartments') {
+      const like = known
+        .filter((k) => k.kind === 'apartments' && Math.hypot(k.b.x - b.x, k.b.y - b.y) < NEAR && Math.abs(Math.log(k.b.area / b.area)) < 0.6)
+        .sort((p, q) => Math.hypot(p.b.x - b.x, p.b.y - b.y) - Math.hypot(q.b.x - b.x, q.b.y - b.y))
+        .slice(0, 5)
+        .map((k) => k.b.floors)
+        .sort((p, q) => p - q);
+      b.floors = like.length ? like[like.length >> 1] : def.floors;
+    } else if (b.kind === 'house') b.floors = b.area > 110 && cityHash(b.id) > 0.45 ? 2 : 1;
+    else b.floors = def.floors;
+  }
+  return buildings;
+}
+
+/** Облик по умолчанию: панельные девятиэтажки, кирпичные пятиэтажки, новые дома — штукатурка. */
+function defaultLook(b) {
+  if (b.kind !== 'apartments') return CITY_KINDS[b.kind].look;
+  if (b.floors === 9 || b.floors === 8) return 'panel';
+  if (b.floors <= 5) return cityHash(`${b.id}l`) < 0.5 ? 'brick' : 'panel';
+  return cityHash(`${b.id}l`) < 0.25 ? 'brick' : 'plaster';
+}
+
+/** Здание с правками пользователя — таким его рисуют карта и 3D. */
+export function buildingView(b, edit = null) {
+  const e = edit || {};
+  const v = { ...b, edited: !!edit && Object.keys(edit).length > 0 };
+  if (CITY_KINDS[e.kind]) Object.assign(v, { kind: e.kind, kindGuess: false });
+  if (e.floors) Object.assign(v, { floors: e.floors, floorsGuess: false, height: 0 });
+  if (e.name != null) v.name = e.name;
+  v.floorH = CITY_KINDS[v.kind].floorH;
+  v.look = CITY_LOOKS[e.look] ? e.look : defaultLook(v);
+  const colors = CITY_LOOKS[v.look].colors;
+  v.color = e.color || colors[Math.floor(cityHash(`${b.id}c`) * colors.length)];
+  v.house = e.house || null;
+  v.turn = e.turn || 0;
+  return v;
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+const REF = /^(library|own):[\w-]{1,80}$/;
+
+/** Правки из файла или хранилища: только известные поля с допустимыми значениями. */
+export function normalizeEdits(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, e] of Object.entries(raw)) {
+    if (!/^[\w-]{1,60}$/.test(id) || id === '__proto__' || !e || typeof e !== 'object') continue;
+    const v = {};
+    if (Number.isFinite(e.floors) && e.floors >= 1) v.floors = Math.min(MAX_FLOORS, Math.round(e.floors));
+    if (Object.hasOwn(CITY_KINDS, e.kind)) v.kind = e.kind;
+    if (Object.hasOwn(CITY_LOOKS, e.look)) v.look = e.look;
+    if (HEX.test(e.color || '')) v.color = e.color;
+    if (typeof e.name === 'string') v.name = e.name.slice(0, 120);
+    if (REF.test(e.house || '')) v.house = e.house;
+    if ([90, 180, 270].includes(e.turn)) v.turn = e.turn;
+    if (Object.keys(v).length) out[id] = v;
+  }
+  return out;
+}
+
+/** Открытый город: загруженные квадраты, правки и их отмена. */
+export class CityDoc {
+  constructor(meta, edits = {}) {
+    this.meta = meta;
+    this.edits = normalizeEdits(edits);
+    this.tiles = new Map();
+    this.byId = new Map();
+    this._views = new Map(); // квадрат → здания с правками: карта рисует их на каждый кадр
+    this._undo = [];
+    this.onChange = () => {};
+  }
+
+  addTile(key, raw) {
+    const tile = decodeTile(raw, key, this.meta.tile);
+    completeBuildings(tile.buildings);
+    this.tiles.set(key, tile);
+    for (const b of tile.buildings) this.byId.set(b.id, b);
+    return tile;
+  }
+
+  dropTile(key) {
+    for (const b of this.tiles.get(key)?.buildings || []) this.byId.delete(b.id);
+    this.tiles.delete(key);
+    this._views.delete(key);
+  }
+
+  view(id) {
+    const b = this.byId.get(id);
+    return b ? buildingView(b, this.edits[id]) : null;
+  }
+
+  views(key) {
+    if (!this._views.has(key)) this._views.set(key, (this.tiles.get(key)?.buildings || []).map((b) => buildingView(b, this.edits[b.id])));
+    return this._views.get(key);
+  }
+
+  /** Поменять здание. null у поля — вернуть, как на карте. */
+  edit(id, patch) {
+    const next = { ...this.edits[id] };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v == null) delete next[k];
+      else next[k] = v;
+    }
+    const clean = normalizeEdits({ [id]: next })[id];
+    if (JSON.stringify(clean) === JSON.stringify(this.edits[id])) return;
+    this._remember();
+    if (clean) this.edits[id] = clean;
+    else delete this.edits[id];
+    this._changed([id]);
+  }
+
+  /** Все правки разом (файл). */
+  replaceEdits(raw) {
+    const ids = new Set(Object.keys(this.edits));
+    this._remember();
+    this.edits = normalizeEdits(raw);
+    for (const id of Object.keys(this.edits)) ids.add(id);
+    this._changed([...ids]);
+  }
+
+  get canUndo() {
+    return this._undo.length > 0;
+  }
+
+  undo() {
+    if (!this.canUndo) return;
+    const ids = new Set(Object.keys(this.edits));
+    this.edits = JSON.parse(this._undo.pop());
+    for (const id of Object.keys(this.edits)) ids.add(id);
+    this._changed([...ids]);
+  }
+
+  _changed(ids) {
+    this._views.clear();
+    this.onChange(ids);
+  }
+
+  _remember() {
+    this._undo.push(JSON.stringify(this.edits));
+    if (this._undo.length > 100) this._undo.shift();
+  }
+}
+
+/** Высота земли, м над самой низкой точкой района: сетка высот, между узлами — плавно, за краем — как на краю. */
+export function cityGround(meta, x, y) {
+  const h = meta.heights;
+  if (!h) return 0;
+  const u = Math.min(h.nx - 1, Math.max(0, (x - h.x0) / h.step));
+  const v = Math.min(h.ny - 1, Math.max(0, (y - h.y0) / h.step));
+  const i = Math.min(h.nx - 2, Math.floor(u));
+  const j = Math.min(h.ny - 2, Math.floor(v));
+  const at = (a, b) => h.dm[b * h.nx + a] / 10;
+  const top = at(i, j) + (at(i + 1, j) - at(i, j)) * (u - i);
+  const low = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * (u - i);
+  return top + (low - top) * (v - j);
+}
+
+/** Какие квадраты нужны вокруг точки, ближние — первыми. */
+export function wantedTiles(meta, x, y, radius) {
+  const s = meta.tile;
+  return meta.tiles
+    .map((key) => {
+      const [i, j] = key.split('_').map(Number);
+      const dx = Math.max(i * s - x, 0, x - (i + 1) * s);
+      const dy = Math.max(j * s - y, 0, y - (j + 1) * s);
+      return { key, d: Math.hypot(dx, dy) };
+    })
+    .filter((t) => t.d <= radius)
+    .sort((a, b) => a.d - b.d)
+    .map((t) => t.key);
+}
+
+/** Границы района, м. */
+export function cityBounds(meta) {
+  const keys = meta.tiles.map((k) => k.split('_').map(Number));
+  const s = meta.tile;
+  return {
+    minX: Math.min(...keys.map((k) => k[0])) * s,
+    minY: Math.min(...keys.map((k) => k[1])) * s,
+    maxX: (Math.max(...keys.map((k) => k[0])) + 1) * s,
+    maxY: (Math.max(...keys.map((k) => k[1])) + 1) * s,
+  };
+}
+
+/**
+ * Куда встаёт проект дома на место здания: середина коробки дома — в середину контура,
+ * стены — вдоль длинной стороны.
+ */
+export function housePlacement(b, project) {
+  const ends = project.walls.flatMap((w) => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }]);
+  const box = ends.length ? bboxOf(ends) : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const angle = b.rect.angle + (b.turn || 0);
+  const mid = toWorld({ x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }, 0, 0, angle);
+  return { x: b.rect.x - mid.x, y: b.rect.y - mid.y, angle };
+}
