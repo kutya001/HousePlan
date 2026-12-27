@@ -151,11 +151,14 @@ test('готовый дом ставится на свободное место 
   const shells = await ev(() => [...houseplan.city.view.tiles.values()].reduce((n, t) => n + t.shells.reduce((m, s) => m + s.userData.ranges.length, 0), 0));
   assert.ok(shells > 5, `зданий в 3D ${shells}`);
   // правка плана перерисовывает землю своих квадратов
-  const revs = () => ev(() => [...houseplan.city.view.tiles.values()].every((t) => t.quarters.every((q) => q.rev === t.tile.rev)));
-  await ev(() => houseplan.city.doc.changePlan((p) => p.areas.push({ id: 'pond', kind: 'water', points: [{ x: 20, y: -300 }, { x: 90, y: -300 }, { x: 60, y: -220 }] })));
-  assert.equal(await revs(), false);
+  const stale = await ev(() => {
+    // в одном вызове: между двумя браузер успевал перерисовать землю до проверки
+    houseplan.city.doc.changePlan((p) => p.areas.push({ id: 'pond', kind: 'water', points: [{ x: 20, y: -300 }, { x: 90, y: -300 }, { x: 60, y: -220 }] }));
+    return [...houseplan.city.view.tiles.values()].some((t) => t.quarters.some((q) => q.rev !== t.tile.rev));
+  });
+  assert.equal(stale, true);
   await settled();
-  assert.equal(await revs(), true);
+  assert.equal(await ev(() => [...houseplan.city.view.tiles.values()].every((t) => t.quarters.every((q) => q.rev === t.tile.rev))), true);
   // дом снесли — его проекта в 3D больше нет
   await ev((i) => houseplan.city.build.remove(i), id);
   assert.equal(await ev((i) => houseplan.city.view.houses.has(i), id), false);
