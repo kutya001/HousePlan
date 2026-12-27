@@ -42,6 +42,21 @@ export class CharacterMode {
     this._bind();
   }
 
+  /** Дом, по которому гуляем: двери, лифты, мебель. */
+  get project() {
+    return this.app.project;
+  }
+
+  /** Где манекен в плане этого дома (в городе дом стоит со сдвигом). */
+  _local() {
+    return this.ctrl.pos;
+  }
+
+  /** Манекен на другом этаже: он же — активный на плане. */
+  _levelChanged() {
+    if (this.levelId !== this.app.state.activeLevelId) this.app.state.setLevel(this.levelId);
+  }
+
   /** Мышь захвачена: курсора нет, движение мыши — взгляд, выбирает перекрестье в центре. */
   get locked() {
     const el = this.view.renderer?.domElement;
@@ -671,8 +686,9 @@ export class CharacterMode {
     const seat = this._spot(items, 'sit', 0.7);
     const bed = this._spot(items, 'lie', 0.7);
     // дверь за спиной не перебивает стул, к которому подошли
-    if (door && !((seat || bed) && door.facing < 0.2 && door.d > 0.7)) {
+    if (door && !((seat || bed) && (door.window || (door.facing < 0.2 && door.d > 0.7)))) {
       const open = this.view.doors.isOpen(door.id);
+      if (door.window) return { type: 'door', id: door.id, key: 'E', text: open ? 'Закрыть окно' : 'Открыть окно', short: open ? 'Закрыть' : 'Окно' };
       return { type: 'door', id: door.id, key: 'E', text: door.lift ? (open ? 'Закрыть лифт' : 'Вызвать лифт') : open ? 'Закрыть дверь' : 'Открыть дверь', short: door.lift && !open ? 'Лифт' : open ? 'Закрыть' : 'Открыть' };
     }
     if (bed && (!seat || bed.item.type.startsWith('bed'))) return { type: 'lie', spot: bed, key: 'E', text: `Лечь: ${bed.name}`, short: 'Лечь' };
@@ -689,16 +705,16 @@ export class CharacterMode {
   }
 
   _nearestDoor() {
-    const { project } = this.app;
-    const c = this.ctrl;
+    const { project } = this;
+    const at = this._local();
     const lvl = this.levelId;
-    const f = c.forward;
+    const f = this.ctrl.forward;
     let best = null;
     // ворота и калитка участка — такие же двери
     for (const it of project.items) {
       if (it.levelId !== SITE_LEVEL || !isFenceGate(it) || this.view.hidden.has({ kind: 'item', id: it.id })) continue;
-      const dx = it.x - c.pos.x;
-      const dz = it.y - c.pos.z;
+      const dx = it.x - at.x;
+      const dz = it.y - at.z;
       const d = Math.hypot(dx, dz);
       if (d > Math.max(1.8, it.w / 2 + 1)) continue;
       const facing = (dx * f.x + dz * f.z) / (d || 1);
@@ -708,8 +724,8 @@ export class CharacterMode {
     for (const it of project.items) {
       if (it.levelId !== lvl || !isLift(it) || this.view.hidden.has({ kind: 'item', id: it.id })) continue;
       const r = ((it.rotation || 0) * Math.PI) / 180;
-      const dx = it.x - (Math.sin(r) * it.d) / 2 - c.pos.x;
-      const dz = it.y + (Math.cos(r) * it.d) / 2 - c.pos.z;
+      const dx = it.x - (Math.sin(r) * it.d) / 2 - at.x;
+      const dz = it.y + (Math.cos(r) * it.d) / 2 - at.z;
       const d = Math.hypot(dx, dz);
       const facing = (dx * f.x + dz * f.z) / (d || 1);
       const score = d - 0.4 * facing;
@@ -724,18 +740,21 @@ export class CharacterMode {
     if (!this._doorGeoms.has(lvl)) this._doorGeoms.set(lvl, computeWallGeometry(walls));
     const geoms = this._doorGeoms.get(lvl);
     for (const o of project.openings) {
-      if (o.kind !== 'door' || this.view.hidden.has({ kind: 'opening', id: o.id })) continue;
+      const window = o.kind === 'window';
+      if (o.kind !== 'door' && !(window && this.view.doors.nodes.has(o.id))) continue;
+      if (this.view.hidden.has({ kind: 'opening', id: o.id })) continue;
       const g = geoms.get(o.wallId);
       if (!g) continue;
       const q = pointOnWall(g, o.t);
-      const dx = q.x - c.pos.x;
-      const dz = q.y - c.pos.z;
+      const dx = q.x - at.x;
+      const dz = q.y - at.z;
       const d = Math.hypot(dx, dz);
-      if (d > 1.5) continue;
+      if (d > (window ? 1.1 + o.width / 4 : 1.5)) continue;
       // впереди важнее, чем сзади
       const facing = (dx * f.x + dz * f.z) / (d || 1);
-      const score = d - 0.4 * facing;
-      if (!best || score < best.score) best = { id: o.id, score, d, facing };
+      if (window && facing < 0.6) continue; // окно открывают, глядя на него
+      const score = d - 0.4 * facing + (window ? 0.5 : 0);
+      if (!best || score < best.score) best = { id: o.id, score, d, facing, window };
     }
     return best;
   }
@@ -744,15 +763,15 @@ export class CharacterMode {
 
   /** Лифт этого этажа, в кабине которого стоит манекен. */
   _liftHere() {
-    const c = this.ctrl;
-    const p = { x: c.pos.x, y: c.pos.z };
-    const item = this.app.project.items.find((it) => isLift(it) && it.levelId === this.levelId && inCabin(it, p));
+    const at = this._local();
+    const p = { x: at.x, y: at.z };
+    const item = this.project.items.find((it) => isLift(it) && it.levelId === this.levelId && inCabin(it, p));
     return item ? { item, inside: true } : null;
   }
 
   /** Кнопки этажей на экране; одна остановка — ехать некуда. */
   chooseFloor(item) {
-    const stops = liftStops(this.app.project, item);
+    const stops = liftStops(this.project, item);
     if (stops.length < 2) return void this.app.toast('Лифту некуда ехать: поставьте его на то же место на других этажах');
     const here = stops.findIndex((s) => s.levelId === this.levelId && s.storey === this.storey);
     this.unlock();
@@ -761,8 +780,8 @@ export class CharacterMode {
 
   /** Поехали: двери закрываются, табло считает этажи, кабина открывается на нужном. */
   rideTo(item, stop) {
-    const from = storeyNumber(this.app.project, this.levelId, this.storey);
-    const to = storeyNumber(this.app.project, stop.levelId, stop.storey);
+    const from = storeyNumber(this.project, this.levelId, this.storey);
+    const to = storeyNumber(this.project, stop.levelId, stop.storey);
     this.view.doors.set(item.id, false);
     this.ctrl.vel = { x: 0, z: 0 };
     // до пятого этажа — пара секунд, до пятидесятого — не дольше семи
@@ -793,7 +812,7 @@ export class CharacterMode {
     this._lvlHold = null;
     this._near = null;
     this._syncStorey();
-    if (this.levelId !== this.app.state.activeLevelId) this.app.state.setLevel(this.levelId);
+    this._levelChanged();
     this.view.doors.set(r.stop.item.id, true);
     this.hud.tip(`${this._floorName()} — приехали`, 1800);
     this._emitPosition(true);
@@ -807,14 +826,14 @@ export class CharacterMode {
 
   /** Название этажа под ногами: у типового — номер. */
   _floorName() {
-    const { project } = this.app;
+    const { project } = this;
     const lv = getLevel(project, this.levelId);
     if (!lv) return 'Дом';
     return repeatOf(project, lv) > 1 ? `${storeyNumber(project, lv.id, this.storey)} этаж` : lv.name;
   }
 
   _itemsHere() {
-    const { project } = this.app;
+    const { project } = this;
     const lvl = this.levelId;
     const ground = groundLevel(project)?.id === lvl;
     return project.items.filter((it) => (it.levelId === lvl || (ground && it.levelId === SITE_LEVEL)) && !this.view.hidden.has({ kind: 'item', id: it.id }));
@@ -824,7 +843,7 @@ export class CharacterMode {
     if (!this.active || this.flying) return;
     const n = this._nearby();
     if (!n) {
-      this.app.toast('Рядом нет двери, сиденья или кровати');
+      this.app.toast('Рядом нет двери, окна, сиденья или кровати');
       return;
     }
     if (n.type === 'stand') this.ctrl.standUp();
@@ -918,23 +937,7 @@ export class CharacterMode {
   /** Этаж, подсказка действия рядом и строка «где я». */
   _whereAmI(dt, st) {
     const c = this.ctrl;
-    // этаж под ногами — активный на плане; смена — только если держится ~0,15 с,
-    // чтобы на границе (порог, верх лестницы) этажи не переключались туда-сюда
-    const lvl = this.world.levelAt(c.pos.y, c.pos.x, c.pos.z);
-    if (lvl && lvl !== this.levelId && (c.grounded || c.flying)) {
-      this._lvlHold = this._lvlHold?.id === lvl ? { id: lvl, t: this._lvlHold.t + dt } : { id: lvl, t: 0 };
-      if (this._lvlHold.t >= 0.15) {
-        this.levelId = lvl;
-        this._lvlHold = null;
-        this._syncStorey();
-        this._near = null;
-        if (lvl !== this.app.state.activeLevelId) this.app.state.setLevel(lvl);
-      }
-    } else this._lvlHold = null;
-    if (lvl === this.levelId && this.world.storeyAt && this.world.storeyAt(c.pos.y, lvl) !== this.storey && (c.grounded || c.flying)) {
-      this._syncStorey();
-      this._near = null;
-    }
+    this._trackLevel(dt);
 
     if (c.flying) {
       const under = Number.isFinite(this.world.ceilingAt(c.pos.x, c.pos.z, c.pos.y + 1));
@@ -951,6 +954,29 @@ export class CharacterMode {
     const place = c.flying ? (this._indoors ? name : `Высота ${Math.max(0, c.pos.y).toFixed(1).replace('.', ',')} м`) : c.grounded && this.world.outsideAt(c.pos.x, c.pos.z, c.pos.y) ? 'Участок' : this.levelId ? name : 'Участок';
     const what = { stand: 'стоит', walk: 'идёт', run: 'бежит', climb: 'шагает по ступеням', air: 'в прыжке', fly: 'летит', mantle: 'залезает', sit: 'сидит', sitFloor: 'сидит на полу', lie: 'лежит', lieFloor: 'лежит на полу' }[st.mode] || '';
     this.hud.setStatus(this.keyFocus || this.app.state.coarse ? `${place} · ${what}` : 'Клавиши у плана · клик по 3D — идти');
+  }
+
+  /**
+   * Этаж под ногами — активный на плане; смена — только если держится ~0,15 с,
+   * чтобы на границе (порог, верх лестницы) этажи не переключались туда-сюда.
+   */
+  _trackLevel(dt) {
+    const c = this.ctrl;
+    const lvl = this.world.levelAt(c.pos.y, c.pos.x, c.pos.z);
+    if (lvl && lvl !== this.levelId && (c.grounded || c.flying)) {
+      this._lvlHold = this._lvlHold?.id === lvl ? { id: lvl, t: this._lvlHold.t + dt } : { id: lvl, t: 0 };
+      if (this._lvlHold.t >= 0.15) {
+        this.levelId = lvl;
+        this._lvlHold = null;
+        this._syncStorey();
+        this._near = null;
+        this._levelChanged();
+      }
+    } else this._lvlHold = null;
+    if (lvl === this.levelId && this.world.storeyAt && this.world.storeyAt(c.pos.y, lvl) !== this.storey && (c.grounded || c.flying)) {
+      this._syncStorey();
+      this._near = null;
+    }
   }
 
   _emitPosition(force = false) {

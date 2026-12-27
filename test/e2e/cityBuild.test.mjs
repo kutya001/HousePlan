@@ -218,7 +218,7 @@ test('в настоящем городе: здание сносится и во�
   await page.locator('.city-town', { has: page.locator(`[data-town="${id}"]`) }).locator('.icon-btn').click();
   await page.click('.modal-actions .btn-primary');
   await page.waitForFunction(async (i) => !(await (await import('./js/io/cityStore.js')).listTowns()).some((t) => t.id === i), id);
-  assert.equal(n, 3);
+  assert.equal(n, await page.evaluate(async () => (await (await fetch('cities/index.json')).json()).cities.length) + 2, 'города с картой и свои городки');
 });
 
 test('в консоли нет ошибок', () => {

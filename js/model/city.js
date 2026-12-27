@@ -13,6 +13,7 @@
  * дома — в плане (cityPlan.js); свой городок — та же карта, только пустая (townMeta).
  */
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
+import { LANDMARKS } from './landmarks.js';
 import { MARGIN, boxesMeet, composeTile, findInPlan, indexPlan, normalizePlan, planDiff, planFits } from './cityPlan.js';
 
 export const CITY_VERSION = 2;
@@ -120,8 +121,19 @@ export function decodeTile(raw, key, size) {
   };
 }
 
+/** Вид по названию: «Гостиница Каракол» — не жилой дом. */
+const NAMED = [
+  [/детский сад|детсад|ясли/i, 'kindergarten'],
+  [/школа|гимназия|лицей|университет|институт|колледж|академия/i, 'school'],
+  [/гостиница|отель|hotel|бизнес[- ]центр|банк/i, 'office'],
+  [/базар|рынок|маркет|торговый|универмаг|цум(?![а-яё])/i, 'retail'],
+  [/музей|театр|филармония|библиотека|мечеть|собор|церковь|администрация|мэрия|вокзал|аэропорт|больница|поликлиника|стадион|дворец/i, 'public'],
+];
+
 /** Вид здания, если карта его не знает: по размеру, этажности и тому, есть ли рядом многоэтажки. */
 function guessKind(b, urban) {
+  const named = b.name && NAMED.find(([words]) => words.test(b.name));
+  if (named) return named[1];
   if (b.floors >= 4) return 'apartments';
   if (b.area < 35) return 'shed';
   if (b.area < 330) return 'house';
@@ -138,8 +150,9 @@ const URBAN = 400; // м: многоэтажка не дальше — знач�
 /**
  * Заполнить то, чего нет в карте: вид и этажность. Этажность — как у похожих по размеру соседей,
  * иначе обычная для вида. Догадка помечается (floorsGuess, kindGuess), чтобы её не приняли за факт.
+ * flats — этажность жилых домов, когда похожих соседей нет: в маленьком городе она ниже (flats в city.json).
  */
-export function completeBuildings(buildings) {
+export function completeBuildings(buildings, { flats = CITY_KINDS.apartments.floors } = {}) {
   const tall = buildings.filter((b) => b.floors >= 4 || (b.kind === 'apartments' && b.area > 330));
   const urban = (b) => b.area >= 330 && tall.some((t) => Math.abs(t.x - b.x) < URBAN && Math.abs(t.y - b.y) < URBAN);
   const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: b.kind || guessKind(b, true) }));
@@ -160,11 +173,27 @@ export function completeBuildings(buildings) {
         .slice(0, 5)
         .map((k) => k.b.floors)
         .sort((p, q) => p - q);
-      b.floors = like.length ? like[like.length >> 1] : def.floors;
+      b.floors = like.length ? like[like.length >> 1] : flats;
     } else if (b.kind === 'house') b.floors = b.area > 110 && cityHash(b.id) > 0.45 ? 2 : 1;
     else b.floors = def.floors;
   }
   return buildings;
+}
+
+/**
+ * Узнаваемые здания города (landmarks.js): название, этажность и облик — настоящие, а не догадка.
+ * Дробные куски, из которых карта сложила такое здание, убираются: их рисует его модель.
+ */
+export function markBuildings(buildings, cityId) {
+  const marks = LANDMARKS[cityId];
+  if (!marks) return buildings;
+  const by = new Map(marks.filter((m) => m.building).map((m) => [m.building, m]));
+  const hide = new Set(marks.flatMap((m) => m.hide || []));
+  for (const b of buildings) {
+    const mark = by.get(b.id);
+    if (mark) Object.assign(b, { height: 0 }, mark.patch, { name: mark.name, mark });
+  }
+  return buildings.filter((b) => !hide.has(b.id));
 }
 
 /** Облик по умолчанию: панельные девятиэтажки, кирпичные пятиэтажки, новые дома — штукатурка. */
@@ -183,11 +212,14 @@ export function buildingView(b, edit = null) {
   if (e.floors) Object.assign(v, { floors: e.floors, floorsGuess: false, height: 0 });
   if (e.name != null) v.name = e.name;
   v.floorH = CITY_KINDS[v.kind].floorH;
-  v.look = CITY_LOOKS[e.look] ? e.look : defaultLook(v);
+  // высота и этажи на карте спорят (13 этажей в 8 метрах) — верим этажам: в таком этаже не выпрямиться
+  if (v.floors > 1 && v.height > 2 && v.height / v.floors < 2.4) v.height = 0;
+  v.look = CITY_LOOKS[e.look] ? e.look : b.look || defaultLook(v);
   const colors = CITY_LOOKS[v.look].colors;
-  v.color = e.color || colors[Math.floor(cityHash(`${b.id}c`) * colors.length)];
+  v.color = e.color || (v.look === b.look && b.color) || colors[Math.floor(cityHash(`${b.id}c`) * colors.length)];
   v.house = e.house || null;
   v.turn = e.turn || 0;
+  v.mark = (!e.house && b.mark) || null; // чужой дом на этом месте — без колонн и куполов
   if (b.own) v.edited = false; // у своего здания это не правки, а оно само
   return v;
 }
@@ -272,7 +304,8 @@ export class CityDoc {
 
   addTile(key, raw) {
     const tile = decodeTile(raw, key, this.meta.tile);
-    completeBuildings(tile.buildings);
+    tile.buildings = markBuildings(tile.buildings, this.meta.id);
+    completeBuildings(tile.buildings, this.meta);
     tile.map = { buildings: tile.buildings, roads: tile.roads, areas: tile.areas, trees: tile.trees };
     this.tiles.set(key, tile);
     this._compose(tile);
@@ -282,6 +315,17 @@ export class CityDoc {
   /** Своё здание могло переехать в другой квадрат: его новую запись не трогаем. */
   _forget(buildings) {
     for (const b of buildings) if (this.byId.get(b.id) === b) this.byId.delete(b.id);
+  }
+
+  /** Памятники и другие узнаваемые места без своего здания; key — только в этом квадрате. */
+  marks(key = null) {
+    const { tile } = this.meta;
+    return this.landmarks.filter((m) => !m.building && (!key || `${Math.floor(m.x / tile)}_${Math.floor(m.y / tile)}` === key));
+  }
+
+  /** Все узнаваемые места города — для поиска. */
+  get landmarks() {
+    return LANDMARKS[this.meta.id] || [];
   }
 
   /** Есть ли на карте место с такой серединой. */
@@ -479,6 +523,14 @@ export function cityBounds(meta) {
 const FAR = 9; // байт на здание
 const FAR_LOOKS = Object.keys(CITY_LOOKS);
 
+/** Номер самого похожего цвета: у узнаваемых зданий он свой, не из набора облика. */
+function nearest(colors, color) {
+  const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const at = rgb(color);
+  const off = (c) => rgb(c).reduce((n, v, i) => n + Math.abs(v - at[i]), 0);
+  return colors.reduce((best, c, i) => (off(c) < off(colors[best]) ? i : best), 0);
+}
+
 /** Крупные здания всего города для вида издалека: место, размеры, поворот, этажи и облик — по 9 байт. */
 export function packFar(list, meta) {
   const [x0, y0] = meta.box;
@@ -492,8 +544,7 @@ export function packFar(list, meta) {
     out[k + 5] = Math.min(255, Math.max(1, Math.round(b.rect.d)));
     out[k + 6] = Math.floor((b.rect.angle / 180) * 256) % 256;
     out[k + 7] = Math.min(255, Math.round((b.height || b.floors * b.floorH) + 1));
-    const colors = CITY_LOOKS[b.look].colors;
-    out[k + 8] = FAR_LOOKS.indexOf(b.look) * 16 + Math.max(0, colors.indexOf(b.color));
+    out[k + 8] = FAR_LOOKS.indexOf(b.look) * 16 + nearest(CITY_LOOKS[b.look].colors, b.color);
   });
   return out;
 }

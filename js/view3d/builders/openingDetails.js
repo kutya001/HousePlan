@@ -284,13 +284,19 @@ function sash(parts, path, a, st, out, z = 0) {
   if (!arched) parts.seal.push(sweep(path, facing([[-0.001, zo - 0.0035], [0.012, zo - 0.0035]], out).map(([u, v]) => [u, v + z])));
 }
 
+/** Створка окна распахивается в комнату; calm — обычно закрыта: рисуется вместе с домом, пока её не тронули. */
+export const casement = (inside, dir) => ({ type: 'swing', angle: -inside * dir * 1.4, calm: true });
+
+/** Подвижная часть окна в осях петли. Списки ещё пополняются — сдвигает их buildOpening (own: координаты проёма). */
+export const hung = (lists, pivot, motion) => ({ ...lists, pivot, motion, own: true });
+
 /**
  * Окно: рама, импосты, створки со штапиком, ручки и петли из комнаты, раскладка,
  * подоконник, отлив и наличник на фасаде.
  * @param ctx { inside — сторона комнаты по Z, exterior — наружная стена, facade — ставить ли наличник }
  */
 export function windowDetails(parts, o, look, { w, H, T, y0 }, { inside, exterior, facade }) {
-  const { frame, glass, metal } = parts;
+  const { frame, metal } = parts;
   const out = -inside;
   const a = Math.max(0.05, Math.min(0.09, T * 0.6)) / 2;
   const top = y0 + H;
@@ -310,7 +316,7 @@ export function windowDetails(parts, o, look, { w, H, T, y0 }, { inside, exterio
   const slideAt = tall ? Math.floor(n / 2) : -1; // какая часть отодвигается
   const Y0 = y0 + FW;
   const rows = look.grid ? Math.max(2, Math.round((H - 2 * FW) / 0.45)) : 0;
-  if (arc) glass.push(box(w - 2 * FW, H - FW, 0.012, 0, Y0, 0));
+  if (arc) parts.glass.push(box(w - 2 * FW, H - FW, 0.012, 0, Y0, 0));
   for (let i = 0; i < n; i++) {
     const xl = -w / 2 + (w / n) * i;
     const x0 = i ? xl + IMPOST : -w / 2 + FW;
@@ -324,29 +330,33 @@ export function windowDetails(parts, o, look, { w, H, T, y0 }, { inside, exterio
     const st = i === slideAt ? 0.055 : Math.min(SASH, Math.min(cw, ch) * 0.16);
     const z = i === slideAt ? inside * 0.016 : 0; // подвижная часть — ближе к комнате
     const face = inside * (a + 0.013) + z;
+    // створка — отдельная деталь: в прогулке окно открывается. Под аркой верх створки в раму не войдёт — там окно глухое
+    const leaf = !arc && (opens || i === slideAt) ? { frame: [], glass: [], metal: [], seal: [] } : parts;
     if (i === slideAt) {
-      sash(parts, path, a, st, out, z);
-      pullBar(metal, x0 + st * 0.45, Math.max(Y0 + 0.3, 1.05), face, inside, 0.34);
+      sash(leaf, path, a, st, out, z);
+      pullBar(leaf.metal, x0 + st * 0.45, Math.max(Y0 + 0.3, 1.05), face, inside, 0.34);
     } else if (opens) {
-      sash(parts, path, a, st, out);
+      sash(leaf, path, a, st, out);
       // петли — у рамы, ручка — у импоста (у одностворчатого — напротив петель)
       const right = o.style === 'single' ? !!o.flipHinge : i > 0;
       const hx = right ? x1 + 0.004 : x0 - 0.004;
-      if (o.style !== 'double' || i === 1) windowHandle(metal, right ? x0 + st * 0.4 : x1 - st * 0.4, Y0 + ch * 0.45, face, inside);
+      if (o.style !== 'double' || i === 1) windowHandle(leaf.metal, right ? x0 + st * 0.4 : x1 - st * 0.4, Y0 + ch * 0.45, face, inside);
       for (const y of [Y0 + Math.min(0.14, ch * 0.2), (arc ? topAt(hx, FW) : Y0 + ch) - Math.min(0.14, ch * 0.2)]) frame.push(hinge(hx, y, inside * (a + 0.01), 0.07));
+      if (leaf !== parts) parts.moving.push(hung(leaf, { x: hx, y: 0, z: inside * (a + 0.01) }, casement(inside, right ? -1 : 1)));
     } else glazing(parts, path, 0, out, { depth: a - 0.012 > 0.0135 ? a - 0.012 : 0.0135 });
     const inset = opens || i === slideAt ? st : 0.015;
-    if (!arc) glass.push(box(cw - 2 * inset + 0.01, ch - 2 * inset + 0.01, 0.012, (x0 + x1) / 2, Y0 + inset - 0.005, z));
+    if (!arc) leaf.glass.push(box(cw - 2 * inset + 0.01, ch - 2 * inset + 0.01, 0.012, (x0 + x1) / 2, Y0 + inset - 0.005, z));
+    if (i === slideAt) parts.moving.push(hung(leaf, { x: 0, y: 0, z: 0 }, { type: 'slide', dx: 0.06 - w / n, calm: true }));
     if (!look.grid) continue;
     // раскладка: объёмные горбыльки делят створку на клетки (в очень широком окне — попроще)
     const e = n > 4 ? 0 : 0.006;
     const mx = (x0 + x1) / 2;
-    if (w / n > 0.5) frame.push(bar('y', 0.012, 0.02, Y0 + inset - 0.004, topAt(mx, FW + inset) + 0.004, mx, z, e));
+    if (w / n > 0.5) leaf.frame.push(bar('y', 0.012, 0.02, Y0 + inset - 0.004, topAt(mx, FW + inset) + 0.004, mx, z, e));
     for (let r = 1; r < rows; r++) {
       const y = Y0 + ((H - 2 * FW) / rows) * r;
       const reach = arc && y > arc.cy ? Math.sqrt(Math.max(0, (arc.r - FW - inset) ** 2 - (y - arc.cy) ** 2)) : w;
       const [bx0, bx1] = [Math.max(x0 + inset - 0.004, -reach), Math.min(x1 - inset + 0.004, reach)];
-      if (bx1 - bx0 > 0.08) frame.push(extrudeRow(bx0, bx1, y, z, e));
+      if (bx1 - bx0 > 0.08) leaf.frame.push(extrudeRow(bx0, bx1, y, z, e));
     }
   }
   // направляющая отодвигающейся части: два ребра на нижнем бруске

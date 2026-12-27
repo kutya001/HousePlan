@@ -17,7 +17,7 @@ export class WalkHUD {
    */
   constructor(host, { touch, handlers, ui, panel, city = false }) {
     this.touch = touch;
-    this.city = city; // в городе нет предметов, дверей и мебели
+    this.city = city; // в городе предметы не ставят и не двигают
     this.handlers = handlers;
     this.ui = ui;
     this.panelItems = panel;
@@ -63,7 +63,6 @@ export class WalkHUD {
       return b;
     };
     this.actions = h('div', { class: 'walk-actions' }, this.useBtn, this.runBtn, ab('jump', 'jump', 'Прыжок', () => hd.jump()), lift('up', 'chevronUp', 'Выше', 1), lift('down', 'chevronDown', 'Ниже', -1));
-    if (this.city) this.useBtn.remove();
     // кружок под пальцем, когда джойстик убран с экрана
     this.float = h('div', { class: 'joystick-float', hidden: true, 'aria-hidden': 'true' }, h('div', { class: 'joystick-knob' }));
     this.pad = this._joystick();
@@ -76,7 +75,7 @@ export class WalkHUD {
       ['W A S D', 'идти'],
       ['Shift', 'бег'],
       ['Пробел', 'прыжок / залезть'],
-      !this.city && ['E', 'дверь, лифт, сесть, лечь'],
+      ['E', 'дверь, окно, лифт, сесть, лечь'],
       ['C', 'сесть; в полёте — ниже'],
       ['Z', 'лечь'],
       ['V', 'вид из глаз'],

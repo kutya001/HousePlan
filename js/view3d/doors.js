@@ -1,5 +1,5 @@
 /**
- * Открывание дверей в 3D. Состояние (открыта / закрыта) живёт здесь,
+ * Открывание дверей и окон в 3D. Состояние (открыта / закрыта) живёт здесь,
  * а не в проекте: это действие «жильца», а не правка плана. Сцена
  * пересобирается целиком — после пересборки створки возвращаются в своё положение.
  */
@@ -11,6 +11,7 @@ export class DoorAnimator {
     this.nodes = new Map(); // id → parts[]
     this.place = new Map(); // дверь типового этажа → на каком повторе она сейчас
     this.saved = new Map(); // «дверь@повтор» → её состояние там
+    this.onStir = () => {}; // (узлы, открыто ли) — створку окна пора вынуть из общей сетки или вернуть
   }
 
   /** Найти двери в новой сцене и поставить створки в текущее положение. */
@@ -49,6 +50,13 @@ export class DoorAnimator {
     run();
     this.state = state;
     for (const id of state.keys()) this._apply(id);
+  }
+
+  /** Узлы, которым нельзя в общую сетку: двери. Окна обычно закрыты — рисуются вместе с домом. */
+  loose() {
+    const out = new Set();
+    for (const parts of this.nodes.values()) for (const p of parts) if (!p.motion.calm) out.add(p.node);
+    return out;
   }
 
   amount(id) {
@@ -98,6 +106,7 @@ export class DoorAnimator {
     const a = this.amount(id);
     // плавный разгон и торможение створки
     const e = a * a * (3 - 2 * a);
+    if (parts[0]?.motion.calm) this.onStir(parts.map((p) => p.node), a > 0);
     for (const p of parts) {
       const m = p.motion;
       if (m.type === 'swing') p.node.rotation.y = m.angle * e;

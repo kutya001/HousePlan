@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { CityDoc, buildingView, cityBounds, cityGround, completeBuildings, decodeTile, housePlacement, minRect, normalizeEdits, tileDistance, unpackFar, unpackHeights, wantedTiles } from '../../js/model/city.js';
+import { CityEntries } from '../../js/model/cityEntries.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../js/geometry/cityBuilding.js';
 import { buildingProject } from '../../js/model/cityHouse.js';
 import { pointInPolygon, polygonArea, toWorld } from '../../js/core/geometry.js';
@@ -109,11 +110,14 @@ test('правки: применяются поверх карты, отменя
 });
 
 test('здания в 3D: без NaN, стены смотрят наружу, крыша — вверх, всё в габаритах дома', () => {
+  const entries = new CityEntries(doc, ground);
   for (const b of shown) {
     const { low, top } = buildingLevels(b, ground);
+    // крыльцо со ступенями на склоне выступает дальше балконов — ровно на свою длину
+    const porch = Math.max(0, ...entries.of(b).list.flatMap((e) => e.steps.flatMap((q) => q.poly.map((p) => (p.x - e.x) * e.out.x + (p.y - e.y) * e.out.y))));
     const s = buildingShell(b, ground);
-    const d = buildingDetails(b, ground);
-    for (const [t, pad, over] of [[s.wall, 0.01, 0.01], [s.plain, 1.2, 4], [d, 2.5, 4]]) {
+    const d = buildingDetails(b, ground, { front: entries.of(b).front });
+    for (const [t, pad, over] of [[s.wall, 0.01, 0.01], [s.plain, 1.2, 4], [d, Math.max(2.5, porch + 0.01), 4]]) {
       assert.equal(t.pos.length, t.nor.length);
       assert.equal(t.pos.length, t.col.length);
       assert.equal((t.pos.length / 3) * 2, t.uv.length);
@@ -174,7 +178,7 @@ test('дальние здания: далеко видны все высотки
 test('по городу: в дом не войти, сквозь стену — только в полёте; камера не заходит в стену', () => {
   const b = shown.filter((x) => x.floors >= 9 && x.points.length === 4 && x.look !== 'canopy').sort((p, q) => q.area - p.area)[0];
   const run = (fly) => {
-    const world = new CityWorld(doc, ground);
+    const world = new CityWorld(doc, ground, new CityEntries(doc, ground));
     const [p, q] = b.points;
     const L = Math.hypot(q.x - p.x, q.y - p.y);
     const out = { x: (q.y - p.y) / L, y: -(q.x - p.x) / L }; // наружу: обход контура по часовой стрелке в осях плана

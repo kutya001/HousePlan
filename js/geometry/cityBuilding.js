@@ -5,118 +5,28 @@
  * details — балконы, подъезды, надстройки на крыше: добавляются поверх коробки вблизи.
  * Стена в текстуре — сетка «шаг окна × этаж»: 1 по u — BAYS шагов, 1 по v — FLOORS этажей.
  */
-import { bboxOf, insetPolygon, polygonSignedArea, rectCorners, triangulate } from '../core/geometry.js';
+import { bboxOf, insetPolygon, polygonSignedArea } from '../core/geometry.js';
+import { Tris, block, flat, rgb, slope, wall } from './cityTris.js';
+import { BALCONY, atEdge, baysOf, buildingBalconies, buildingEdges, buildingEntries, buildingFront, buildingLevels, patch } from './cityFacade.js';
 import { cityHash } from '../model/city.js';
+
+export { buildingLevels };
 
 export const BAYS = 8;
 export const FLOORS = 8;
-const BAY = 3.3; // м: обычный шаг окон жилого дома
-const PLINTH = 0.7; // цоколь над самой высокой точкой земли у дома
-const DEEP = 1.2; // стены уходят в землю: на склоне щели не видно
 const PARAPET = 0.7;
-
-/** Шаг окон по облику: у витрин и цехов — шире. */
-const BAY_OF = { glass: 3, industrial: 6, public: 3.4, private: 3.6 };
-
-/** Набор треугольников одного материала. */
-class Tris {
-  constructor() {
-    this.pos = [];
-    this.nor = [];
-    this.uv = [];
-    this.col = [];
-  }
-
-  tri(a, b, c, n, color, ua = [0, 0], ub = [0, 0], uc = [0, 0]) {
-    this.pos.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) {
-      this.nor.push(...n);
-      this.col.push(...color);
-    }
-    this.uv.push(...ua, ...ub, ...uc);
-  }
-}
-
-const rgb = (hex, k = 1) => [1, 3, 5].map((i) => Math.min(1, srgb(parseInt(hex.slice(i, i + 2), 16) / 255) * k));
-/** Цвет вершин three ждёт в линейных числах. */
-const srgb = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-
-/** Стена a→b (обход контура: снаружи — справа по ходу) от y0 до y1. */
-function wall(t, a, b, y0, y1, color, uv = null) {
-  const L = Math.hypot(b.x - a.x, b.y - a.y);
-  if (L < 1e-6 || y1 - y0 < 1e-6) return;
-  const n = [(b.y - a.y) / L, 0, -(b.x - a.x) / L];
-  const A0 = [a.x, y0, a.y];
-  const B0 = [b.x, y0, b.y];
-  const A1 = [a.x, y1, a.y];
-  const B1 = [b.x, y1, b.y];
-  // снаружи «вправо» — от b к a, поэтому u растёт к a: рисунок не зеркальный
-  const [u0, v0, u, v] = uv || [0, 0, 0, 0];
-  t.tri(A0, B1, B0, n, color, [u0 + u, v0], [u0, v0 + v], [u0, v0]);
-  t.tri(A0, A1, B1, n, color, [u0 + u, v0], [u0 + u, v0 + v], [u0, v0 + v]);
-}
-
-/** Горизонтальная плоскость. */
-function flat(t, points, y, color, up = true) {
-  for (const [a, b, c] of triangulate(points)) {
-    const [p, q] = up ? [c, b] : [b, c];
-    t.tri([a.x, y, a.y], [p.x, y, p.y], [q.x, y, q.y], [0, up ? 1 : -1, 0], color);
-  }
-}
-
-/** Коробка: середина низа (x, y0, y), вдоль оси angle — w, поперёк — d. Низ не нужен. */
-function block(t, x, y, w, d, angle, y0, y1, color, bottom = false) {
-  const c = rectCorners(x, y, w, d, angle);
-  const pts = polygonSignedArea(c) < 0 ? [...c].reverse() : c;
-  pts.forEach((p, i) => wall(t, p, pts[(i + 1) % 4], y0, y1, color));
-  flat(t, pts, y1, color);
-  if (bottom) flat(t, pts, y0, color, false);
-}
-
-/** Треугольник ската: нормаль считается по точкам и всегда смотрит вверх. */
-function slope(t, a, b, c, color) {
-  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-  let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  const l = Math.hypot(...n) || 1;
-  n = n.map((k) => k / l);
-  if (n[1] < 0) t.tri(a, c, b, n.map((k) => -k), color);
-  else t.tri(a, b, c, n, color);
-}
-
-/** Отметки здания: низ стен в земле, пол первого этажа, верх стен. */
-export function buildingLevels(b, groundAt) {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const p of b.points) {
-    const h = groundAt(p.x, p.y);
-    lo = Math.min(lo, h);
-    hi = Math.max(hi, h);
-  }
-  const small = ['shed', 'garage', 'roof'].includes(b.kind) ? 0.1 : PLINTH;
-  const floor = hi + small;
-  // высота из карты точнее, чем этажи; но этажи тогда растягиваются под неё
-  const h = b.height > 2 ? Math.max(2.2, b.height - small) : b.floors * b.floorH;
-  return { low: lo - DEEP, floor, top: floor + h, floorH: h / b.floors };
-}
 
 const ROOFS = ['#7d4a3a', '#6b5146', '#5f6a70', '#8a5a44', '#4f6b5a'];
 
 /** Скатная ли крыша: у частного дома с почти прямоугольным планом. */
 export const hasPitchedRoof = (b) => b.look === 'private' && b.floors <= 3 && b.rect.fill > 0.72 && b.rect.d < 16;
 
-/** Сколько шагов окон на стене; 0 — глухая: короткая или торец панельного дома. */
-function baysOf(b, L) {
-  if (['plain', 'canopy'].includes(b.look) || L < 2.2) return 0;
-  if (b.look === 'panel' && b.floors >= 5 && b.points.length <= 6 && L < 15 && L < b.rect.w * 0.4) return 0;
-  return Math.max(1, Math.round(L / (BAY_OF[b.look] || BAY)));
-}
-
 /**
- * Коробка здания. simple — для средней дали: без цоколя, парапета, столбов и подшивки крыши.
+ * Коробка здания. simple — для средней дали: без цоколя, парапета, столбов и подшивки крыши;
+ * open — без стен этажей: внутри здания гуляют, стены с окнами строит CityInterior.
  * @returns {{ wall: Tris, plain: Tris }} wall — с окнами (материал облика), plain — всё остальное, цвет в вершинах
  */
-export function buildingShell(b, groundAt, { simple = false } = {}) {
+export function buildingShell(b, groundAt, { simple = false, open = false } = {}) {
   const out = { wall: new Tris(), plain: new Tris() };
   const { low, floor, top } = buildingLevels(b, groundAt);
   const color = rgb(b.color);
@@ -141,7 +51,9 @@ export function buildingShell(b, groundAt, { simple = false } = {}) {
     if (!simple) wall(out.plain, p, q, low, floor, dark);
     // рисунок у каждой стены начинается со своего окна: одинаковых фасадов рядом нет
     const from = (s, n) => Math.floor(cityHash(`${b.id}${i}${s}`) * n) / n;
-    if (bays) wall(out.wall, p, q, simple ? low : floor, top, color, [from('u', BAYS), from('v', FLOORS), bays / BAYS, b.floors / FLOORS]);
+    if (open) {
+      // стены этажей — настоящие
+    } else if (bays) wall(out.wall, p, q, simple ? low : floor, top, color, [from('u', BAYS), from('v', FLOORS), bays / BAYS, b.floors / FLOORS]);
     else wall(out.plain, p, q, simple ? low : floor, top, color);
     if (parapet) wall(out.plain, p, q, top, top + parapet, rgb(b.color, 0.92));
   });
@@ -207,65 +119,53 @@ function pitchedRoof(t, b, top, color, wallColor, simple) {
   t.tri(A, C, D, [0, -1, 0], wallColor);
 }
 
-/** Подробности вблизи: балконы, подъезды с козырьком, входы, надстройки и вентшахты на крыше. */
-export function buildingDetails(b, groundAt) {
+/**
+ * Подробности вблизи: балконы, входы с козырьком и крыльцом, надстройки и вентшахты на крыше.
+ * @param front — стена со входом (buildingFront); live — внутри гуляют: двери настоящие, на балкон можно выйти
+ */
+export function buildingDetails(b, groundAt, { front = buildingFront(b), live = false } = {}) {
   const t = new Tris();
-  if (['canopy', 'plain'].includes(b.look)) return t;
-  const { floor, top, floorH } = buildingLevels(b, groundAt);
-  const n = b.points.length;
+  if (b.look === 'canopy') return t;
+  const { low, floor, top, floorH } = buildingLevels(b, groundAt);
   const rail = rgb(b.color, 0.86);
   const pale = rgb('#e9e7e1');
   const glass = rgb('#5d7587');
   const metal = rgb('#4a5257');
-  const flats = b.kind === 'apartments' && b.floors >= 3;
-  const edges = b.points.map((p, i) => {
-    const q = b.points[(i + 1) % n];
-    const L = Math.hypot(q.x - p.x, q.y - p.y);
-    return { p, L, ux: (q.x - p.x) / L, uy: (q.y - p.y) / L, bays: baysOf(b, L) };
-  });
-  const long = Math.max(...edges.map((e) => e.L));
-  const door = edges.findIndex((e) => e.L === long); // подъезды — с одной длинной стороны, во двор
-  edges.forEach((e, k) => {
-    if (!e.bays) return;
+  const stone = rgb('#a5a29b');
+  const plain = b.look === 'plain';
+  for (const d of buildingEntries(b, groundAt, front).list) {
+    const at = (out) => ({ x: d.x + d.out.x * out, y: d.y + d.out.y * out });
+    if (!live) {
+      const m = at(0.06);
+      block(t, m.x, m.y, d.wide, 0.12, d.angle, floor, floor + d.h, metal);
+    }
+    // у узнаваемого здания козырёк и надстройки — в своей модели (landmarkParts)
+    if (!plain && !b.mark) {
+      const cn = at(0.75);
+      block(t, cn.x, cn.y, d.wide + 1.2, 1.5, d.angle, floor + d.h + 0.25, floor + d.h + 0.4, pale, true);
+    }
+    d.steps.forEach((st, i) => solid(t, st.poly, low, st.y - (i ? 0 : 0.012), stone)); // площадка чуть ниже порога: пол дома с ней не мерцает
+  }
+  const edges = buildingEdges(b);
+  for (const { edge, bay, s, w } of buildingBalconies(b, front)) {
+    const e = edges[edge];
     const an = (Math.atan2(e.uy, e.ux) * 180) / Math.PI;
-    const step = e.L / e.bays;
-    // точка на стене: s — вдоль, out — наружу
-    const at = (s, out) => ({ x: e.p.x + e.ux * s + e.uy * out, y: e.p.y + e.uy * s - e.ux * out });
-    const entries = new Set();
-    if (k === door) {
-      const every = flats ? 7 : Math.max(7, e.bays);
-      for (let i = Math.floor(Math.min(every, e.bays) / 2); i < e.bays; i += every) entries.add(i);
+    // балконы — со второго этажа; часть застеклена
+    for (let f = 1; f < b.floors; f++) {
+      const y = floor + f * floorH;
+      const glazed = cityHash(`${b.id}${edge}${bay}${f}`) < 0.6;
+      const c = atEdge(e, s, BALCONY / 2);
+      if (live) {
+        solid(t, patch(e, s - w / 2, s + w / 2, 0, BALCONY), y - 0.12, y - 0.006, rail, true);
+        for (const p of balconySides(e, s, w)) solid(t, p, y - 0.006, y + 1.05, rail, true);
+      } else block(t, c.x, c.y, w, BALCONY, an, y - 0.12, y + 1.05, rail, true);
+      if (!glazed || live) continue;
+      const g = atEdge(e, s, 0.47);
+      block(t, g.x, g.y, w - 0.08, 0.94, an, y + 1.05, y + floorH - 0.25, glass);
+      block(t, c.x, c.y, w, BALCONY, an, y + floorH - 0.25, y + floorH - 0.17, pale, true);
     }
-    const seed = Math.floor(cityHash(`${b.id}${k}`) * 4);
-    for (let i = 0; i < e.bays; i++) {
-      const s = (i + 0.5) * step;
-      if (entries.has(i)) {
-        const y = floor;
-        const m = at(s, 0.06);
-        const wide = flats ? 1.5 : Math.min(2.2, step * 0.7);
-        block(t, m.x, m.y, wide, 0.12, an, y, y + 2.2, metal);
-        const cn = at(s, 0.75);
-        block(t, cn.x, cn.y, wide + 1.2, 1.5, an, y + 2.45, y + 2.6, pale, true);
-        const st = at(s, 0.7);
-        block(t, st.x, st.y, wide + 0.8, 1.4, an, floor - PLINTH - 0.8, floor - 0.03, rgb('#a5a29b'));
-        continue;
-      }
-      if (!flats || e.L < 9 || (i + seed) % 4 > 1) continue;
-      // балконы — столбцами, со второго этажа; часть застеклена
-      for (let f = 1; f < b.floors; f++) {
-        const y = floor + f * floorH;
-        const w = step * 0.92;
-        const c = at(s, 0.5);
-        block(t, c.x, c.y, w, 1, an, y - 0.12, y + 1.05, rail, true);
-        if (cityHash(`${b.id}${k}${i}${f}`) < 0.6) {
-          const g = at(s, 0.47);
-          block(t, g.x, g.y, w - 0.08, 0.94, an, y + 1.05, y + floorH - 0.25, glass);
-          const r = at(s, 0.5);
-          block(t, r.x, r.y, w, 1, an, y + floorH - 0.25, y + floorH - 0.17, pale, true);
-        }
-      }
-    }
-  });
+  }
+  if (plain || b.mark) return t;
   if (!hasPitchedRoof(b) && b.area > 150) {
     // на крыше: выходы лифтов у высоких домов, вентшахты у всех
     const r = b.rect;
@@ -282,6 +182,20 @@ export function buildingDetails(b, groundAt) {
     }
   }
   return t;
+}
+
+/** Ограждение балкона с трёх сторон — тонкие стенки. */
+export function balconySides(e, s, w) {
+  const [a, b] = [s - w / 2, s + w / 2];
+  return [patch(e, a, b, BALCONY - 0.08, BALCONY), patch(e, a, a + 0.08, 0, BALCONY - 0.08), patch(e, b - 0.08, b, 0, BALCONY - 0.08)];
+}
+
+/** Призма по контуру; bottom — с нижней гранью. */
+function solid(t, poly, y0, y1, color, bottom = false) {
+  const pts = polygonSignedArea(poly) < 0 ? [...poly].reverse() : poly;
+  pts.forEach((p, i) => wall(t, p, pts[(i + 1) % pts.length], y0, y1, color));
+  flat(t, pts, y1, color);
+  if (bottom) flat(t, pts, y0, color, false);
 }
 
 /** Точка внутри контура и не ближе pad к стенам. */

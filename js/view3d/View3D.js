@@ -13,6 +13,7 @@ import { Lamps } from './lamps.js';
 import { EditCard } from './EditCard.js';
 import { Placer3D } from './Placer3D.js';
 import { Batcher } from './batcher.js';
+import { collectMeshes, doorStoreys, nearMeshes } from './nearMeshes.js';
 import { StoreyCopies } from './storeyCopies.js';
 import { PartCache } from './PartCache.js';
 import { WarmUp } from './warmup.js';
@@ -29,7 +30,6 @@ import { applyDaylight, setDaylight, daylightAtPoint } from './daylight.js';
 import { setTextureAnisotropy } from './textures.js';
 import { onModelLoaded } from './models.js';
 import { levelElevation, levelTop, repeatOf, getEntity, SITE_LEVEL, groundLevel } from '../model/project.js';
-import { isLift } from '../geometry/lift.js';
 
 /** Объект проекта, которому принадлежит сетка. */
 function refOf(o) {
@@ -102,6 +102,7 @@ export class View3D {
     this.hidden = new HiddenObjects(this);
     this.lamps = new Lamps(this);
     this.batcher = new Batcher();
+    this.doors.onStir = (nodes, on) => this.batcher.move(nodes, on);
     this.storeys = new StoreyCopies(this); // повторы типового этажа
     this.parts = new PartCache(); // готовые части сцены: пересобирается только изменившееся
     this.mirrors = new Mirrors(this);
@@ -297,9 +298,7 @@ export class View3D {
 
   /** Объединить сетки (batcher.js) — сразу: мелкие исходные тогда вовсе не грузятся в видеокарту. */
   _batch() {
-    const moving = new Set();
-    for (const parts of this.doors.nodes.values()) for (const p of parts) moving.add(p.node);
-    this.batcher.build(this.root, moving);
+    this.batcher.build(this.root, this.doors.loose());
     this.storeys.build(this.root);
     const s = this.app.state;
     applyCutaway(this.root, this.app.project, s.activeLevelId, s.settings.cutaway || this.character.cutaway);
@@ -356,43 +355,16 @@ export class View3D {
     this.mirrors.off();
     this.storeys.sync();
     this._solid = null;
-    this.doors.at(this._doorStoreys());
+    this.doors.at(doorStoreys(this.app.project, this.storeys));
     this.mirrors.collect(this.root);
     this.lamps._assign();
     this.character.cam?.resetFade();
   }
 
-  /** Двери и лифты типовых этажей → повтор, на котором они сейчас: на соседнем они закрыты. */
-  _doorStoreys() {
-    const { project } = this.app;
-    const out = new Map();
-    for (const { level } of this.storeys.levels) {
-      const k = this.storeyOf(level.id);
-      const walls = new Set(project.walls.filter((w) => w.levelId === level.id).map((w) => w.id));
-      for (const o of project.openings) if (walls.has(o.wallId)) out.set(o.id, k);
-      for (const it of project.items) if (it.levelId === level.id && isLift(it)) out.set(it.id, k);
-    }
-    return out;
-  }
-
-  /**
-   * Сетки не дальше reach от точки — по ним камера прогулки ищет стены перед собой. Лучу не нужно
-   * каждый кадр обходить весь дом и участок.
-   */
-  near(p, reach = 11) {
-    if (!this._solid) {
-      this._solid = [];
-      this.root.updateMatrixWorld(true);
-      this.root.traverse((o) => {
-        if (!o.isMesh || o.userData.batch || o.isInstancedMesh) return;
-        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-        // с готовой коробкой луч отсеивает сетку сразу, не перебирая её треугольники
-        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-        this._solid.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) });
-      });
-      for (const o of this.storeys.slabs()) this._solid.push({ o, s: o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld) });
-    }
-    return this._solid.filter(({ s }) => s.center.distanceTo(p) < s.radius + reach).map((x) => x.o);
+  /** Сетки не дальше reach от точки — по ним камера прогулки ищет стены перед собой. */
+  near(p, reach) {
+    this._solid ||= collectMeshes(this.root, this.storeys);
+    return nearMeshes(this._solid, p, reach);
   }
 
   /** Снять с сеток всё временное — подсветку, прозрачность, отражения: они могут пойти в новую сцену. */
@@ -455,7 +427,7 @@ export class View3D {
     this._fitShadow(); // ещё раз: теперь известна высота с повторами
     this._applyHighlight(); // после копий — иначе подсветка достанется всем повторам
     this.mirrors.collect(this.root);
-    this.doors.at(this._doorStoreys());
+    this.doors.at(doorStoreys(this.app.project, this.storeys));
     this._solid = null;
     this.warm.schedule();
     this.character.onProjectChanged();

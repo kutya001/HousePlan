@@ -15,7 +15,7 @@ import { pointOnWall } from '../../geometry/wallGeometry.js';
 import { openingLook, archRise } from '../../model/openings.js';
 import { wallType } from '../../model/wallTypes.js';
 import { METAL } from './itemParts.js';
-import { FW, LEAF_T, windowDetails, doorDetails, archDetails, gateDetails, gateTrack, dressingDetails, grainUV, doorLayout, foldChain, swingLeaves, swingMotion, threadMat } from './openingDetails.js';
+import { FW, LEAF_T, windowDetails, doorDetails, archDetails, gateDetails, gateTrack, dressingDetails, grainUV, doorLayout, foldChain, swingLeaves, swingMotion, threadMat, casement, hung } from './openingDetails.js';
 
 const shade = (hex, k) => `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
 
@@ -103,6 +103,7 @@ export function buildOpening(g, o, base, wallH, wallMats = null, { inside = 1 } 
     const make = (mv) => {
       const node = new THREE.Group();
       node.position.set(mv.pivot.x, mv.pivot.y, mv.pivot.z);
+      if (mv.own) for (const k of ['frame', 'glass', 'metal', 'seal']) for (const geo of mv[k] || []) geo.translate(-mv.pivot.x, -mv.pivot.y, -mv.pivot.z);
       fill(node, mv);
       moving.push({ node, motion: mv.motion, base: node.position.clone() });
       for (const child of mv.children || []) node.add(make(child));
@@ -206,7 +207,7 @@ function windowDressing(look, { w, H, T, y0 }, inside) {
   return null;
 }
 
-function windowParts(parts, o, look, { w, H, T, y0 }) {
+function windowParts(parts, o, look, { w, H, T, y0 }, { inside }) {
   const fd = Math.min(0.09, T * 0.6);
   const top = y0 + H;
   const rise = look.arched ? archRise(w, H) : 0;
@@ -223,7 +224,23 @@ function windowParts(parts, o, look, { w, H, T, y0 }) {
     const x = -w / 2 + (w / n) * i;
     frame.push(box(0.05, Math.max(0.05, clear(x) - y0 - FW), fd * 0.9, x, y0 + FW, 0));
   }
-  glass.push(box(w - 2 * FW, H - 2 * FW + (look.arched ? FW : 0), 0.012, 0, y0 + FW, 0));
+  const opens = !look.arched && o.style !== 'panoramic' && H > 0.4;
+  if (!opens) glass.push(box(w - 2 * FW, H - 2 * FW + (look.arched ? FW : 0), 0.012, 0, y0 + FW, 0));
+  for (let i = 0; opens && i < n; i++) {
+    const x0 = -w / 2 + (i ? (w / n) * i + 0.025 : FW);
+    const x1 = -w / 2 + (i < n - 1 ? (w / n) * (i + 1) - 0.025 : w - FW);
+    const pane = box(x1 - x0, H - 2 * FW, 0.012, (x0 + x1) / 2, y0 + FW, 0);
+    if (o.style === 'triple' && i === 1) {
+      glass.push(pane);
+      continue;
+    }
+    // створка: стекло с обвязкой, распахивается в комнату
+    const s = 0.035;
+    const z = inside * 0.012;
+    const bars = [box(s, H - 2 * FW, 0.04, x0 + s / 2, y0 + FW, z), box(s, H - 2 * FW, 0.04, x1 - s / 2, y0 + FW, z), box(x1 - x0 - 2 * s, s, 0.04, (x0 + x1) / 2, y0 + FW, z), box(x1 - x0 - 2 * s, s, 0.04, (x0 + x1) / 2, y0 + H - FW - s, z)];
+    const right = o.style === 'single' ? !!o.flipHinge : i > 0;
+    parts.moving.push(hung({ frame: bars, glass: [pane], metal: [], seal: [] }, { x: right ? x1 : x0, y: 0, z: (inside * fd) / 2 }, casement(inside, right ? -1 : 1)));
+  }
   // раскладка: тонкие горбыльки делят каждую створку на клетки
   if (look.grid) {
     const bar = 0.022;

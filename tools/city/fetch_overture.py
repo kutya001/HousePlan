@@ -150,6 +150,8 @@ def main():
     a.add_argument('--box', required=True, help='запад,север,восток,юг — км от центра, y на юг')
     a.add_argument('--tile', type=int, default=1000, help='сторона квадрата, м')
     a.add_argument('--release', help='выпуск Overture; по умолчанию последний')
+    a.add_argument('--lake', type=float, help='высота воды большого озера за краем карты, м над морем')
+    a.add_argument('--flats', type=int, help='обычная этажность жилых домов, если карта её не знает; без ключа — 5')
     a.add_argument('--cache', default=os.path.join(os.path.expanduser('~'), '.cache', 'houseplan-city'))
     a.add_argument('--replaces', default='', help='id прежних карт через запятую: их правки подойдут к этой')
     o = a.parse_args()
@@ -321,6 +323,7 @@ def main():
     img.resize((W, H), Image.LANCZOS).save(os.path.join(out, 'overview.webp'), quality=72, method=6)
     dump('city.json', {
         'version': 2, 'id': o.id, 'name': o.name, 'lat': o.lat, 'lon': o.lon, 'tile': T, 'box': [X0, Y0, X1, Y1], 'base': base,
+        **({'lake': o.lake} if o.lake is not None else {}), **({'flats': o.flats} if o.flats else {}),
         'tiles': [f'{i}_{j}' for i, j in keys], 'buildings': count, 'known': floors, 'places': places,
         **({'replaces': o.replaces.split(',')} if o.replaces else {}),
         'source': {'release': release, 'text': '© участники OpenStreetMap, Microsoft · Overture Maps'},

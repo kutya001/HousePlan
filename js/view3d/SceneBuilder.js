@@ -27,6 +27,7 @@ import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
  * Строим все этажи и крыши; «разрез» по активному этажу — это просто видимость
  * групп (applyCutaway): переключение этажей мгновенное, без пересборки сцены.
  * @param opts { activeLevelId, cutaway, roofs, furniture, textures, layers, edges, scenery,
+ *   bare — без мелочей, которых нет в проекте (фонарь у входа, отливы, вентрешётки),
  *   copies — ставить ли повторы типового этажа (по умолчанию да; просмотр рисует их сам, storeyCopies.js) }
  * @param cache — PartCache: взять неизменившиеся части из прошлой сборки (они переезжают в новую сцену)
  */
@@ -159,7 +160,7 @@ export function buildScene(project, opts, cache = null) {
       Object.assign(group.userData, { levelIndex: idx, isRoof: !!isRoof });
       return group;
     });
-  const details = [
+  const details = opts.bare ? [] : [
     ...part(`details|${houseKey}|${itemsKey((i) => onSite(i) || inHouse(i))}`, () => detailsOf({ decor: false })),
     ...part(`decor|${houseKey}`, () => detailsOf({ small: false })),
   ];

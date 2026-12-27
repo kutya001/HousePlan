@@ -13,9 +13,13 @@
 ```bash
 python tools/city/fetch_overture.py --id bishkek --name Бишкек --lat 42.8759 --lon 74.6037 --box=-30,-12,30,20 --release 2026-12-16.0 --replaces bishkek-asanbaj
 node tools/city/overview.mjs bishkek
+python tools/city/fetch_overture.py --id karakol --name Каракол --lat 42.4907 --lon 78.3936 --box=-9,-11,8,8 --release 2026-12-16.0 --lake 1601 --flats 3
+node tools/city/overview.mjs karakol
 ```
 
-`far.bin` пересобирают и тогда, когда меняются догадки об этажности (`completeBuildings`): тест сверяет его с квадратами. Файлы руками не правят: правки человека хранятся отдельно, в браузере.
+`--lake` — высота воды большого озера за краем карты (рисуется водой), `--flats` — обычная этажность жилых домов там, где карта её не знает. Если расширяете границы (`--box`), берите чистую папку `--cache`: скачанное помнит прежние.
+
+`far.bin` пересобирают и тогда, когда меняются догадки об этажности (`completeBuildings`) или узнаваемые здания (`js/model/landmarks.js`): тест сверяет его с квадратами. Файлы руками не правят: правки человека хранятся отдельно, в браузере.
 
 ## Источники и лицензия
 

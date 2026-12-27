@@ -128,6 +128,8 @@ export class CityTerrain {
     const meadow = new THREE.Color('#7f9268');
     const rock = new THREE.Color('#827d74');
     const snow = new THREE.Color('#f1f4f7');
+    const water = new THREE.Color('#7fa9c4');
+    const lake = this.meta.lake ?? -Infinity; // большое озеро за краем карты: высота воды над морем
     const c = new THREE.Color();
     const mix = (v, a, b) => Math.min(1, Math.max(0, (v - a) / (b - a)));
     for (let k = 0; k < far.z.length; k++) {
@@ -135,6 +137,7 @@ export class CityTerrain {
       const steep = mix(1 - nor.getY(k), 0.08, 0.3);
       c.copy(steppe).lerp(meadow, mix(h, 1100, 1900)).lerp(rock, Math.max(steep * 0.7, mix(h, 2700, 3300)));
       c.lerp(snow, mix(h + ((k * 7919) % 97) * 3, 3300, 3900) * (1 - steep * 0.35));
+      if (h <= lake + 0.5) c.copy(water);
       c.toArray(col, k * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));

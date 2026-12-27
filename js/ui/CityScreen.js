@@ -193,6 +193,16 @@ export class CityScreen {
     this.view.startWalk(at && this._street(at));
   }
 
+  /** Войти в здание: прогулка начинается у его двери. */
+  async _enter(id) {
+    if (this.mode === 'map') await this.setMode(this.app.state.isPhone ? '3d' : 'split');
+    await this._viewLoading;
+    if (!this.view || this.disposed || this.mode === 'map' || !this.doc.view(id)) return;
+    this.select(null);
+    this.build.toggle(false);
+    if (!this.view.enter(id)) this.app.toast('У этого здания нет входа', 'warn');
+  }
+
   /** Ближайшая улица к точке: выходить лучше на неё, а не в чужой двор, и смотреть вдоль неё (yaw). */
   _street(p) {
     let best = { d: 200, ...p };
@@ -217,7 +227,7 @@ export class CityScreen {
     const fill = (text) => {
       const q = text.trim().toLowerCase().replaceAll('ё', 'е');
       clear(list);
-      const found = this.doc.meta.places.filter((p) => p.n.toLowerCase().replaceAll('ё', 'е').includes(q)).slice(0, 60);
+      const found = [...this.doc.meta.places, ...this.doc.landmarks.map((m) => ({ n: m.name, x: m.x, y: m.y, k: 'mark' }))].filter((p) => p.n.toLowerCase().replaceAll('ё', 'е').includes(q)).slice(0, 60);
       list.append(
         ...found.map((p) =>
           h(
@@ -227,18 +237,19 @@ export class CityScreen {
               onclick: () => {
                 modal.close();
                 this.map.setFollow(false);
-                this.map.center(p.x, p.y, p.k === 'town' ? 0.35 : 0.8);
-                if (this.mode !== 'map') this.view?.lookAt(p.x, p.y, p.k === 'town' ? 900 : 450);
+                const [scale, far] = { town: [0.35, 900], mark: [2, 160] }[p.k] || [0.8, 450];
+                this.map.center(p.x, p.y, scale);
+                if (this.mode !== 'map') this.view?.lookAt(p.x, p.y, far);
               },
             },
             h('strong', {}, p.n),
-            h('span', { class: 'muted small' }, p.p ? `${nf.format(p.p)} жителей` : p.k === 'town' ? 'населённый пункт' : 'район'),
+            h('span', { class: 'muted small' }, p.p ? `${nf.format(p.p)} жителей` : { town: 'населённый пункт', mark: 'узнаваемое место' }[p.k] || 'район'),
           ),
         ),
       );
       if (!found.length) list.append(h('p', { class: 'muted' }, 'Такого места на карте нет'));
     };
-    const input = h('input', { type: 'search', placeholder: 'Кант, Асанбай, Чон-Арык…', 'aria-label': 'Название', oninput: (e) => fill(e.target.value) });
+    const input = h('input', { type: 'search', placeholder: this.doc.meta.places.length ? `${this.doc.meta.places.slice(0, 3).map((p) => p.n).join(', ')}…` : 'Название', 'aria-label': 'Название', oninput: (e) => fill(e.target.value) });
     const modal = openModal(this.app, { title: 'Найти место', content: h('div', {}, input, list) });
     fill('');
     if (!this.app.state.coarse) input.focus();
@@ -289,6 +300,7 @@ export class CityScreen {
             loadHouse: loadCityHouse,
             on: {
               select: (id) => this.select(id),
+              mark: (m) => this.app.toast(`${m.name}. ${m.about}`, 'info'),
               moved: (v) => this._stream('view', v),
               pose: (p) => this._pose(p),
               walk: (on) => this._walkChanged(on),
@@ -490,8 +502,9 @@ export class CityScreen {
         options.map(([v, name]) => h('option', { value: v, selected: v === value }, name)),
       );
     const own = b.house?.startsWith('own:');
-    this.card.append(
+    this.card.append(...[
       h('div', { class: 'city-card-head' }, h('h3', {}, b.name || CITY_KINDS[b.kind].name), h('button', { class: 'icon-btn', 'aria-label': 'Закрыть карточку', onclick: () => this.select(null) }, icon('close'))),
+      b.mark?.about ? h('p', { class: 'small' }, b.mark.about) : null,
       h('p', { class: 'muted small' }, `${b.house ? 'Место' : `${b.floors} ${floorsWord(b.floors)}`} · ${nf.format(b.area)} м² по земле · ${nf.format(b.rect.w)}×${nf.format(b.rect.d)} м`),
       h(
         'div',
@@ -522,12 +535,13 @@ export class CityScreen {
         b.own && !b.house ? [size('Длина, м', 'w', 2, 400), size('Ширина, м', 'd', 2, 400)] : null,
         b.own ? size('Поворот, °', 'a', 0, 360) : null,
       ),
+      b.look === 'canopy' && !b.house ? null : h('button', { class: 'btn btn-primary city-enter', onclick: () => this._enter(b.id) }, icon('person', 18), 'Зайти внутрь'),
       b.house
         ? h(
             'div',
             { class: 'city-actions' },
             h('p', { class: 'small' }, own ? 'Здесь стоит ваш дом.' : 'Здесь стоит готовый дом из библиотеки.'),
-            h('button', { class: 'btn btn-primary', onclick: () => this._openHouse(now()) }, icon('edit', 18), 'Открыть в редакторе'),
+            h('button', { class: 'btn', onclick: () => this._openHouse(now()) }, icon('edit', 18), 'Открыть в редакторе'),
             b.own ? null : h('button', { class: 'btn', onclick: () => edit({ turn: (b.turn + 90) % 360 || null }) }, icon('redo', 18), 'Повернуть на 90°'),
             own ? h('button', { class: 'btn', onclick: () => this._putCurrent(b) }, icon('home', 18), 'Обновить текущим проектом') : null,
             h('button', { class: 'btn btn-ghost', onclick: () => edit({ house: null, turn: null }) }, b.own ? 'Простое здание вместо дома' : 'Вернуть здание с карты'),
@@ -535,7 +549,7 @@ export class CityScreen {
         : h(
             'div',
             { class: 'city-actions' },
-            h('button', { class: 'btn btn-primary', onclick: () => this._toProject(now()) }, icon('edit', 18), 'Сделать проект дома'),
+            h('button', { class: 'btn', onclick: () => this._toProject(now()) }, icon('edit', 18), 'Сделать проект дома'),
             h('button', { class: 'btn', onclick: () => this._pickHouse(b) }, icon('presets', 18), 'Поставить готовый дом…'),
             h('button', { class: 'btn', onclick: () => this._putCurrent(b) }, icon('home', 18), 'Поставить мой текущий проект'),
           ),
@@ -547,7 +561,7 @@ export class CityScreen {
         h('button', { class: 'btn btn-ghost btn-small', onclick: () => (b.own ? this.build.remove(b.id) : this._raze(b.id)) }, icon('trash', 18), b.own ? 'Удалить' : 'Снести здание'),
       ),
       b.edited ? h('button', { class: 'btn btn-ghost btn-small', onclick: () => edit(Object.fromEntries(Object.keys(this.doc.edits[b.id]).map((k) => [k, null]))) }, 'Сбросить правки здания') : null,
-    );
+    ].filter(Boolean));
     if (keep) this.card.querySelector(`[data-field="${keep}"]`)?.focus();
   }
 

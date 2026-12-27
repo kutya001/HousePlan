@@ -355,6 +355,10 @@
   .walking .city-mini {
     top: 66px;
   }
+  /* длинное название здания не заходит под мини-карту */
+  .city-screen .walk-overlay.touch .walk-status {
+    max-width: calc(100vw - 164px);
+  }
   .walking .city-card {
     top: auto;
     max-height: none;

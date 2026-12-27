@@ -183,6 +183,24 @@ test('в 3D своя нижняя панель: «Вид» переключае�
   assert.ok(r.n >= 6 && !r.out.length, JSON.stringify(r));
 });
 
+test('город: дверь здания открывается кнопкой под пальцем, название не заходит под мини-карту', async () => {
+  await page.evaluate(() => houseplan.openCity('bishkek'));
+  await page.evaluate(() => houseplan.city.map.center(692, 613, 1.5));
+  await page.waitForFunction(() => houseplan.city.doc.byId.has('06e4a5410dbc'));
+  await page.evaluate(() => houseplan.city._enter('06e4a5410dbc'));
+  await page.waitForSelector('.walk-act[data-act="use"].ready');
+  await page.locator('.walk-act[data-act="use"]').tap();
+  await page.waitForFunction(() => houseplan.city.view.walk.view.doors.open?.size !== 0 && /Закрыть/.test(document.querySelector('.walk-act[data-act="use"]').textContent));
+  const [status, map] = await page.evaluate(() => {
+    const el = document.querySelector('.walk-status');
+    el.textContent = 'Очень длинное название здания в центре города · 1 этаж · стоит';
+    return [el.getBoundingClientRect().right, document.querySelector('.city-mini').getBoundingClientRect().left];
+  });
+  assert.ok(status <= map, `${status} > ${map}`);
+  await page.locator('.city-walk').tap();
+  await page.evaluate(() => houseplan.closeCity());
+});
+
 test('телефон: в консоли нет ошибок, страница не шире экрана', async () => {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   assert.deepEqual(app.errors, []);
