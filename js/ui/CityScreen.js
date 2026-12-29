@@ -668,6 +668,15 @@ export class CityScreen {
       items: [
         { label: 'Города и городки…', icon: 'city', onClick: () => this.build.towns() },
         { label: 'Показать весь город', icon: 'fit', onClick: () => this._fit() },
+        {
+          label: 'Машины едут',
+          toggle: true,
+          active: this.app.state.settings.cityTraffic !== false,
+          onClick: (on) => {
+            this.app.state.setSetting('cityTraffic', on);
+            this.view?.traffic.set(on);
+          },
+        },
         { label: 'Сохранить правки в файл', icon: 'save', onClick: () => this._save() },
         { label: 'Открыть файл правок…', icon: 'open', onClick: () => this._load() },
         { separator: true },
