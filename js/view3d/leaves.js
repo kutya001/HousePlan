@@ -15,21 +15,21 @@ const shadeOf = (v) => {
   return `rgb(${c},${c},${c})`;
 };
 
-/** Веточка с листьями: сначала тёмные нижние листья, сверху светлые. */
-function drawLeaves(g, S, r) {
-  for (let i = 0; i < 95; i++) {
+/** Веточка с листьями: сначала тёмные нижние листья, сверху светлые. n — листьев, len — их длина (доля карточки), fat — ширина. */
+export function drawLeaves(g, S, r, { n = 95, len = 0.06, fat = 0.75 } = {}) {
+  for (let i = 0; i < n; i++) {
     const a = r() * Math.PI * 2;
     const d = Math.sqrt(r()) * S * 0.41;
-    const L = S * (0.06 + r() * 0.035);
+    const L = S * (len + r() * 0.035);
     g.save();
     g.translate(S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d);
     g.rotate(a + (r() - 0.5) * 2);
-    const v = 0.5 + 0.45 * (i / 95) + r() * 0.08;
+    const v = 0.5 + 0.45 * (i / n) + r() * 0.08;
     g.fillStyle = shadeOf(v);
     g.beginPath();
     g.moveTo(-L, 0);
-    g.quadraticCurveTo(0, -L * 0.75, L, 0);
-    g.quadraticCurveTo(0, L * 0.75, -L, 0);
+    g.quadraticCurveTo(0, -L * fat, L, 0);
+    g.quadraticCurveTo(0, L * fat, -L, 0);
     g.fill();
     g.strokeStyle = shadeOf(v * 0.82);
     g.lineWidth = 1;
@@ -42,7 +42,7 @@ function drawLeaves(g, S, r) {
 }
 
 /** Еловая лапа: стебель слева направо, от него веточки с иголками, к концу короче. */
-function drawNeedles(g, S, r) {
+export function drawNeedles(g, S, r) {
   g.lineCap = 'round';
   const twig = (x0, y0, ang, len, w) => {
     const n = Math.round(len / 3.2);
@@ -91,6 +91,17 @@ function texture(kind) {
   return t;
 }
 
+/** Нормаль карточки в шейдере: изнанка освещается так же, как лицо — нормаль общая для всей кроны. */
+export const LEAF_NORMAL = THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, '1.0');
+
+/** Материалу карточек — одинаковый свет с обеих сторон. */
+export function bothSides(m) {
+  m.customProgramCacheKey = () => 'leaf-card';
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', LEAF_NORMAL);
+  };
+}
+
 /** Материал листвы: цвет × рисунок × оттенок карточки (цвет вершин). */
 export function leafMat(color, kind = 'leaf') {
   const key = `${color}|${kind}`;
@@ -99,11 +110,7 @@ export function leafMat(color, kind = 'leaf') {
   const m = new THREE.MeshStandardMaterial({ color, map, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, alphaTest: map ? 0.38 : 0, envMapIntensity: 0.6 });
   m.shadowSide = THREE.DoubleSide;
   m.userData.shared = true; // общий на все деревья — с окружением не удаляется
-  // изнанка карточки освещается так же, как лицо: нормаль общая для всей кроны
-  m.customProgramCacheKey = () => 'leaf-card';
-  m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing \? 1\.0 : - ?1\.0/, '1.0'));
-  };
+  bothSides(m);
   materials.set(key, m);
   return m;
 }

@@ -22,6 +22,8 @@ import { CityMaterials } from './facades.js';
 import { CityTerrain } from './CityTerrain.js';
 import { CityInterior } from './CityInterior.js';
 import { CityStreets } from './CityStreets.js';
+import { CityTraffic } from './CityTraffic.js';
+import { CityTrees } from './CityTrees.js';
 import { CityWalk } from './CityWalk.js';
 import { CityEntries } from '../../model/cityEntries.js';
 import { Pace } from '../pace.js';
@@ -29,7 +31,6 @@ import { Sky } from '../sky.js';
 
 const GRID = 25; // м: шаг сетки земли
 const BUDGET = 6; // мс на кадр: город вокруг строится понемногу; на медленной машине — до четверти кадра
-const TREE_TRIS = 1; // подробность кроны (икосаэдр)
 const EXPOSURE = 1.05;
 const WARM = new THREE.Color('#ffdcae'); // свет ламп в доме ночью
 const HIGH_EYE = 6000; // м: с такой высоты отдельных домов не видно — хватает общего вида
@@ -97,7 +98,6 @@ export class CityView3D {
     this._indoor = 0; // 0 — на улице, 1 — в доме: глаз привыкает плавно
     this.entries = new CityEntries(doc, this.ground);
     this.interior = new CityInterior(this);
-    this.streets = new CityStreets(this, geometryOf); // машины, фонари, заборы, площадки
 
     const renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = !this.low;
@@ -123,6 +123,11 @@ export class CityView3D {
     this.root = new THREE.Group();
     this.terrain = new CityTerrain(doc.meta, this.ground, { low: this.low || coarse });
     this.scene.add(this.root, this.terrain.group);
+    const grade = this.low ? 'low' : coarse ? 'coarse' : quality;
+    this.streets = new CityStreets(this, geometryOf); // машины, фонари, заборы, площадки
+    this.trees = new CityTrees(this.root, (x, y) => this.streets.standAt(x, y), grade);
+    this.traffic = new CityTraffic(this, grade); // едущие машины
+    this.traffic.on = app.state.settings.cityTraffic !== false;
 
     this.controls = new OrbitControls(this.camera, renderer.domElement);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, maxPolarAngle: Math.PI * 0.49, minDistance: 12, maxDistance: 45000, screenSpacePanning: false });
@@ -387,49 +392,18 @@ export class CityView3D {
     const mid = q.tile.size / 2;
     const marks = [...this.doc.marks().filter((m) => Math.max(Math.abs(m.x - q.tile.x - mid), Math.abs(m.y - q.tile.y - mid)) < mid + (m.r || 70)).map((m) => [m, null]), ...q.tile.buildings.filter((b) => b.mark).map((b) => [b.mark, this.doc.view(b.id)])];
     const busy = marks.flatMap(([m, b]) => landmarkBoxes(m, b, this.ground));
-    const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 400 : 900, q).filter((p) => !busy.some((b) => p.x > b.minX - 2 && p.x < b.maxX + 2 && p.y > b.minY - 2 && p.y < b.maxY + 2));
+    const list = cityTrees(q.tile, this.trees.limit, q).filter((p) => !busy.some((b) => p.x > b.minX - 2 && p.x < b.maxX + 2 && p.y > b.minY - 2 && p.y < b.maxY + 2));
     yield;
     this._dropTrees(t, q);
     q.treesRev = rev;
-    if (!list.length) {
-      q.trees = [];
-      return;
-    }
-    const crown = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, this.low ? 0 : TREE_TRIS), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), list.length);
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.5, 0.7, 1, 5), new THREE.MeshStandardMaterial({ color: '#6e5b48', roughness: 1 }), list.length);
-    const m = new THREE.Matrix4();
-    const rot = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
-    const c = new THREE.Color();
-    list.forEach((p, i) => {
-      const y = this.ground(p.x, p.y);
-      // высокие и узкие — пирамидальные тополя, их в городе много
-      const slim = p.h > 15 && (i * 7) % 5 < 2 ? 0.5 : 1;
-      const w = p.r * slim;
-      const tall = p.h ? Math.min(p.h * 0.44, slim < 1 ? p.h * 0.44 : w * 2.2) : w * 1.25; // половина высоты кроны
-      const stem = p.h ? p.h - tall * 2 : 1.6 + w * 0.35;
-      rot.setFromAxisAngle(up, i * 2.4);
-      crown.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem + tall, p.y), rot, new THREE.Vector3(w, tall, w)));
-      crown.setColorAt(i, c.setHSL(0.25 + ((i * 7) % 10) * 0.006, 0.32, 0.26 + ((i * 13) % 10) * 0.009));
-      trunk.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem / 2, p.y), rot, new THREE.Vector3(w * 0.12, stem + 0.6, w * 0.12)));
-    });
-    for (const o of [crown, trunk]) {
-      o.castShadow = o === crown;
-      o.computeBoundingSphere();
-      o.raycast = () => {};
-      t.group.add(o);
-    }
-    q.trees = [crown, trunk];
+    q.trees = this.trees.plant(q, list, q.tile.areas);
+    if (q.trees.length) t.group.add(...q.trees);
     this._shadowDirty = true;
   }
 
   _dropTrees(t, q) {
-    for (const m of q.trees || []) {
-      t.group.remove(m);
-      m.geometry.dispose();
-      m.material.dispose();
-      m.dispose();
-    }
+    if (q.trees?.length) t.group.remove(...q.trees);
+    this.trees.drop(q);
     q.trees = null;
   }
 
@@ -762,6 +736,7 @@ export class CityView3D {
     this.sky.set({ zenith: new THREE.Color(on ? '#0b1222' : '#4a86cc'), horizon, ground, sunDir: dir, day });
     this.terrain.setNight(on);
     this.streets.setNight(on);
+    this.traffic.setNight(!!on);
     this.materials.setNight(on ? 1 : 0);
     this._shadowDirty = this.dirty = true;
   }
@@ -825,6 +800,10 @@ export class CityView3D {
     this._work();
     if (this.interior.work(Math.max(BUDGET, Math.min(40, this._frame * 0.3)))) this.dirty = true;
     this._near();
+    const green = this.trees.update(this.camera.position, now);
+    if (green.gathered) this._shadowDirty = this.dirty = true;
+    const props = this.streets.update(this.camera.position);
+    if (this.traffic.update(now) || green.sway || props) this.dirty = true;
     if (!this.dirty) {
       this.pace.tick(null);
       this._last = null;
@@ -986,6 +965,8 @@ export class CityView3D {
     this._offPhoto();
     this.materials.dispose();
     this.streets.dispose();
+    this.trees.dispose();
+    this.traffic.dispose();
     // отвязать общие материалы и рисунки от этого рендерера, иначе они держат его в памяти;
     // редактор при следующем кадре загрузит их себе заново
     for (const m of this.shared) {

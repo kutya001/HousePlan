@@ -5,9 +5,10 @@ import * as THREE from 'three';
 import { CityDoc, cityGround, unpackHeights } from '../../js/model/city.js';
 import { emptyPlan } from '../../js/model/cityPlan.js';
 import { CityEntries } from '../../js/model/cityEntries.js';
-import { STREET_ITEMS, cityStreets, itemSolids, panelSolid } from '../../js/geometry/cityStreets.js';
+import { STREET_ITEMS, cityStreets, isCar, itemSolids, panelSolid } from '../../js/geometry/cityStreets.js';
 import { FENCE_H, WICKET, panelPoly } from '../../js/geometry/cityFences.js';
-import { fenceTris, itemGlow, itemTris, meshGround, paintTris, poolTris } from '../../js/geometry/cityStreetModels.js';
+import { arykTris, fenceTris, itemGlow, itemTris, meshGround, paintTris, poolTris, wireTris } from '../../js/geometry/cityStreetModels.js';
+import { ARYK } from '../../js/geometry/cityStreetProps.js';
 import { StreetPath, shapeGap } from '../../js/geometry/streetSpace.js';
 import { bboxOf, pointInPolygon, polygonsOverlap, rectCorners } from '../../js/core/geometry.js';
 import { CityStreets } from '../../js/view3d/city/CityStreets.js';
@@ -56,15 +57,25 @@ test('обстановка улиц: в центре, микрорайоне и 
   const village = plans.filter((p) => p.q.tile.key === '5_3');
   assert.ok(village.reduce((n, p) => n + p.panels.length, 0) > 800 && village.reduce((n, p) => n + p.gates.length, 0) > 200);
   assert.equal(count(['5_3'], 'swing'), 0);
+  for (const kind of ['kiosk', 'citylight', 'hydrant', 'bin', 'bollard', 'planter', 'rack', 'dumpster', 'suv']) assert.ok(count(['0_0'], kind) > 4, `центр: ${kind} ${count(['0_0'], kind)}`);
+  // знаки — там, где на карте нет светофоров: смотрим квадрат без добавленных
+  const raw = new CityDoc(meta);
+  const q = quarters(raw.addTile('1_6', read('1_6')))[0];
+  const signs = cityStreets(raw, q.tile, q, new CityEntries(raw, ground), ground).items.filter((i) => ['signMain', 'signYield'].includes(i.kind));
+  assert.ok(signs.length > 3, `знаков ${signs.length}`);
+  for (const kind of ['lampBall', 'flowerbed', 'hedge']) assert.ok(count(['0_0', '1_6'], kind) > 20, kind);
+  assert.ok(count(['2_0'], 'lampTwin') > 10 && count(['2_0'], 'hedge') > 200, 'разделительная полоса');
+  assert.ok(village.reduce((n, p) => n + p.wires.length, 0) > 100 && village.reduce((n, p) => n + p.aryks.length, 0) > 500, 'провода и арыки');
+  assert.equal(count(['5_3'], 'kiosk') + count(['5_3'], 'dumpster'), 0);
   // обычно 25 мс; предел с большим запасом — на случай занятой машины
   assert.ok(spent < 2000, `${spent.toFixed(0)} мс на кусок`);
 });
 
 test('предметы — не в зданиях, не на проезжей части и не друг в друге', () => {
-  for (const { q, items, panels, gates } of plans) {
+  for (const { q, items, panels, gates, aryks } of plans) {
     const all = doc.views(q.tile.key);
     const roads = q.tile.roads.filter((r) => !WALKS.has(r.cls)).map((r) => ({ r, path: new StreetPath(r.points) }));
-    const shapes = [...items.map((it) => ({ it, poly: footprint(it) })), ...panels.map((p) => ({ it: { kind: 'fence' }, poly: panelPoly(p) }))];
+    const shapes = [...items.map((it) => ({ it, poly: footprint(it) })), ...panels.map((p) => ({ it: { kind: 'fence' }, poly: panelPoly(p) })), ...aryks.map((p) => ({ it: { kind: 'aryk' }, poly: panelPoly(p, ARYK / 2) }))];
     shapes.forEach((s) => (s.bb = bboxOf(s.poly)));
     for (const { it, poly } of shapes) {
       const [c] = poly;
@@ -80,7 +91,7 @@ test('предметы — не в зданиях, не на проезжей ч
     sorted.forEach((a, i) => {
       for (let j = i + 1; j < sorted.length && sorted[j].bb.minX < a.bb.maxX; j++) {
         const b = sorted[j];
-        if ((a.it.kind === 'fence' && b.it.kind === 'fence') || a.bb.minY > b.bb.maxY || a.bb.maxY < b.bb.minY) continue;
+        if ((a.it.kind === b.it.kind && ['fence', 'aryk'].includes(a.it.kind)) || a.bb.minY > b.bb.maxY || a.bb.maxY < b.bb.minY) continue;
         assert.ok(shapeGap(a.poly, b.poly) > 0, `${a.it.kind} и ${b.it.kind} ${a.poly[0].x},${a.poly[0].y}`);
       }
     });
@@ -226,25 +237,32 @@ test('переход: на вырезанной улице и под своим 
   assert.ok(![...now.panels.map((p) => panelPoly(p)), ...now.items.map(footprint)].some((p) => polygonsOverlap(p, big)));
 });
 
-test('модели и заборы: без NaN, машина легче 120 треугольников, нормали единичные, краска чуть выше земли', () => {
+test('модели и заборы: без NaN, в пределах бюджета треугольников и своих габаритов, нормали единичные, краска чуть выше земли', () => {
   const flat = meshGround(ground, 25);
-  const { q, panels, zebras, pads, items } = plans[12];
+  const { q, panels, zebras, pads, items, wires, aryks } = plans[12];
   assert.ok(q && panels.length);
   const centre = plans.find((p) => p.zebras.length && p.pads.length);
-  const lamps = plans[0].items.filter((i) => i.kind === 'lamp');
+  const lamps = plans[0].items.filter((i) => i.kind.startsWith('lamp'));
   const paint = paintTris(centre, flat);
-  const list = [...Object.keys(STREET_ITEMS).flatMap((k) => [itemTris(k), itemGlow(k)]), fenceTris(panels, flat), paintTris({ zebras, pads }, flat), paint, poolTris(lamps, flat)].filter(Boolean);
+  const list = [...Object.keys(STREET_ITEMS).flatMap((k) => [itemTris(k), itemTris(k, true), itemGlow(k)]), fenceTris(panels, flat), wireTris(wires, flat), arykTris(aryks, flat), paintTris({ zebras, pads }, flat), paint, poolTris(lamps, flat)].filter(Boolean);
   for (const t of list) {
     assert.equal(t.pos.length % 9, 0);
     for (const key of ['pos', 'nor', 'col']) assert.ok(t[key].length === t.pos.length && t[key].every(Number.isFinite), key);
     assert.equal(t.uv.length, (t.pos.length / 3) * 2);
     for (let i = 0; i < t.nor.length; i += 3) assert.ok(Math.abs(Math.hypot(t.nor[i], t.nor[i + 1], t.nor[i + 2]) - 1) < 1e-6);
   }
-  assert.ok(itemTris('car').pos.length / 9 <= 120, `${itemTris('car').pos.length / 9}`);
   for (const kind of Object.keys(STREET_ITEMS)) {
-    const { pos } = itemTris(kind);
+    const n = itemTris(kind).pos.length / 9;
+    assert.ok(n <= (isCar(kind) ? 330 : 950), `${kind}: ${n}`);
+    if (isCar(kind)) assert.ok(itemTris(kind, true).pos.length / 9 <= 60, `вдали ${kind}`);
     const s = STREET_ITEMS[kind];
-    for (let i = 0; i < pos.length; i += 3) assert.ok(Math.abs(pos[i]) < s.w / 2 + 0.25 && Math.abs(pos[i + 2]) < s.d / 2 + (kind === 'lamp' ? 1.3 : 0.25) && pos[i + 1] < s.h + 0.12, `${kind} вышел из габаритов`);
+    for (const { pos } of [itemTris(kind), itemGlow(kind)].filter(Boolean)) {
+      for (let i = 0; i < pos.length; i += 3) {
+        const [x, y] = [Math.abs(pos[i]) - s.w / 2, Math.abs(pos[i + 2]) - s.d / 2];
+        const out = pos[i + 1] > 2.2 ? 0.25 + (s.over || 0) : 0.25; // консоли — только над головой
+        assert.ok(x < out && y < out && pos[i + 1] < s.h + 0.15 && pos[i + 1] > -0.05, `${kind} вышел из габаритов: ${pos.slice(i, i + 3)}`);
+      }
+    }
   }
   for (let i = 0; i < paint.pos.length; i += 3) {
     const up = paint.pos[i + 1] - flat(paint.pos[i], paint.pos[i + 2]);
@@ -274,8 +292,15 @@ test('3D: кусок строится порциями, стоит на земл
   while (!job.next().done) steps++;
   assert.ok(steps > 12 && resets === 1);
   assert.ok(!streets.want(t, q, 100), 'построенное второй раз не строится');
-  const inst = t.group.children.filter((m) => m.isInstancedMesh);
-  assert.ok(inst.length > 5 && inst.every((m) => m.boundingSphere.radius > 0));
+  assert.ok(t.group.children.length > 1 && t.group.children.length < 9, 'заборы, краска и лотки — в общих сетках');
+  const car = plans[4].items.find((i) => isCar(i.kind));
+  const eye = new THREE.Vector3(car.x, ground(car.x, car.y) + 2, car.y);
+  assert.equal(streets.update(eye), true);
+  assert.equal(streets.update(eye), false, 'глаз на месте — наборы прежние');
+  const inst = streets.group.children.filter((m) => m.isInstancedMesh && m.visible);
+  assert.ok(inst.length > 12 && inst.length < 60, `вызовов ${inst.length}`);
+  const drawn = inst.reduce((n, o) => n + (o.geometry.attributes.position.count / 3) * o.count, 0);
+  assert.ok(drawn > 5000 && drawn < 200000, `треугольников ${drawn}`);
   const m = new THREE.Matrix4();
   const at = new THREE.Vector3();
   for (const mesh of inst) {
@@ -287,10 +312,9 @@ test('3D: кусок строится порциями, стоит на земл
     }
   }
   const ray = new THREE.Raycaster(new THREE.Vector3(q.x + 250, 500, q.y + 250), new THREE.Vector3(0, -1, 0));
-  assert.equal(ray.intersectObject(t.group, true).length, 0);
+  assert.equal(ray.intersectObject(t.group, true).length + ray.intersectObject(streets.group, true).length, 0);
   // в машину не войти
   const world = new CityWorld(doc, ground, entries, () => null, (x, z, r) => streets.solidsAround(x, z, r));
-  const car = plans[4].items.find((i) => i.kind === 'car');
   world.focus(car.x, car.y);
   const y = ground(car.x, car.y);
   assert.ok(world.depthAt(car.x, car.y, 0.3, y + 0.3, y + 1.7) > 0);
@@ -303,8 +327,10 @@ test('3D: кусок строится порциями, стоит на земл
   for (const mesh of inst) mesh.addEventListener('dispose', () => copies++);
   streets.want(t, q, 5000);
   assert.equal(t.group.children.length, 0);
-  assert.equal(copies, inst.length);
+  streets.update(eye);
+  assert.ok(!streets.group.children.some((m) => m.isInstancedMesh && m.visible), 'кусок ушёл — предметов нет');
   streets.dispose();
+  assert.equal(copies, inst.length);
   assert.equal(freed, made);
   // «Быстро»: только карта и заборы
   const low = new CityStreets({ ...city, low: true }, geometryOf);
