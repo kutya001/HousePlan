@@ -6,11 +6,12 @@ import { h, icon, clear } from './dom.js';
 import { openMenu } from './ContextMenu.js';
 import { openModal } from './feedback.js';
 import { onBack } from './dismiss.js';
-import { CityDoc, CITY_KINDS, CITY_LOOKS, MAX_FLOORS, wantedTiles } from '../model/city.js';
+import { CityDoc, CITY_KINDS, CITY_LOOKS, MAX_FLOORS, cityGround, wantedTiles } from '../model/city.js';
 import { cityOffices } from '../model/cityCenters.js';
 import { findPlaces } from '../model/citySearch.js';
 import { planSize } from '../model/cityPlan.js';
 import { CityBuild } from './CityBuild.js';
+import { CityForm } from './CityForm.js';
 import { buildingProject, MAX_PROJECT_FLOORS } from '../model/cityHouse.js';
 import { cityEditsFile, createTown, lastCity, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityPlan, loadCitySearch, loadCityTile, readCityEdits, rememberCity, saveCityEdits, saveCityHouse, saveCityPlan } from '../io/cityStore.js';
 import { pointInPolygon } from '../core/geometry.js';
@@ -150,6 +151,7 @@ export class CityScreen {
     });
     this.mini = new CityMap2D(this.miniHost, this.doc, { select: () => {}, moved: () => {}, go: (p) => this._go(p) }, { mini: true });
     this.build = new CityBuild(this);
+    this.form = new CityForm({ app: this.app, doc: () => this.doc, ground: (x, y) => cityGround(this.doc.meta, x, y) });
     // у своего городка картинки сверху и дальних зданий нет
     this._overview = (meta.own ? Promise.resolve(null) : loadCityOverview(meta.id))
       .then((img) => {
@@ -476,6 +478,8 @@ export class CityScreen {
   _card() {
     const b = this.selected && this.doc.view(this.selected);
     const keep = this.card.contains(document.activeElement) ? document.activeElement.dataset.field : null;
+    const scroll = this._cardOf === this.selected ? this.card.scrollTop : 0; // после правки остаёмся на том же месте карточки
+    this._cardOf = this.selected;
     clear(this.card);
     const mine = this.selected && this.doc.own(this.selected);
     this.card.hidden = !b && (!mine || mine.type === 'buildings');
@@ -544,10 +548,11 @@ export class CityScreen {
         ),
         b.house ? null : row('Что это', list('kind', Object.entries(CITY_KINDS).map(([k, v]) => [k, v.name]), b.kind, (kind) => edit({ kind })), b.kindGuess ? (b.zone ? 'оценка' : 'предположение') : null),
         b.house ? null : row('Облик', list('look', Object.entries(CITY_LOOKS).map(([k, v]) => [k, v.name]), b.look, (look) => edit({ look, color: null }))),
-        b.house ? null : row('Цвет', h('input', { type: 'color', value: b.color, dataset: { field: 'color' }, onchange: (e) => edit({ color: e.target.value }) })),
+        b.house ? null : row('Цвет', h('input', { type: 'color', value: b.color, dataset: { field: 'color' }, onchange: (e) => edit(b.glass ? { glass: { ...b.glass, tint: e.target.value } } : { color: e.target.value }) })),
         b.own && !b.house ? [size('Длина, м', 'w', 2, 400), size('Ширина, м', 'd', 2, 400)] : null,
         b.own ? size('Поворот, °', 'a', 0, 360) : null,
       ),
+      b.house ? null : this.form.section(b),
       b.look === 'canopy' && !b.house ? null : h('button', { class: 'btn btn-primary city-enter', onclick: () => this._enter(b.id) }, icon('person', 18), 'Зайти внутрь'),
       b.house
         ? h(
@@ -575,7 +580,8 @@ export class CityScreen {
       ),
       b.edited ? h('button', { class: 'btn btn-ghost btn-small', onclick: () => edit(Object.fromEntries(Object.keys(this.doc.edits[b.id]).map((k) => [k, null]))) }, 'Сбросить правки здания') : null,
     ].filter(Boolean));
-    if (keep) this.card.querySelector(`[data-field="${keep}"]`)?.focus();
+    if (keep) this.card.querySelector(`[data-field="${keep}"]`)?.focus({ preventScroll: true });
+    this.card.scrollTop = scroll;
   }
 
   /** Убрать здание карты: место освобождается, вернуть можно отменой или в меню. */

@@ -9,6 +9,7 @@
 import { bboxOf, pointInPolygon, polygonArea, polygonCentroid, rectCorners, toWorld } from '../core/geometry.js';
 import { cityHash, minRect } from '../model/city.js';
 import { cityTrees } from './cityBuilding.js';
+import { partsReach } from './cityParts.js';
 import { atEdge, buildingEdges } from './cityFacade.js';
 import { landmarkBoxes } from './landmarkParts.js';
 import { panelPoly, planFences, FENCE_H } from './cityFences.js';
@@ -83,6 +84,7 @@ export function* cityStreetsSteps(doc, tile, part, entries, ground, { lite = fal
     }
     if (b.own || b.house) space.add('own', b.points, b.house ? 5 : 0.5);
     if (b.mark) space.add('own', b.points, 2);
+    if (b.parts) space.add('own', b.points, partsReach(b) + 0.5);
   }
   const marks = [...tiles.flatMap((t) => doc.marks(t.key)).map((m) => [m, null]), ...buildings.filter((b) => b.mark).map((b) => [b.mark, b])];
   for (const [m, b] of marks) {

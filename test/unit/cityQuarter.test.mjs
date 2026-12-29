@@ -134,3 +134,28 @@ test('сузили квартал по описанию — построенно
   assert.equal(plan.buildings.length, 2);
   assert.equal(plan.areas.length, 1, 'пруд был правее');
 });
+
+test('стиль, форма и элементы из плана Claude попадают в здание и уходят обратно в описание квартала', () => {
+  const { made, problems } = quarterFromTool({
+    summary: '',
+    buildings: [
+      { x: 50, y: 30, w: 44, d: 26, floors: 14, kind: 'office', style: 'glass', front: 'south' },
+      { x: 130, y: 30, w: 40, d: 24, floors: 3, kind: 'public', angle: 90, front: 'west', form: { plan: 'round', top: 'dome', topH: 900 }, parts: [{ kind: 'portico', n: 8 }, { kind: 'ракета' }] },
+      { x: 50, y: 110, w: 40, d: 24, floors: 5, kind: 'office', glass: '#88aabb', style: 'нет такого' },
+    ],
+  }, place);
+  assert.deepEqual(problems, []);
+  const bc = made.buildings[0];
+  assert.equal(bc.look, 'glass');
+  assert.equal(bc.floors, 14, 'этажей — сколько просили');
+  assert.equal(bc.front, 1);
+  assert.ok(bc.form && bc.glass && bc.parts.length);
+  const round = made.buildings.find((b) => b.form?.plan === 'round');
+  assert.deepEqual(round.parts, [{ kind: 'portico', n: 8 }]);
+  assert.equal(round.form.topH, 60);
+  assert.equal(round.front, 1, 'запад для дома, повёрнутого на 90°');
+  const last = made.buildings.at(-1);
+  assert.deepEqual([last.look, last.glass.tint], ['glass', '#88aabb']);
+  const text = quarterContext({ points: place, current: { ...made, roads: [], areas: [] } });
+  assert.ok(text.includes('"front":"south"') && text.includes('"glass":"#88aabb"') && text.includes('"kind":"portico"'), text);
+});

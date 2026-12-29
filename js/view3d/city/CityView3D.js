@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../geometry/cityBuilding.js';
 import { landmarkBoxes, landmarkParts } from '../../geometry/landmarkParts.js';
+import { partsReach, userParts } from '../../geometry/cityParts.js';
 import { cityBounds, cityGround, housePlacement, minRect, tileDistance } from '../../model/city.js';
 import { drawCityGround } from '../../editor/render/cityGround.js';
 import { groundLevel, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
@@ -17,7 +18,7 @@ import { mergeGeometries as mergeAll } from 'three/addons/utils/BufferGeometryUt
 import { extrudePolygon } from '../meshUtils.js';
 import { mat, setQuality } from '../materials.js';
 import { onPhotoLoaded } from '../photoMaterial.js';
-import { convexHull, insetPolygon, toWorld } from '../../core/geometry.js';
+import { bboxOf, convexHull, insetPolygon, toWorld } from '../../core/geometry.js';
 import { CityMaterials } from './facades.js';
 import { CityTerrain } from './CityTerrain.js';
 import { CityInterior } from './CityInterior.js';
@@ -30,6 +31,16 @@ import { Sky } from '../sky.js';
 const GRID = 25; // м: шаг сетки земли
 const BUDGET = 6; // мс на кадр: город вокруг строится понемногу; на медленной машине — до четверти кадра
 const TREE_TRIS = 1; // подробность кроны (икосаэдр)
+/**
+ * Подробности домов: full — до скольких метров у здания видны рамы окон, трубы и буквы вывесок; tris — сколько треугольников
+ * на все подробности: кончились — у остальных только балконы, пояса и крыша.
+ */
+const DETAIL = {
+  low: { full: 60, tris: 120e3 },
+  coarse: { full: 90, tris: 250e3 },
+  medium: { full: 150, tris: 550e3 },
+  high: { full: 220, tris: 1000e3 },
+};
 const EXPOSURE = 1.05;
 const WARM = new THREE.Color('#ffdcae'); // свет ламп в доме ночью
 const HIGH_EYE = 6000; // м: с такой высоты отдельных домов не видно — хватает общего вида
@@ -82,6 +93,7 @@ export class CityView3D {
     this.coarse = coarse;
     this.low = quality === 'low';
     this.reach = REACH[this.low ? 'low' : coarse ? 'coarse' : quality] || REACH.medium;
+    this.detail = DETAIL[this.low ? 'low' : coarse ? 'coarse' : quality] || DETAIL.medium;
     if (doc.meta.own) this.reach = { ...this.reach, mid: Math.max(this.reach.mid, 2900) }; // городок мал: виден целиком
     this._jobs = [];
     this.tiles = new Map();
@@ -119,7 +131,7 @@ export class CityView3D {
     this.sun.shadow.mapSize.setScalar(quality === 'high' ? 4096 : 2048);
     this.sun.shadow.bias = -0.0005;
     this.scene.add(this.hemi, this.sun, this.sun.target);
-    this.materials = new CityMaterials(this.low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+    this.materials = new CityMaterials(this.low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy()), this.low ? 'low' : coarse ? 'coarse' : 'full');
     this.root = new THREE.Group();
     this.terrain = new CityTerrain(doc.meta, this.ground, { low: this.low || coarse });
     this.scene.add(this.root, this.terrain.group);
@@ -381,12 +393,20 @@ export class CityView3D {
     this.pit.pitDir.value.set(Math.cos(a), Math.sin(a));
   }
 
+  /** Габариты зданий с портиками, навесами и аркадами: деревьям там не расти. */
+  _porches(tile) {
+    return this.doc.views(tile.key).filter((b) => b.parts && !b.house).map((b) => {
+      const [r, o] = [partsReach(b), bboxOf(b.points)];
+      return { minX: o.minX - r, minY: o.minY - r, maxX: o.maxX + r, maxY: o.maxY + r };
+    });
+  }
+
   *_treesJob(t, q) {
     const { rev } = q.tile;
     // на месте памятника или пристройки узнаваемого здания деревьям не расти
     const mid = q.tile.size / 2;
     const marks = [...this.doc.marks().filter((m) => Math.max(Math.abs(m.x - q.tile.x - mid), Math.abs(m.y - q.tile.y - mid)) < mid + (m.r || 70)).map((m) => [m, null]), ...q.tile.buildings.filter((b) => b.mark).map((b) => [b.mark, this.doc.view(b.id)])];
-    const busy = marks.flatMap(([m, b]) => landmarkBoxes(m, b, this.ground));
+    const busy = [...marks.flatMap(([m, b]) => landmarkBoxes(m, b, this.ground)), ...this._porches(q.tile)];
     const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 400 : 900, q).filter((p) => !busy.some((b) => p.x > b.minX - 2 && p.x < b.maxX + 2 && p.y > b.minY - 2 && p.y < b.maxY + 2));
     yield;
     this._dropTrees(t, q);
@@ -470,8 +490,11 @@ export class CityView3D {
       } else if (!b.house && this.houses.has(b.id)) this._remove(this.houses, b.id);
       if (++n % 30 === 0) yield;
       const s = buildingShell(b, this.ground, { simple: !near });
-      put(b.look, [s.wall], b.id);
-      put('', b.mark ? [s.plain, landmarkParts(b.mark, b, this.ground)] : [s.plain], b.id);
+      put(b.glass ? 'curtain' : b.look, [s.wall], b.id);
+      const plain = [s.plain];
+      if (b.mark) plain.push(landmarkParts(b.mark, b, this.ground));
+      if (b.parts) plain.push(userParts(b, this.ground, { simple: !near }).t);
+      put('', plain, b.id);
     }
     for (const m of this.doc.marks(key)) put('', [landmarkParts(m, null, this.ground)], null, m);
     const shells = [];
@@ -533,8 +556,8 @@ export class CityView3D {
   }
 
   /** Подробности здания: балконы, входы, крыльцо. live — в нём гуляют. */
-  detailsOf(b, live = false) {
-    return buildingDetails(b, this.ground, { front: this.entries.of(b).front, live });
+  detailsOf(b, live = false, full = true) {
+    return buildingDetails(b, this.ground, { front: this.entries.of(b).front, live, full });
   }
 
   /** Здания поменялись: перестроить их квадраты. */
@@ -650,17 +673,37 @@ export class CityView3D {
         for (const b of t.tile.buildings) if (fromEye(b) < reach) want.push({ id: b.id, d: fromEye(b) });
       }
       want.sort((a, b) => a.d - b.d).splice(this.low ? 25 : 120);
-      const keep = new Set(want.map((w) => w.id));
-      for (const id of [...this.details.keys()]) if (!keep.has(id)) this._remove(this.details, id);
-      this._queue = want.filter((w) => !this.details.has(w.id)).map((w) => w.id);
+      const keep = new Map(want.map((w) => [w.id, w.d]));
+      this._tris = 0;
+      for (const [id, v] of [...this.details]) {
+        if (!keep.has(id)) this._remove(this.details, id);
+        else this._tris += v.tris;
+      }
+      // рамы окон — только рядом; запас 20 %: на границе здание не перестраивается туда-сюда
+      const { full } = this.detail;
+      this._queue = want.filter(({ id, d }) => {
+        const had = this.details.get(id);
+        return !had || had.full !== d < (had.full ? full * 1.2 : full);
+      });
     }
     const t0 = performance.now();
     while (this._queue?.length && performance.now() - t0 < BUDGET) {
-      const id = this._queue.shift();
+      const { id, d } = this._queue.shift();
       const b = this.doc.view(id);
       if (!b || this.houses.get(id)?.mesh || this.interior.active?.b.id === id) continue;
-      const tris = this.detailsOf(b);
-      const entry = { tile: b.tile, mesh: null };
+      const had = this.details.get(id);
+      const full = d < this.detail.full * (had?.full ? 1.2 : 1);
+      this._tris -= had?.tris || 0;
+      const rich = full && this._tris < this.detail.tris;
+      if (had && had.rich === rich) {
+        had.full = full; // места под рамы нет — оставляем, как было
+        this._tris += had.tris;
+        continue;
+      }
+      const tris = this.detailsOf(b, false, rich);
+      this._remove(this.details, id);
+      const entry = { tile: b.tile, mesh: null, full, rich, tris: tris.pos.length / 9 };
+      this._tris += entry.tris;
       this.details.set(id, entry);
       if (!tris.pos.length) continue;
       entry.mesh = new THREE.Mesh(geometryOf([tris]), this.materials.plain);
