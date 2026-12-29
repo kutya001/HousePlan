@@ -220,6 +220,8 @@ test('поиск по адресу: дом с номером находится,
   await page.fill('.modal input[type="search"]', `${want.street} ${want.no}`);
   await page.waitForFunction((n) => document.querySelector('.city-place strong')?.textContent === n, `${want.street}, ${want.no}`);
   await page.click('.city-place');
+  // квадрат с этим домом ещё может загружаться: ждём сам дом, а не «всё, что просили, пришло»
+  await page.waitForFunction(({ x, y }) => [...houseplan.city.doc.byId.values()].some((v) => v.address && Math.hypot(v.x - x, v.y - y) < 60), want);
   await loaded();
   const card = await page.evaluate(({ x, y }) => {
     const city = houseplan.city;
