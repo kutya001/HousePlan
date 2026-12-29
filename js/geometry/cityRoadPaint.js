@@ -17,7 +17,12 @@ const SOLID = 18; // м: перед стоп-линией полосы спло�
 const DASH = [3, 6]; // м: штрих и промежуток
 const LINE = 0.13;
 const SHORT = 22; // м: на более коротком отрезке между перекрёстками стоп-линиям не место
-const BUMP = [[-0.3, 0.005], [-0.1, 0.055], [0.1, 0.055], [0.3, 0.005]]; // профиль лежачего полицейского
+const BUMP = [
+  [-0.3, 0.005],
+  [-0.1, 0.055],
+  [0.1, 0.055],
+  [0.3, 0.005],
+]; // профиль лежачего полицейского
 
 /** Чья дорога мешает разметке r: другая улица не младше, но не её же продолжение. */
 const strongFor = (r) => {
@@ -31,6 +36,7 @@ const strongFor = (r) => {
 
 /** Для каждой улицы — чистые отрезки между перекрёстками, зебры, стоп-линии: r.runs = [{ a, b, stopA, stopB }], r.zebras. */
 export function* planMarks(net, drives) {
+  const marked = net.roads.flatMap((r) => r.crosses.map((c) => r.path.at(c))); // переходы с карты: их рисует CityStreets
   for (const r of net.roads) {
     r.runs = [];
     r.zebras = [];
@@ -41,7 +47,9 @@ export function* planMarks(net, drives) {
       const p = path.at(s);
       return [-0.95, -0.5, 0, 0.5, 0.95].some((k) => {
         const at = { x: p.x - p.uy * r.half * k, y: p.y + p.ux * r.half * k };
-        return drives.near({ minX: at.x, maxX: at.x + 1e-3, minY: at.y, maxY: at.y + 1e-3 }).some((d) => (d.turn ? d.turn.some(strong) : strong(d.r)) && inConvex(d.poly, at.x, at.y));
+        return drives
+          .near({ minX: at.x, maxX: at.x + 1e-3, minY: at.y, maxY: at.y + 1e-3 })
+          .some((d) => (d.turn ? d.turn.some(strong) : strong(d.r)) && inConvex(d.poly, at.x, at.y));
       });
     };
     let from = null;
@@ -61,7 +69,10 @@ export function* planMarks(net, drives) {
     yield;
     for (const run of r.runs) {
       const long = run.b - run.a + (r.open[0] && run.a < 1 ? 100 : 0) + (r.open[1] && run.b > path.L - 1 ? 100 : 0);
-      for (const [end, dir, key, on] of [[run.b, 1, 'stopB', run.junctionB], [run.a, -1, 'stopA', run.junctionA]]) {
+      for (const [end, dir, key, on] of [
+        [run.b, 1, 'stopB', run.junctionB],
+        [run.a, -1, 'stopA', run.junctionA],
+      ]) {
         if (!on || long < SHORT) continue;
         const near = nodeAt(r, end, dir);
         // выезд с жилой улицы на жилую — без разметки
@@ -70,7 +81,9 @@ export function* planMarks(net, drives) {
         const z = mapped ?? end - dir * (ZEBRA.long / 2 + 0.9);
         if (z < 0 || z > path.L) continue;
         if (mapped === undefined) {
-          r.zebras.push(z);
+          const at = path.at(z);
+          // переход отмечен на продолжении этой улицы, сразу за её концом — второй рядом не нужен
+          if (!marked.some((m) => Math.hypot(m.x - at.x, m.y - at.y) < 6)) r.zebras.push(z);
           r.drops.push(z);
         }
         const last = end - dir * 0.6;
@@ -102,7 +115,13 @@ export function* roadPaint({ out, roads, drives, slabs, paths, drape, tile, doc,
     if (!p.length) return;
     for (const q of drape.split(p)) {
       const pts = [...q].reverse();
-      out.paint.fan(pts.map((v) => [v.x, drape.at(v.x, v.y) + lift, v.y]), drape.normal(q), color, pts.map(uv || ((v) => [v.x, v.y])), [kind, 0, 0]);
+      out.paint.fan(
+        pts.map((v) => [v.x, drape.at(v.x, v.y) + lift, v.y]),
+        drape.normal(q),
+        color,
+        pts.map(uv || ((v) => [v.x, v.y])),
+        [kind, 0, 0],
+      );
     }
   };
   /** Линия вдоль дороги на отступе u от s0 до s1. */
@@ -118,11 +137,21 @@ export function* roadPaint({ out, roads, drives, slabs, paths, drape, tile, doc,
   };
   const line = (r, u, w, s0, s1, gaps, dash = null) => {
     let spans = [[s0, s1]];
-    for (const [g0, g1] of gaps) spans = spans.flatMap(([a, b]) => (g1 <= a || g0 >= b ? [[a, b]] : [[a, g0], [g1, b]].filter(([p, q]) => q - p > 0.3)));
+    for (const [g0, g1] of gaps)
+      spans = spans.flatMap(([a, b]) =>
+        g1 <= a || g0 >= b
+          ? [[a, b]]
+          : [
+              [a, g0],
+              [g1, b],
+            ].filter(([p, q]) => q - p > 0.3),
+      );
     for (const [a, b] of spans) {
       if (!dash) along(r, u, w, a, b);
       // штрихи — от начала дороги, а не отрезка: на стыке кусков они сходятся
-      else for (let s = Math.floor(a / (dash[0] + dash[1])) * (dash[0] + dash[1]); s < b; s += dash[0] + dash[1]) if (Math.min(b, s + dash[0]) - Math.max(a, s) > 0.4) along(r, u, w, Math.max(a, s), Math.min(b, s + dash[0]));
+      else
+        for (let s = Math.floor(a / (dash[0] + dash[1])) * (dash[0] + dash[1]); s < b; s += dash[0] + dash[1])
+          if (Math.min(b, s + dash[0]) - Math.max(a, s) > 0.4) along(r, u, w, Math.max(a, s), Math.min(b, s + dash[0]));
     }
   };
 
@@ -161,7 +190,9 @@ function sideMouths(r) {
   for (const n of r.stops) {
     const { s } = r.path.near(n);
     const q = r.path.at(s);
-    for (const a of n.arms) if (a.r !== r && Math.abs(a.ux * q.ux + a.uy * q.uy) < 0.9) out.push({ span: [s - a.r.half - 3, s + a.r.half + 3], side: Math.sign(-a.ux * q.uy + a.uy * q.ux), drive: a.r.type === 'drive' });
+    for (const a of n.arms)
+      if (a.r !== r && Math.abs(a.ux * q.ux + a.uy * q.uy) < 0.9)
+        out.push({ span: [s - a.r.half - 3, s + a.r.half + 3], side: Math.sign(-a.ux * q.uy + a.uy * q.ux), drive: a.r.type === 'drive' });
   }
   return out;
 }
@@ -194,9 +225,14 @@ function lanes(r, run, { line, put, cross, mouths, detail }) {
       if (s1 > s0) line(r, 0, LINE, s0, s1, all, DASH);
     }
   }
-  if (detail) for (const side of [1, -1]) line(r, side * (r.half - 0.32), 0.1, run.a + 0.5, run.b - 0.5, [...all, ...mouths.filter((q) => q.side === side).map((q) => q.span)]);
+  if (detail)
+    for (const side of [1, -1])
+      line(r, side * (r.half - 0.32), 0.1, run.a + 0.5, run.b - 0.5, [...all, ...mouths.filter((q) => q.side === side).map((q) => q.span)]);
 
-  for (const [s, dir, node] of [[run.stopB, 1, run.nodeB], [run.stopA, -1, run.nodeA]]) {
+  for (const [s, dir, node] of [
+    [run.stopB, 1, run.nodeB],
+    [run.stopA, -1, run.nodeA],
+  ]) {
     if (s === undefined || (r.oneWay && dir < 0)) continue;
     const g = r.path.at(s);
     // «вперёд» — по ходу подъезжающих: их полосы справа от оси
@@ -214,7 +250,8 @@ function lanes(r, run, { line, put, cross, mouths, detail }) {
       for (let k = 0; k < n; k++) {
         const u = r.oneWay ? -r.half + (k + 0.5) * w : m + (k + 0.5) * w;
         const marks = [turns.ahead && 'S', k === 0 && turns.left && 'L', k === n - 1 && turns.right && 'R'].filter(Boolean);
-        for (const poly of arrow(marks.length ? marks : ['S'])) put(poly.map(([x, y]) => ({ x: f.x + f.fx * y - f.fy * (u + x), y: f.y + f.fy * y + f.fx * (u + x) })));
+        for (const poly of arrow(marks.length ? marks : ['S']))
+          put(poly.map(([x, y]) => ({ x: f.x + f.fx * y - f.fy * (u + x), y: f.y + f.fy * y + f.fx * (u + x) })));
       }
     }
   }
@@ -236,11 +273,36 @@ function turnsAt(node, fx, fy) {
 function arrow(marks) {
   const out = [];
   const straight = marks.includes('S');
-  out.push([[-0.08, 0], [0.08, 0], [0.08, straight ? 3.2 : 2.3], [-0.08, straight ? 3.2 : 2.3]]);
-  if (straight) out.push([[-0.36, 3.2], [0.36, 3.2], [0, 4.8]]);
-  for (const [name, k] of [['R', 1], ['L', -1]]) {
+  out.push([
+    [-0.08, 0],
+    [0.08, 0],
+    [0.08, straight ? 3.2 : 2.3],
+    [-0.08, straight ? 3.2 : 2.3],
+  ]);
+  if (straight)
+    out.push([
+      [-0.36, 3.2],
+      [0.36, 3.2],
+      [0, 4.8],
+    ]);
+  for (const [name, k] of [
+    ['R', 1],
+    ['L', -1],
+  ]) {
     if (!marks.includes(name)) continue;
-    out.push([[-0.08 * k, 1.9], [0.08 * k, 1.75], [0.66 * k, 2.45], [0.52 * k, 2.65]], [[0.36 * k, 2.95], [0.8 * k, 2.2], [1.12 * k, 3.2]]);
+    out.push(
+      [
+        [-0.08 * k, 1.9],
+        [0.08 * k, 1.75],
+        [0.66 * k, 2.45],
+        [0.52 * k, 2.65],
+      ],
+      [
+        [0.36 * k, 2.95],
+        [0.8 * k, 2.2],
+        [1.12 * k, 3.2],
+      ],
+    );
   }
   return out;
 }
@@ -267,7 +329,14 @@ function hatches(r, { put, drives, slabs }) {
     if (r.drops.some((d) => Math.abs(d - s) < 3)) continue;
     const [i, o] = [r.half - 0.46, r.half - 0.04];
     put([p(-0.32, i), p(0.32, i), p(0.32, o), p(-0.32, o)], RIM, KIND.iron, () => [9, 9]);
-    for (const a of [-0.21, -0.07, 0.07, 0.21]) put([p(a - 0.035, i + 0.05), p(a + 0.035, i + 0.05), p(a + 0.035, o - 0.05), p(a - 0.035, o - 0.05)], rgb('#161616'), KIND.iron, () => [9, 9], LIFT.paint + 0.006);
+    for (const a of [-0.21, -0.07, 0.07, 0.21])
+      put(
+        [p(a - 0.035, i + 0.05), p(a + 0.035, i + 0.05), p(a + 0.035, o - 0.05), p(a - 0.035, o - 0.05)],
+        rgb('#161616'),
+        KIND.iron,
+        () => [9, 9],
+        LIFT.paint + 0.006,
+      );
   }
 }
 
@@ -312,11 +381,16 @@ function bumps(roads, { out, drives, slabs, drape, tile, doc, clipBox }) {
           const slope = (h1 - h0) / (a1 - a0);
           const l = Math.hypot(slope, 1);
           const pts = [...positive(poly)].reverse();
-          out.base.fan(pts.map((v) => [v.x, drape.at(v.x, v.y) + LIFT.asphalt + lift(v), v.y]), [(-slope * g.ux) / l, 1 / l, (-slope * g.uy) / l], COLORS.bump[k % 2], pts.map((v) => [v.x, v.y]), [KIND.paint, 0, 0]);
+          out.base.fan(
+            pts.map((v) => [v.x, drape.at(v.x, v.y) + LIFT.asphalt + lift(v), v.y]),
+            [(-slope * g.ux) / l, 1 / l, (-slope * g.uy) / l],
+            COLORS.bump[k % 2],
+            pts.map((v) => [v.x, v.y]),
+            [KIND.paint, 0, 0],
+          );
         }
       }
       break;
     }
   }
 }
-

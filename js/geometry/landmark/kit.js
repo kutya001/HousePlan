@@ -51,11 +51,11 @@ export const foot = (ctx, F, s, o) => {
 };
 
 /** Ряд круглых колонн от земли; у каждой — квадратная база и тело для столкновений. */
-export function colonnade(ctx, F, places, o, r, y1, color, { seg = 12, base = 0.6 } = {}) {
+export function colonnade(ctx, F, places, o, r, y1, color, { seg = 12, base = 0.6, foot: stone = color } = {}) {
   for (const s of places) {
     if (!ctx.free(F.rect(s - r * 1.45, s + r * 1.45, o - r * 1.45, o + r * 1.45))) continue;
     const y0 = foot(ctx, F, s, o);
-    box(ctx.t, F, s, o, r * 2.9, r * 2.9, y0, y0 + 0.4 + base, color, false);
+    box(ctx.t, F, s, o, r * 2.9, r * 2.9, y0, y0 + 0.4 + base, stone, false);
     column(ctx.t, F, s, o, r, y0 + 0.4 + base, y1, color, seg);
     ctx.solid(F.rect(s - r * 1.45, s + r * 1.45, o - r * 1.45, o + r * 1.45), y0, y1);
   }

@@ -72,12 +72,18 @@ export class Draper {
     const b = bboxOf(poly);
     if (this._flat(b)) return [poly];
     let list = [poly];
-    for (const [nx, ny] of [[1, 0], [0, 1], [1, 1]]) {
+    for (const [nx, ny] of [
+      [1, 0],
+      [0, 1],
+      [1, 1],
+    ]) {
       const v = poly.map((p) => (p.x * nx + p.y * ny) / GRID);
       const [from, to] = [Math.floor(Math.min(...v) + 1e-6) + 1, Math.ceil(Math.max(...v) - 1e-6)];
       for (let k = from; k < to; k++) {
         const o = nx ? { x: k * GRID, y: 0 } : { x: 0, y: k * GRID };
-        list = list.flatMap((p) => [clipPolygonHalfPlane(p, o, { x: nx, y: ny }), clipPolygonHalfPlane(p, o, { x: -nx, y: -ny })].filter((q) => q.length > 2 && polygonArea(q) > 1e-4));
+        list = list.flatMap((p) =>
+          [clipPolygonHalfPlane(p, o, { x: nx, y: ny }), clipPolygonHalfPlane(p, o, { x: -nx, y: -ny })].filter((q) => q.length > 2 && polygonArea(q) > 1e-4),
+        );
       }
     }
     return list;
@@ -95,7 +101,24 @@ export class Draper {
 
 const clipBox = (poly, b) => {
   let p = poly;
-  for (const [o, n] of [[{ x: b.x, y: 0 }, { x: 1, y: 0 }], [{ x: b.x + b.size, y: 0 }, { x: -1, y: 0 }], [{ x: 0, y: b.y }, { x: 0, y: 1 }], [{ x: 0, y: b.y + b.size }, { x: 0, y: -1 }]]) {
+  for (const [o, n] of [
+    [
+      { x: b.x, y: 0 },
+      { x: 1, y: 0 },
+    ],
+    [
+      { x: b.x + b.size, y: 0 },
+      { x: -1, y: 0 },
+    ],
+    [
+      { x: 0, y: b.y },
+      { x: 0, y: 1 },
+    ],
+    [
+      { x: 0, y: b.y + b.size },
+      { x: 0, y: -1 },
+    ],
+  ]) {
     if (p.length < 3) return [];
     p = clipPolygonHalfPlane(p, o, n);
   }
@@ -144,8 +167,9 @@ const cutsOf = (r) => (r ? (r.cuts ||= (r.road.cut || []).flatMap((a) => parts(a
  * Улицы целого квадрата: перекрёстки, фигуры проезжей части, зебры и стоп-линии. Считается один раз,
  * из него берут все куски квадрата — поэтому на их стыках разметка и бордюры сходятся.
  * @param houseAt(id) — контур дома-проекта на месте здания или null
+ * @param standsOf(t, meets) — по одному { poly }: ступени, портики, подножия памятников квадрата; покрытие обходит и их
  */
-export function* tileStreetsSteps(doc, tile, { houseAt = () => null } = {}) {
+export function* tileStreetsSteps(doc, tile, { houseAt = () => null, standsOf = () => [] } = {}) {
   const box = { minX: tile.x - EDGE, minY: tile.y - EDGE, maxX: tile.x + tile.size + EDGE, maxY: tile.y + tile.size + EDGE };
   const meets = (b) => b.minX < box.maxX && b.maxX > box.minX && b.minY < box.maxY && b.maxY > box.minY;
   const net = yield* roadNet(tile, tile, { objects: [...doc.tiles.values()].flatMap((t) => t.objects || []) });
@@ -157,6 +181,12 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null } = {}) {
     for (const b of doc.views(t.key)) {
       if (b.look === 'canopy' || !meets(bboxOf(b.points))) continue;
       for (const poly of [b.points, b.house && houseAt(b.id)]) if (poly) for (const p of parts(poly)) builds.add({ poly: p });
+    }
+    yield;
+    let k = 0;
+    for (const { poly } of standsOf(t, meets)) {
+      if (poly && meets(bboxOf(poly))) for (const p of parts(poly)) builds.add({ poly: p });
+      if (++k % 60 === 0) yield;
     }
     yield;
   }
@@ -178,7 +208,14 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null } = {}) {
     for (const r of net.roads) {
       if (r.type !== type) continue;
       const h = r.half;
-      for (const [a, b] of r.median ? [[-h, -r.median / 2], [r.median / 2, h], [-r.median / 2, r.median / 2]] : [[-h, h]]) for (const s of strips(r.path, a, b)) add(s, r);
+      for (const [a, b] of r.median
+        ? [
+            [-h, -r.median / 2],
+            [r.median / 2, h],
+            [-r.median / 2, r.median / 2],
+          ]
+        : [[-h, h]])
+        for (const s of strips(r.path, a, b)) add(s, r);
       for (const s of bends(r.path, h)) add(s, r);
       for (const [p, ux, uy] of deadEnds(r)) for (const poly of cap(p, ux, uy, h)) add({ poly, frame: p }, r);
       if (++n % 60 === 0) yield;
@@ -187,7 +224,8 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null } = {}) {
       const [p, q] = c.arms;
       if ((type === 'street') !== (p.r.type === 'street' && q.r.type === 'street')) continue;
       if (c.wedge) add({ poly: joint(c, 0), frame: frameOf(p) }, p.r);
-      else if (!c.skip) for (let i = 1; i < c.poly.length - 1; i++) add({ poly: positive([c.corner, c.poly[i], c.poly[i + 1]]), frame: frameOf(p), turn: [p.r, q.r] }, p.r);
+      else if (!c.skip)
+        for (let i = 1; i < c.poly.length - 1; i++) add({ poly: positive([c.corner, c.poly[i], c.poly[i + 1]]), frame: frameOf(p), turn: [p.r, q.r] }, p.r);
     }
     yield;
   }
@@ -199,10 +237,16 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null } = {}) {
 const joint = ({ node, arms: [p, q] }, extra) => wedge(node, { x: -p.uy, y: p.ux }, p.r.half + extra, { x: q.uy, y: -q.ux }, q.r.half + extra);
 
 /** Тупики дороги: точка и куда она там смотрит. */
-const deadEnds = (r) => [[0, 0, -1], [1, r.path.L, 1]].filter(([k]) => !r.open[k] && !r.ends[k]).map(([, s, sign]) => {
-  const p = r.path.at(s);
-  return [p, p.ux * sign, p.uy * sign];
-});
+const deadEnds = (r) =>
+  [
+    [0, 0, -1],
+    [1, r.path.L, 1],
+  ]
+    .filter(([k]) => !r.open[k] && !r.ends[k])
+    .map(([, s, sign]) => {
+      const p = r.path.at(s);
+      return [p, p.ux * sign, p.uy * sign];
+    });
 
 /**
  * Дороги куска города, по порциям: между yield можно отдать кадр.
@@ -228,12 +272,17 @@ export function* cityRoadsSteps(doc, streets, part, ground, { detail = true } = 
   const claim = (shape, r, into, ...free) => {
     const bb = bboxOf(shape.poly);
     if (!meets(bb)) return;
-    for (const p of carve(shape.poly, [...cutsOf(r), ...free.flatMap((s) => s.near(bb))])) if (polygonArea(p) > TINY) into.add({ ...shape, poly: positive(p), r });
+    for (const p of carve(shape.poly, [...cutsOf(r), ...free.flatMap((s) => s.near(bb))]))
+      if (polygonArea(p) > TINY) into.add({ ...shape, poly: positive(p), r });
   };
   for (const { r, s0, s1 } of medians) {
     // островок: по краю бордюр, внутри газон
     const m = r.median / 2;
-    for (const [a, b, kind] of [[-m, -m + KERB, 'kerb'], [m - KERB, m, 'kerb'], [-m + KERB, m - KERB, 'grass']]) {
+    for (const [a, b, kind] of [
+      [-m, -m + KERB, 'kerb'],
+      [m - KERB, m, 'kerb'],
+      [-m + KERB, m - KERB, 'grass'],
+    ]) {
       for (const s of strips(r.path, a, b, [s0, s0 + KERB, s1 - KERB, s1])) {
         if (s.s0 < s0 - 0.02 || s.s1 > s1 + 0.02) continue;
         const end = s.s1 <= s0 + KERB + 0.02 || s.s0 >= s1 - KERB - 0.02;
@@ -245,13 +294,18 @@ export function* cityRoadsSteps(doc, streets, part, ground, { detail = true } = 
   const islands = new Pieces();
   for (const s of slabs.list) islands.add({ poly: s.poly });
   let n = 0;
-  for (const [kind, from, to] of [['kerb', () => 0, () => KERB], ['walk', () => KERB, walkWidth]]) {
+  for (const [kind, from, to] of [
+    ['kerb', () => 0, () => KERB],
+    ['walk', () => KERB, walkWidth],
+  ]) {
     for (const r of of('street')) {
       const [a, b] = [r.half + from(r.road.cls), r.half + to(r.road.cls)];
       const ramps = r.drops.flatMap((s) => [s - RAMP[1], s - RAMP[0], s + RAMP[0], s + RAMP[1]]).sort((p, q) => p - q);
       for (const side of [1, -1]) {
         for (const s of strips(r.path, side * a, side * b, ramps)) {
-          const rise = [s.s0, s.s1].map((at) => Math.min(LIFT.slab, ...r.drops.map((d) => LOW + ((LIFT.slab - LOW) * Math.min(1, Math.max(0, Math.abs(at - d) - RAMP[0]) / (RAMP[1] - RAMP[0]))))));
+          const rise = [s.s0, s.s1].map((at) =>
+            Math.min(LIFT.slab, ...r.drops.map((d) => LOW + (LIFT.slab - LOW) * Math.min(1, Math.max(0, Math.abs(at - d) - RAMP[0]) / (RAMP[1] - RAMP[0])))),
+          );
           claim({ ...s, kind, rise }, r, slabs, drives, builds, slabs);
           if (++n % 40 === 0) yield;
         }
@@ -266,7 +320,8 @@ export function* cityRoadsSteps(doc, streets, part, ground, { detail = true } = 
       if (c.wedge) claim({ poly: joint(c, wide), frame: frameOf(p), kind }, p.r, slabs, drives, builds, slabs);
       else if (!c.skip) {
         const [outer, inner] = [from(), wide].map((w) => c.arc(Math.max(0.05, c.R - w)));
-        for (let i = 1; i < outer.length; i++) claim({ poly: positive([outer[i - 1], outer[i], inner[i], inner[i - 1]]), frame: frameOf(p), kind }, p.r, slabs, drives, builds, slabs);
+        for (let i = 1; i < outer.length; i++)
+          claim({ poly: positive([outer[i - 1], outer[i], inner[i], inner[i - 1]]), frame: frameOf(p), kind }, p.r, slabs, drives, builds, slabs);
       }
     }
     yield;
@@ -284,7 +339,8 @@ export function* cityRoadsSteps(doc, streets, part, ground, { detail = true } = 
     if (a.kind !== 'parking' || !meets(bboxOf(a.points))) continue;
     const [p, q] = a.points;
     const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
-    for (const poly of parts(a.points)) claim({ poly, frame: { ...p, ux: (q.x - p.x) / l, uy: (q.y - p.y) / l, s: 0 }, kind: 'lot' }, null, paths, drives, slabs, builds, paths);
+    for (const poly of parts(a.points))
+      claim({ poly, frame: { ...p, ux: (q.x - p.x) / l, uy: (q.y - p.y) / l, s: 0 }, kind: 'lot' }, null, paths, drives, slabs, builds, paths);
     yield;
   }
 
@@ -293,7 +349,8 @@ export function* cityRoadsSteps(doc, streets, part, ground, { detail = true } = 
   const lay = (piece, poly, lift, color, road) => {
     const { frame: f } = piece;
     const uvAt = (p) => [(p.x - f.x) * -f.uy + (p.y - f.y) * f.ux, f.s + (p.x - f.x) * f.ux + (p.y - f.y) * f.uy];
-    for (const q of drape.split(poly)) base.fan(q.map((p) => [p.x, drape.at(p.x, p.y) + lift(p), p.y]).reverse(), drape.normal(q), color, q.map(uvAt).reverse(), road);
+    for (const q of drape.split(poly))
+      base.fan(q.map((p) => [p.x, drape.at(p.x, p.y) + lift(p), p.y]).reverse(), drape.normal(q), color, q.map(uvAt).reverse(), road);
   };
   const boxed = (list) => list.map((s) => ({ s, poly: clipBox(s.poly, part) })).filter((o) => o.poly.length);
   // каждому месту асфальта — одна дорога: старшая
@@ -374,7 +431,12 @@ export function crossed(r, p, drives, pad = 0) {
     const [x, y] = [p.x + p.ux * k, p.y + p.uy * k];
     for (const o of [-0.98, -0.5, 0, 0.5, 0.98]) {
       const at = { x: x - p.uy * r.half * o, y: y + p.ux * r.half * o };
-      if (drives.near({ minX: at.x, maxX: at.x + 1e-3, minY: at.y, maxY: at.y + 1e-3 }).some((s) => s.r !== r && !s.turn && !joined(r, s.r) && inConvex(s.poly, at.x, at.y))) return true;
+      if (
+        drives
+          .near({ minX: at.x, maxX: at.x + 1e-3, minY: at.y, maxY: at.y + 1e-3 })
+          .some((s) => s.r !== r && !s.turn && !joined(r, s.r) && inConvex(s.poly, at.x, at.y))
+      )
+        return true;
     }
   }
   return false;
@@ -402,15 +464,37 @@ function sides(t, s, poly, slabs, part, drape, lift) {
     for (const o of near) {
       if (o === s || !open.length) continue;
       const span = inside(o.poly, p, ux, uy, L);
-      if (span) open = open.flatMap(([f, e]) => [[f, Math.min(e, span[0])], [Math.max(f, span[1]), e]].filter(([q, w]) => w - q > 0.01));
+      if (span)
+        open = open.flatMap(([f, e]) =>
+          [
+            [f, Math.min(e, span[0])],
+            [Math.max(f, span[1]), e],
+          ].filter(([q, w]) => w - q > 0.01),
+        );
     }
     for (const [f, e] of open) {
       const at = [f, e].map((k) => ({ x: a.x + ux * k, y: a.y + uy * k }));
       const [g, h] = at.map((q) => drape.at(q.x, q.y));
       const [A, B] = at;
       const [ta, tb] = at.map((q) => lift(q));
-      const uv = [[0, f], [0, e], [tb, e], [ta, f]];
-      t.fan([[A.x, g + ta, A.y], [B.x, h + tb, B.y], [B.x, h - 0.04, B.y], [A.x, g - 0.04, A.y]], [n.x, 0, n.y], COLORS.side, [uv[3], uv[2], uv[1], uv[0]], [KIND.kerb, 0, 0]);
+      const uv = [
+        [0, f],
+        [0, e],
+        [tb, e],
+        [ta, f],
+      ];
+      t.fan(
+        [
+          [A.x, g + ta, A.y],
+          [B.x, h + tb, B.y],
+          [B.x, h - 0.04, B.y],
+          [A.x, g - 0.04, A.y],
+        ],
+        [n.x, 0, n.y],
+        COLORS.side,
+        [uv[3], uv[2], uv[1], uv[0]],
+        [KIND.kerb, 0, 0],
+      );
     }
   }
 }

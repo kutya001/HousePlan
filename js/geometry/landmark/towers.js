@@ -1,6 +1,6 @@
 /** Настраиваемые модели: дом с колоннами, здание с рёбрами и поясами, высотка, стадион. Отличия задаёт params в model/landmarks.js. */
 import { insetPolygon } from '../../core/geometry.js';
-import { blob, box, circle, domeProfile, drum, facade, facet, frame, lathe, pediment, prism, quad, rod, sweep } from './shapes.js';
+import { blob, box, circle, domeProfile, drum, facade, facet, frame, kyrgyzFlag, lathe, pediment, prism, quad, ring, rod, sweep } from './shapes.js';
 import { letters, textWidth } from './letters.js';
 import { band, colonnade, loft, looks, pier, ribs, spread, walls } from './kit.js';
 
@@ -16,6 +16,7 @@ export function canopy(ctx, F, { s = 0, w = 10, out = 4, h = 4, thick = 0.5, col
 
 /**
  * Здание с портиком и карнизом. params: front — куда смотрит; n, span, out, r — колонны; s, o — сдвиг портика вдоль фасада и от него;
+ * caps — цвет капителей, crown { h, color } — стена с гербом над портиком, field — цвет поля фронтона, flag — флаг наверху;
  * attic — высота антаблемента, gable — высота фронтона (0 — без него), pilasters — шаг лопаток, square — столбы вместо колонн.
  */
 function classic(ctx) {
@@ -23,7 +24,7 @@ function classic(ctx) {
   const { top, low, floor } = ctx.levels;
   const {
     front = 'S', n = 6, span = 20, out = 4, r = 0.55, s = 0, o = 0, attic = 1.6, gable = 0, pilasters = 0,
-    square = false, color = WHITE, field = color, cornice = 0.7, drop = 0, skirt = 0,
+    square = false, caps = null, crown = null, flag = false, color = WHITE, field = color, cornice = 0.7, drop = 0, skirt = 0,
   } = p;
   const F = facade(b, front).move(s, o);
   const y1 = top - drop - attic;
@@ -35,6 +36,20 @@ function classic(ctx) {
     const y2 = top - drop + (drop ? 0 : 0.75);
     box(t, F, 0, out / 2 + 0.02, w, out, y1, y2, color);
     box(t, F, 0, out / 2 + 0.2, w + 0.7, out + 0.4, y2 + 0.01, y2 + 0.4, color);
+    // капители другого цвета, стена с гербом над портиком, флаг
+    const stands = (x) => ctx.free(F.rect(x - r * 1.45, x + r * 1.45, out - r * 2.95, out - r * 0.05));
+    if (caps && !square) for (const x of at.filter(stands)) lathe(t, F.at(x, out - r * 1.5).x, F.at(x, out - r * 1.5).y, [[r * 0.98, y1 - 0.95], [r * 1.5, y1 - 0.12], [r * 1.5, y1]], caps, 12);
+    if (crown) {
+      box(t, F, 0, out / 2 - 1.2, w - 1, out - 0.6, y2 + 0.39, y2 + crown.h, crown.color || color);
+      box(t, F, 0, out / 2 - 1.2, w - 0.4, out, y2 + crown.h, y2 + crown.h + 0.35, color);
+      ring(t, F.p(0, out - 1.42, y2 + crown.h * 0.55), F.v(1, 0, 0), [0, 1, 0], 1.05, 0.14, '#c9a24a', 16);
+      blob(t, F.p(0, out - 1.45, y2 + crown.h * 0.55), [F.v(0.95, 0, 0), [0, 0.95, 0], F.v(0, 0.14, 0)], '#4f86b3', 10);
+    }
+    if (crown || flag) {
+      const y3 = y2 + (crown ? crown.h : gable) + 0.3;
+      rod(t, F.p(0, 0, y3), F.p(0, 0, y3 + 6), 0.09, '#d5d8da');
+      kyrgyzFlag(t, F.move(0, 0), y3 + 5.9, 3, 1.8);
+    }
     if (gable) pediment(t, F, 0, -2, out + 0.4, w + 0.7, y2 + 0.41, gable, color, field);
   }
   if (cornice) band(t, b.points, cornice, top - 0.3, top + 0.35, color);

@@ -6,6 +6,8 @@
 import { PRICES_HOME } from './catalogHome.js';
 import { PRICES_YARD } from './catalogYard.js';
 import { PRICES_TOWER } from './catalogTower.js';
+import { PRICES_ARCH } from './catalogArch.js';
+import { PRICES_MONUMENTS } from './catalogMonuments.js';
 
 export const ITEM_PRICES = {
   // гостиная
@@ -30,6 +32,8 @@ export const ITEM_PRICES = {
   ...PRICES_HOME,
   ...PRICES_YARD,
   ...PRICES_TOWER,
+  ...PRICES_ARCH,
+  ...PRICES_MONUMENTS,
 };
 
 /** Предметы, которые считаются в разделе «Мебель и техника». */

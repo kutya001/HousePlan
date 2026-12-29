@@ -29,7 +29,8 @@ export class Pieces {
   _keys(b) {
     const out = [];
     const c = this.cell;
-    for (let i = Math.floor(b.minX / c); i <= Math.floor(b.maxX / c); i++) for (let j = Math.floor(b.minY / c); j <= Math.floor(b.maxY / c); j++) out.push(i * 65537 + j);
+    for (let i = Math.floor(b.minX / c); i <= Math.floor(b.maxX / c); i++)
+      for (let j = Math.floor(b.minY / c); j <= Math.floor(b.maxY / c); j++) out.push(i * 65537 + j);
     return out;
   }
 
@@ -79,10 +80,11 @@ export function inConvex(poly, x, y, eps = 1e-6) {
 }
 
 /** Точки ближе миллиметра — одна: у такого ребра нет направления, и вырез по нему ошибается. */
-const tidy = (poly) => poly.filter((p, i) => {
-  const q = poly[(i + poly.length - 1) % poly.length];
-  return Math.abs(p.x - q.x) > 1e-3 || Math.abs(p.y - q.y) > 1e-3;
-});
+const tidy = (poly) =>
+  poly.filter((p, i) => {
+    const q = poly[(i + poly.length - 1) % poly.length];
+    return Math.abs(p.x - q.x) > 1e-3 || Math.abs(p.y - q.y) > 1e-3;
+  });
 
 /** Контур с положительным обходом и без слипшихся точек. */
 export const positive = (poly) => tidy(polygonSignedArea(poly) < 0 ? [...poly].reverse() : poly);
@@ -148,8 +150,18 @@ export function* roadNet(tile, part, { margin = 60, objects = tile.objects || []
     const type = WALKS.has(road.cls) ? 'walk' : BIG.has(road.cls) || LOCAL.has(road.cls) ? 'street' : 'drive';
     const cutEdge = (p) => !road.own && [p.x - tile.x, p.y - tile.y].some((v) => Math.abs(v + EDGE) < 0.2 || Math.abs(v - tile.size - EDGE) < 0.2);
     roads.push({
-      i, road, path, type, half: road.width / 2, big: BIG.has(road.cls), median: type === 'street' && road.width >= MEDIAN_FROM ? MEDIAN : 0,
-      open: [cutEdge(path.pts[0]), cutEdge(path.pts.at(-1))], ends: [null, null], drops: [], crosses: [], stops: [],
+      i,
+      road,
+      path,
+      type,
+      half: road.width / 2,
+      big: BIG.has(road.cls),
+      median: type === 'street' && road.width >= MEDIAN_FROM ? MEDIAN : 0,
+      open: [cutEdge(path.pts[0]), cutEdge(path.pts.at(-1))],
+      ends: [null, null],
+      drops: [],
+      crosses: [],
+      stops: [],
     });
   }
   // широкие улицы — первыми: им достаются перекрёстки
@@ -157,7 +169,10 @@ export function* roadNet(tile, part, { margin = 60, objects = tile.objects || []
   roads.sort((p, q) => rank[p.type] - rank[q.type] || q.half - p.half || p.i - q.i);
   for (const r of roads) r.oneWay = r.big && !r.median && roads.some((q) => twin(r, q));
   yield;
-  const nodes = yield* findNodes(roads.filter((r) => r.type !== 'walk'), box);
+  const nodes = yield* findNodes(
+    roads.filter((r) => r.type !== 'walk'),
+    box,
+  );
   yield;
   crossings(objects, roads, box);
   return { roads, nodes };
@@ -169,7 +184,14 @@ function twin(r, q) {
   const m = r.path.at(r.path.L / 2);
   if (q.path.beyond(m, 45)) return false;
   const n = q.path.near(m);
-  return n.d > r.half + q.half + 1 && n.d < 45 && n.s > 0.5 && n.s < q.path.L - 0.5 && n.ux * m.ux + n.uy * m.uy < -0.9 && (n.x - m.x) * -m.uy + (n.y - m.y) * m.ux < 0;
+  return (
+    n.d > r.half + q.half + 1 &&
+    n.d < 45 &&
+    n.s > 0.5 &&
+    n.s < q.path.L - 0.5 &&
+    n.ux * m.ux + n.uy * m.uy < -0.9 &&
+    (n.x - m.x) * -m.uy + (n.y - m.y) * m.ux < 0
+  );
 }
 
 function* findNodes(roads, box) {
@@ -181,8 +203,13 @@ function* findNodes(roads, box) {
   for (const [i, a] of roads.entries()) {
     if (i % 25 === 24) yield;
     for (const b of roads.slice(i + 1)) {
-      if (a.path.b.x0 > b.path.b.x1 + NODE || a.path.b.x1 < b.path.b.x0 - NODE || a.path.b.y0 > b.path.b.y1 + NODE || a.path.b.y1 < b.path.b.y0 - NODE) continue;
-      for (const [p, q] of [[a, b], [b, a]]) for (const e of [p.path.pts[0], p.path.pts.at(-1)]) if (!q.path.beyond(e, NODE) && q.path.near(e).d < NODE) push(e);
+      if (a.path.b.x0 > b.path.b.x1 + NODE || a.path.b.x1 < b.path.b.x0 - NODE || a.path.b.y0 > b.path.b.y1 + NODE || a.path.b.y1 < b.path.b.y0 - NODE)
+        continue;
+      for (const [p, q] of [
+        [a, b],
+        [b, a],
+      ])
+        for (const e of [p.path.pts[0], p.path.pts.at(-1)]) if (!q.path.beyond(e, NODE) && q.path.near(e).d < NODE) push(e);
       for (let j = 1; j < a.path.pts.length; j++) {
         for (let k = 1; k < b.path.pts.length; k++) {
           const p = crossAt(a.path.pts[j - 1], a.path.pts[j], b.path.pts[k - 1], b.path.pts[k]);
@@ -238,7 +265,14 @@ function crossings(objects, roads, box) {
   for (const w of roads) {
     if (w.type !== 'walk') continue;
     for (const r of streets) {
-      if (r.path.beyond(w.path.pts[0], w.path.L) || r.path.b.x0 > w.path.b.x1 || r.path.b.x1 < w.path.b.x0 || r.path.b.y0 > w.path.b.y1 || r.path.b.y1 < w.path.b.y0) continue;
+      if (
+        r.path.beyond(w.path.pts[0], w.path.L) ||
+        r.path.b.x0 > w.path.b.x1 ||
+        r.path.b.x1 < w.path.b.x0 ||
+        r.path.b.y0 > w.path.b.y1 ||
+        r.path.b.y1 < w.path.b.y0
+      )
+        continue;
       for (let j = 1; j < w.path.pts.length; j++) {
         for (let k = 1; k < r.path.pts.length; k++) {
           const p = crossAt(w.path.pts[j - 1], w.path.pts[j], r.path.pts[k - 1], r.path.pts[k]);
@@ -271,7 +305,10 @@ export function corners(node) {
     }
     if (gap < 0.35 || gap > 2.85) continue;
     // край p со стороны q и край q со стороны p сходятся в углу
-    const [a, b] = [{ x: node.x - p.uy * p.r.half, y: node.y + p.ux * p.r.half }, { x: node.x + q.uy * q.r.half, y: node.y - q.ux * q.r.half }];
+    const [a, b] = [
+      { x: node.x - p.uy * p.r.half, y: node.y + p.ux * p.r.half },
+      { x: node.x + q.uy * q.r.half, y: node.y - q.ux * q.r.half },
+    ];
     const k = p.ux * q.uy - p.uy * q.ux;
     const t = ((b.x - a.x) * q.uy - (b.y - a.y) * q.ux) / k;
     const u = ((b.x - a.x) * p.uy - (b.y - a.y) * p.ux) / k;
@@ -290,7 +327,8 @@ export function corners(node) {
     while (turn > Math.PI) turn -= Math.PI * 2;
     while (turn < -Math.PI) turn += Math.PI * 2;
     const n = Math.max(2, Math.ceil(Math.abs(turn) / 0.3));
-    const arc = (r) => Array.from({ length: n + 1 }, (_, j) => ({ x: c.x + Math.cos(from + (turn * j) / n) * r, y: c.y + Math.sin(from + (turn * j) / n) * r }));
+    const arc = (r) =>
+      Array.from({ length: n + 1 }, (_, j) => ({ x: c.x + Math.cos(from + (turn * j) / n) * r, y: c.y + Math.sin(from + (turn * j) / n) * r }));
     out.push({ arms: [p, q], corner, R, arc });
   }
   return out;

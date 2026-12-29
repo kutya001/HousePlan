@@ -7,6 +7,9 @@ import { CollisionWorld } from '../character/CollisionWorld.js';
 import { balconySides, buildingLevels } from '../../geometry/cityBuilding.js';
 import { BALCONY, buildingBalconies, buildingEdges, patch } from '../../geometry/cityFacade.js';
 import { landmarkSolids } from '../../geometry/landmarkParts.js';
+import { formSolids } from '../../geometry/cityFormMesh.js';
+import { userParts } from '../../geometry/cityParts.js';
+import { uprightFloors } from '../../geometry/cityForms.js';
 import { inExcavation } from '../../geometry/excavation.js';
 import { bboxOf } from '../../core/geometry.js';
 
@@ -95,9 +98,16 @@ export class CityWorld extends CollisionWorld {
     const poly = house?.outline || v.points;
     const top = house?.top ?? lv.top;
     const add = (p, y0, y1, info) => this.solids.push({ poly: p, holes: null, y0, y1, bb: bboxOf(p), ref: null, drape: null, noSide: false, ...info });
-    this.around.push({ view: v, poly, top });
+    // у необычной формы внутрь пускают только нижние этажи: выше — уже крыша уступа
+    this.around.push({ view: v, poly, top: v.tiers && !house ? lv.floor + uprightFloors(v) * lv.floorH : top });
     if (v.mark && !house) this._addMark(v.mark, v);
+    if (v.parts && !house) for (const s of userParts(v, this.ground).solids) add(s.poly, s.y0, s.y1, { kind: 'mark' });
     if (!house) for (const e of this.entries.of(v).list) for (const s of e.steps) add(s.poly, lv.low, s.y, { kind: 'porch' });
+    const tiers = v.tiers && !house;
+    if (this.inner?.b.id !== v.id && tiers) {
+      for (const s of formSolids(v, lv)) add(s.poly, s.y0, s.y1, { kind: 'wall', id: v.id });
+      return;
+    }
     if (this.inner?.b.id !== v.id) {
       add(poly, v.look === 'canopy' && !house ? top - 0.25 : lv.low, top, { kind: 'wall', id: v.id });
       return;
@@ -108,7 +118,13 @@ export class CityWorld extends CollisionWorld {
     }
     // открытое здание: цоколь под полом, крыша и балконы; остальное — в самом доме
     add(poly, lv.low, lv.floor - 0.02, { kind: 'floor' });
-    add(poly, top - 0.06, top, { kind: 'floor', noSide: true });
+    if (tiers) {
+      // внутри открыты нижние этажи, верх остаётся сплошным
+      const from = uprightFloors(v);
+      const y = lv.floor + from * lv.floorH;
+      add(poly, y - 0.06, y, { kind: 'floor', noSide: true });
+      for (const s of formSolids(v, lv, from)) add(s.poly, s.y0, s.y1, { kind: 'wall', id: v.id });
+    } else add(poly, top - 0.06, top, { kind: 'floor', noSide: true });
     const edges = buildingEdges(v);
     for (const { edge, s, w } of buildingBalconies(v, this.entries.of(v).front)) {
       for (let f = 1; f < v.floors; f++) {

@@ -23,7 +23,7 @@ export function storeysAbove(project, roof) {
  */
 export function buriedOverhang(project, roof) {
   const o = roof.overhang ?? 0.5;
-  if (roof.type === 'flat' || o < 0.02) return [];
+  if (roof.type === 'flat' || roof.contour || o < 0.02) return [];
   const others = project.roofs.filter((r) => r !== roof && r.levelId === roof.levelId && r.type !== 'flat');
   if (!others.length) return [];
   const [X, Y, E] = [roof.w / 2, roof.d / 2, o + 0.05];
@@ -34,8 +34,7 @@ export function buriedOverhang(project, roof) {
     [X, -Y, X + E, Y],
   ].map(([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => toWorld({ x, y }, roof.x, roof.y, roof.rotation || 0)));
   const out = [];
-  for (const r of others) {
-    const cover = roofOutline({ ...r, overhang: 0 });
+  for (const [r, cover] of others.flatMap((q) => convexParts(roofOutline({ ...q, overhang: 0 })).map((part) => [q, part]))) {
     const { planes } = roofPlanes(r, 0);
     for (const s of strips) {
       // свес — ниже верха стен, поэтому он закрыт там, где чужой скат выше их верха

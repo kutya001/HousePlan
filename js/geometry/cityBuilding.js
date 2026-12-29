@@ -8,22 +8,25 @@
 import { bboxOf, insetPolygon, polygonSignedArea } from '../core/geometry.js';
 import { Tris, block, flat, rgb, slope, wall } from './cityTris.js';
 import { BALCONY, atEdge, baysOf, buildingBalconies, buildingEdges, buildingEntries, buildingFront, buildingLevels, patch } from './cityFacade.js';
+import { chimney, facadeDetails, roofDetails, shiny } from './cityDetails.js';
+import { formShell } from './cityFormMesh.js';
+import { PARAPET, roofCap } from './cityRoof.js';
 import { cityHash } from '../model/city.js';
 
 export { buildingLevels };
 
 export const BAYS = 8;
 export const FLOORS = 8;
-const PARAPET = 0.7;
 
 const ROOFS = ['#7d4a3a', '#6b5146', '#5f6a70', '#8a5a44', '#4f6b5a'];
 
 /** Скатная ли крыша: у частного дома с почти прямоугольным планом. */
-export const hasPitchedRoof = (b) => b.look === 'private' && b.floors <= 3 && b.rect.fill > 0.72 && b.rect.d < 16;
+export const hasPitchedRoof = (b) => b.look === 'private' && !b.tiers && b.floors <= 3 && b.rect.fill > 0.72 && b.rect.d < 16;
 
 /**
  * Коробка здания. simple — для средней дали: без цоколя, парапета, столбов и подшивки крыши;
- * open — без стен этажей: внутри здания гуляют, стены с окнами строит CityInterior.
+ * open — без стен этажей: внутри здания гуляют, стены с окнами строит CityInterior; у здания необычной формы так открыты только нижние
+ * этажи с одинаковым контуром.
  * @returns {{ wall: Tris, plain: Tris }} wall — с окнами (материал облика), plain — всё остальное, цвет в вершинах
  */
 export function buildingShell(b, groundAt, { simple = false, open = false } = {}) {
@@ -41,6 +44,10 @@ export function buildingShell(b, groundAt, { simple = false, open = false } = {}
     for (const p of inner) block(out.plain, p.x, p.y, 0.2, 0.2, b.rect.angle, low, top - 0.25, rgb('#7d8489'));
     return out;
   }
+  if (b.tiers || b.glass) {
+    formShell(out, b, buildingLevels(b, groundAt), { simple, open });
+    return out;
+  }
   const pitched = hasPitchedRoof(b);
   const parapet = simple || pitched || b.kind === 'shed' || b.kind === 'garage' ? 0 : PARAPET;
   const dark = rgb('#8b8882');
@@ -55,30 +62,13 @@ export function buildingShell(b, groundAt, { simple = false, open = false } = {}
       // стены этажей — настоящие
     } else if (bays) wall(out.wall, p, q, simple ? low : floor, top, color, [from('u', BAYS), from('v', FLOORS), bays / BAYS, b.floors / FLOORS]);
     else wall(out.plain, p, q, simple ? low : floor, top, color);
-    if (parapet) wall(out.plain, p, q, top, top + parapet, rgb(b.color, 0.92));
   });
   if (pitched) {
     pitchedRoof(out.plain, b, top, rgb(ROOFS[Math.floor(cityHash(`${b.id}r`) * ROOFS.length)]), color, simple);
     if (!simple) flat(out.plain, pts, top - 0.02, color); // контур бывает больше прямоугольника крыши — дыры сверху не видно
     return out;
   }
-  const roof = rgb(b.look === 'industrial' ? '#9aa3a6' : '#77756f');
-  flat(out.plain, pts, top, roof);
-  if (parapet) {
-    // внутренняя сторона парапета: сверху видно борт, а не пустоту за стеной
-    const inner = insetPolygon(pts, pts.map(() => 0.3));
-    const ok = Math.sign(polygonSignedArea(inner)) === 1;
-    if (ok) {
-      for (let i = 0; i < n; i++) {
-        const j = (i + 1) % n;
-        wall(out.plain, inner[j], inner[i], top, top + parapet, rgb(b.color, 0.8));
-        const y = top + parapet;
-        const cap = rgb('#a9a69f');
-        out.plain.tri([pts[i].x, y, pts[i].y], [inner[i].x, y, inner[i].y], [inner[j].x, y, inner[j].y], [0, 1, 0], cap);
-        out.plain.tri([pts[i].x, y, pts[i].y], [inner[j].x, y, inner[j].y], [pts[j].x, y, pts[j].y], [0, 1, 0], cap);
-      }
-    }
-  }
+  roofCap(out.plain, pts, top, parapet, b.look === 'industrial' ? '#9aa3a6' : '#77756f', b.color);
   return out;
 }
 
@@ -94,7 +84,7 @@ function pitchedRoof(t, b, top, color, wallColor, simple) {
   const c = Math.cos((r.angle * Math.PI) / 180);
   const s = Math.sin((r.angle * Math.PI) / 180);
   const at = (u, v, y) => [r.x + u * c - v * s, y, r.y + u * s + v * c];
-  const y0 = top - drop;
+  const y0 = top - drop + 0.03; // чуть выше стены: её край не просвечивает сквозь скат
   const y1 = y0 + rise;
   const [A, B, C, D] = [at(-w / 2, -d / 2, y0), at(w / 2, -d / 2, y0), at(w / 2, d / 2, y0), at(-w / 2, d / 2, y0)];
   const E = at(-w / 2 + hip, 0, y1);
@@ -107,7 +97,7 @@ function pitchedRoof(t, b, top, color, wallColor, simple) {
     // фронтоны — по стене, а не по краю свеса
     for (const side of [-1, 1]) {
       const u = (side * r.w) / 2;
-      const g = [at(u, -r.d / 2, top - 0.02), at(u, r.d / 2, top - 0.02), at(u, 0, y1)];
+      const g = [at(u, -r.d / 2, top - 0.02), at(u, r.d / 2, top - 0.02), at(u, 0, y1 - 0.04)];
       const nor = [side * c, 0, side * s];
       if (side > 0) t.tri(g[0], g[2], g[1], nor, wallColor);
       else t.tri(g[0], g[1], g[2], nor, wallColor);
@@ -120,10 +110,11 @@ function pitchedRoof(t, b, top, color, wallColor, simple) {
 }
 
 /**
- * Подробности вблизи: балконы, входы с козырьком и крыльцом, надстройки и вентшахты на крыше.
+ * Подробности вблизи: балконы, входы с козырьком и крыльцом, пояса, витрины, надстройки на крыше; full — ещё и рамы окон, трубы,
+ * кондиционеры, буквы вывесок: их видно только рядом.
  * @param front — стена со входом (buildingFront); live — внутри гуляют: двери настоящие, на балкон можно выйти
  */
-export function buildingDetails(b, groundAt, { front = buildingFront(b), live = false } = {}) {
+export function buildingDetails(b, groundAt, { front = buildingFront(b), live = false, full = true } = {}) {
   const t = new Tris();
   if (b.look === 'canopy') return t;
   const { low, floor, top, floorH } = buildingLevels(b, groundAt);
@@ -133,11 +124,19 @@ export function buildingDetails(b, groundAt, { front = buildingFront(b), live = 
   const metal = rgb('#4a5257');
   const stone = rgb('#a5a29b');
   const plain = b.look === 'plain';
-  for (const d of buildingEntries(b, groundAt, front).list) {
+  const doors = buildingEntries(b, groundAt, front).list;
+  const balconies = buildingBalconies(b, front);
+  for (const d of doors) {
     const at = (out) => ({ x: d.x + d.out.x * out, y: d.y + d.out.y * out });
     if (!live) {
       const m = at(0.06);
       block(t, m.x, m.y, d.wide, 0.12, d.angle, floor, floor + d.h, metal);
+      if (!plain && b.look !== 'private') {
+        const g = at(0.125);
+        shiny(t, 1, 0.5, () => {
+          for (const k of d.wide > 1.2 ? [-1, 1] : [0]) block(t, g.x - (d.out.y * k * d.wide) / 4, g.y + (d.out.x * k * d.wide) / 4, d.wide / (k ? 2 : 1) - 0.24, 0.02, d.angle, floor + 0.35, floor + d.h - 0.16, glass);
+        });
+      }
     }
     // у узнаваемого здания козырёк и надстройки — в своей модели (landmarkParts)
     if (!plain && !b.mark) {
@@ -147,7 +146,7 @@ export function buildingDetails(b, groundAt, { front = buildingFront(b), live = 
     d.steps.forEach((st, i) => solid(t, st.poly, low, st.y - (i ? 0 : 0.012), stone)); // площадка чуть ниже порога: пол дома с ней не мерцает
   }
   const edges = buildingEdges(b);
-  for (const { edge, bay, s, w } of buildingBalconies(b, front)) {
+  for (const { edge, bay, s, w } of balconies) {
     const e = edges[edge];
     const an = (Math.atan2(e.uy, e.ux) * 180) / Math.PI;
     // балконы — со второго этажа; часть застеклена
@@ -161,12 +160,26 @@ export function buildingDetails(b, groundAt, { front = buildingFront(b), live = 
       } else block(t, c.x, c.y, w, BALCONY, an, y - 0.12, y + 1.05, rail, true);
       if (!glazed || live) continue;
       const g = atEdge(e, s, 0.47);
-      block(t, g.x, g.y, w - 0.08, 0.94, an, y + 1.05, y + floorH - 0.25, glass);
+      shiny(t, 0.9, 0, () => block(t, g.x, g.y, w - 0.08, 0.94, an, y + 1.05, y + floorH - 0.25, glass));
+      if (full && balconies.length * b.floors < 240) {
+        for (const k of [-0.5, -0.17, 0.17, 0.5]) {
+          const p = atEdge(e, s + k * (w - 0.12), 0.95);
+          block(t, p.x, p.y, 0.06, 0.06, an, y + 1.05, y + floorH - 0.25, pale);
+        }
+      }
       block(t, c.x, c.y, w, BALCONY, an, y + floorH - 0.25, y + floorH - 0.17, pale, true);
     }
   }
   if (plain || b.mark) return t;
-  if (!hasPitchedRoof(b) && b.area > 150) {
+  facadeDetails(t, b, { low, floor, top, floorH }, { front, doors, balconies, full, live });
+  if (hasPitchedRoof(b)) {
+    if (b.area > 45) chimney(t, b, top);
+    return t;
+  }
+  // у башни своей формы крыша занята завершением
+  if (b.tiers) return t;
+  roofDetails(t, b, top, full, (x, y, pad) => inside(b.points, x, y, pad));
+  if (b.area > 150) {
     // на крыше: выходы лифтов у высоких домов, вентшахты у всех
     const r = b.rect;
     const c = Math.cos((r.angle * Math.PI) / 180);

@@ -274,6 +274,45 @@ test('в настоящем городе: здание сносится и во�
   assert.equal(n, await page.evaluate(async () => (await (await fetch('cities/index.json')).json()).cities.length) + 2, 'города с картой и свои городки');
 });
 
+test('«Форма и фасад»: стиль одним нажатием, форма значком, ползунок, элемент; отмена возвращает прежнее', async () => {
+  await page.evaluate(() => houseplan.city.map.center(1190, 6177, 1));
+  await page.waitForFunction(() => houseplan.city.doc.tiles.size >= 2 && !houseplan.city.loading.size);
+  const id = await ev(() => {
+    const b = [...houseplan.city.doc.byId.values()].filter((v) => v.points.length === 4 && v.floors === 9).sort((p, q) => q.area - p.area)[0];
+    houseplan.city.select(b.id);
+    return b.id;
+  });
+  const view = () => ev((i) => {
+    const { look, form, parts, tiers, frontDeg } = houseplan.city.doc.view(i);
+    return { look, form, parts, tiers: tiers?.length, front: frontDeg != null };
+  }, id);
+  const before = await view();
+  await page.click('.city-form > summary');
+  await page.click('.city-form [data-style="neo"]');
+  let v = await view();
+  assert.equal(v.look, 'public');
+  assert.ok(v.front && v.parts.some((p) => p.kind === 'dome'));
+  // раздел остался раскрытым, хотя карточка построена заново
+  await page.click('.city-form [data-body="steps"]');
+  assert.ok((await view()).tiers > 1);
+  await page.locator('[data-field="form-podium"]').evaluate((el) => {
+    el.value = 2;
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  assert.equal((await view()).form.podium, 2);
+  const n = (await view()).parts.length;
+  await page.click('[data-field="add-part"]');
+  await page.click('.ctx-menu >> text=Часы');
+  v = await view();
+  assert.equal(v.parts.length, n + 1);
+  assert.ok(await page.isVisible(`[data-field="part-${n}-w"]`), 'новый элемент раскрыт');
+  await page.click('.city-card >> text=Убрать форму и элементы');
+  v = await view();
+  assert.ok(!v.form && !v.parts);
+  for (let k = 0; k < 5; k++) await page.click('.city-bar button[aria-label="Отменить правку города"]');
+  assert.deepEqual(await view(), before);
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(app.errors, []);
 });

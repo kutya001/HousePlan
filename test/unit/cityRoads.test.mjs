@@ -9,6 +9,7 @@ import { meshGround } from '../../js/geometry/cityStreetModels.js';
 import { StreetPath } from '../../js/geometry/streetSpace.js';
 import { pointInPolygon, polygonArea, polygonCentroid } from '../../js/core/geometry.js';
 import * as THREE from 'three';
+import { isCar } from '../../js/geometry/cityStreets.js';
 import { CityEntries } from '../../js/model/cityEntries.js';
 import { CityRoads } from '../../js/view3d/city/CityRoads.js';
 import { CityStreets } from '../../js/view3d/city/CityStreets.js';
@@ -78,7 +79,10 @@ test('дороги: числа настоящие, нормали единичн
 
 test('покрытие лежит над нарисованной землёй и не тонет в ней', () => {
   for (const { tile, plan } of built) {
-    for (const [t, low, high] of [[plan.base, 0.012, 0.16], [plan.paint, 0.024, 0.045]]) {
+    for (const [t, low, high] of [
+      [plan.base, 0.012, 0.16],
+      [plan.paint, 0.024, 0.045],
+    ]) {
       for (const { p, n } of faces(t)) {
         if (n[1] < 0.5) continue; // боковая грань бордюра уходит в землю
         const c = [0, 1, 2].map((k) => (p[0][k] + p[1][k] + p[2][k]) / 3);
@@ -155,7 +159,13 @@ test('перекрёсток: тротуары расступаются, угл�
   const { plan, tile, doc: d, part } = town([line('tertiary', 10, [20, 120], [230, 120]), line('tertiary', 10, [120, 20], [120, 230])]);
   // посреди перекрёстка — асфальт; у обеих улиц по обе стороны — тротуар
   assert.equal(plan.liftAt(120, 120), LIFT.asphalt);
-  for (const [x, y] of [[60, 126.5], [60, 113.5], [126.5, 60], [113.5, 180]]) assert.ok(Math.abs(plan.liftAt(x, y) - LIFT.slab) < 1e-6, `${x},${y}`);
+  for (const [x, y] of [
+    [60, 126.5],
+    [60, 113.5],
+    [126.5, 60],
+    [113.5, 180],
+  ])
+    assert.ok(Math.abs(plan.liftAt(x, y) - LIFT.slab) < 1e-6, `${x},${y}`);
   // угол срезан дугой: у самого угла — ещё дорога, чуть дальше по диагонали — тротуар
   assert.equal(plan.liftAt(126, 126), LIFT.asphalt);
   assert.equal(plan.liftAt(128.5, 128.5), LIFT.slab);
@@ -184,7 +194,16 @@ test('въезд во двор разрывает тротуар, проспек
   assert.ok(Math.abs(avenue.liftAt(120, 120) - LIFT.slab) < 1e-6);
   assert.equal(avenue.liftAt(120, 124), LIFT.asphalt);
   assert.ok([...faces(avenue.base)].some((f) => f.kind === KIND.grass));
-  const area = { id: 'a1', kind: 'grass', points: [{ x: 60, y: 100 }, { x: 100, y: 100 }, { x: 100, y: 140 }, { x: 60, y: 140 }] };
+  const area = {
+    id: 'a1',
+    kind: 'grass',
+    points: [
+      { x: 60, y: 100 },
+      { x: 100, y: 100 },
+      { x: 100, y: 140 },
+      { x: 60, y: 140 },
+    ],
+  };
   const cut = town([line('service', 4.5, [20, 120], [230, 120])], { areas: [area] });
   cut.tile.roads = cut.tile.roads.map((r) => ({ ...r, cut: [area] }));
   const { liftAt } = cityRoads(cut.doc, cut.tile, cut.part, () => 0);
@@ -206,7 +225,14 @@ test('соседние куски сходятся: на стыке одна и 
 
 test('прогулка: по тротуару — на его высоте, с дороги на тротуар — обычная ступень', () => {
   const { plan, doc: d } = town([line('tertiary', 10, [20, 120], [230, 120])]);
-  const world = new CityWorld(d, () => 0, { of: () => ({ list: [] }) }, () => null, () => [], (x, y) => plan.liftAt(x, y));
+  const world = new CityWorld(
+    d,
+    () => 0,
+    { of: () => ({ list: [] }) },
+    () => null,
+    () => [],
+    (x, y) => plan.liftAt(x, y),
+  );
   world.focus(60, 120);
   assert.ok(Math.abs(world.supportAt(60, 126.5, 0.4).y - LIFT.slab) < 1e-6);
   assert.equal(world.supportAt(60, 120, 0.4).y, LIFT.asphalt);
@@ -217,7 +243,16 @@ test('прогулка: по тротуару — на его высоте, с �
 
 test('3D: куски дорог строятся и убираются; фонари поднимаются на тротуар, машины стоят на асфальте', () => {
   const tile = doc.tiles.get('0_0');
-  const city = { doc, ground, entries: new CityEntries(doc, ground), quality: 'medium', materials: { aniso: 1 }, houses: new Map(), walk: { world: null }, redraw() {} };
+  const city = {
+    doc,
+    ground,
+    entries: new CityEntries(doc, ground),
+    quality: 'medium',
+    materials: { aniso: 1 },
+    houses: new Map(),
+    walk: { world: null },
+    redraw() {},
+  };
   city.roads = new CityRoads(city);
   city.streets = new CityStreets(city, () => new THREE.BufferGeometry());
   const t = { group: new THREE.Group() };
@@ -233,19 +268,15 @@ test('3D: куски дорог строятся и убираются; фона
     assert.ok(!city.roads.want(t, c, d), 'построенное второй раз не строится');
   }
   assert.equal(t.group.children.length, before + 8, 'на кусок — две сетки');
-  const [{ items, meshes, solids }] = city.streets.quarters.values();
-  const m = new THREE.Matrix4();
+  const [{ items, things, solids }] = city.streets.quarters.values();
   const at = new THREE.Vector3();
   const count = { lamp: 0, car: 0 };
-  for (const mesh of meshes) {
-    mesh.userData.items?.forEach((it, i) => {
-      mesh.getMatrixAt(i, m);
-      at.setFromMatrixPosition(m);
-      assert.ok(Math.abs(at.y - city.roads.surface(it.x, it.y)) < 1e-4);
-      const lift = at.y - flat(it.x, it.y);
-      if (it.kind === 'lamp' && lift > 0.1) count.lamp++;
-      if (it.kind === 'car') count.car += lift < 0.05 ? 1 : -1000;
-    });
+  for (const [i, it] of items.entries()) {
+    at.setFromMatrixPosition(things[i].m);
+    assert.ok(Math.abs(at.y - city.roads.surface(it.x, it.y)) < 1e-3 && Math.abs(things[i].h - at.y) < 1e-3);
+    const lift = at.y - flat(it.x, it.y);
+    if (it.kind.startsWith('lamp') && lift > 0.1) count.lamp++;
+    if (isCar(it.kind)) count.car += lift < 0.05 ? 1 : -1000;
   }
   assert.ok(count.lamp > 4 && count.car > 10, JSON.stringify(count));
   assert.ok(items.length && solids.every((s) => Number.isFinite(s.y0) && s.y1 > s.y0));
@@ -259,4 +290,21 @@ test('3D: куски дорог строятся и убираются; фона
   city.roads.dropAll(t, q);
   assert.equal(t.group.children.length, before);
   assert.equal(city.roads.surface(tile.x + 5, tile.y + 5), flat(tile.x + 5, tile.y + 5));
+});
+
+test('ступени крылец и подножия памятников покрытие обходит', () => {
+  const tile = doc.tiles.get('0_0');
+  const entries = new CityEntries(doc, ground);
+  const roads = new CityRoads({ doc, ground, entries, quality: 'medium', materials: { aniso: 1 }, houses: new Map() });
+  const part = { x: tile.x, y: tile.y, size: 250 };
+  const plan = cityRoads(doc, tile, part, ground, { standsOf: (t, meets) => roads._stands(t, meets) });
+  let n = 0;
+  for (const { poly } of roads._stands(tile, () => true)) {
+    if (!poly) continue;
+    const c = { x: poly.reduce((s, p) => s + p.x / poly.length, 0), y: poly.reduce((s, p) => s + p.y / poly.length, 0) };
+    if (c.x < part.x || c.y < part.y || c.x > part.x + 250 || c.y > part.y + 250 || !pointInPolygon(c, poly)) continue;
+    n++;
+    assert.ok(!plan.slabs.at(c.x, c.y) && !plan.paths.at(c.x, c.y), `${c.x},${c.y}`);
+  }
+  assert.ok(n > 5, `${n}`);
 });

@@ -3,13 +3,13 @@
  * Заборы, зебры и площадки ложатся на рельеф — их сетка общая на кусок города. Без DOM и без three.
  */
 import { toWorld } from '../core/geometry.js';
+import { CARS, carTris } from './cityCars.js';
 import { FENCE_H } from './cityFences.js';
+import { LAMPS, PROPS, PROP_GLOW, arykTris, wireTris } from './cityStreetProps.js';
 import { Tris, block, rgb } from './cityTris.js';
 import { beam as bar, lathe, quad } from './landmark/shapes.js';
 
 const METAL = rgb('#6d757c');
-const DARK = rgb('#23272c');
-const GLASS = rgb('#2d3a45');
 const WOOD = rgb('#a9794c');
 const WHITE = [1, 1, 1];
 
@@ -19,56 +19,9 @@ const post = (t, x, y, size, h0, h1, color) => block(t, x, y, size, size, 0, h0,
 /** Квадратная балка между точками [x, высота, y]. */
 const beam = (t, a, b, size, color) => bar(t, a, b, size, size, color);
 
-/** Легковая машина носом к +x: кузов белый — его красит цвет экземпляра; 100 с небольшим треугольников. */
-function car(t) {
-  const half = 0.88;
-  // боковой силуэт: нижняя линия кузова, капот, стёкла, крыша, багажник
-  const low = 0.28;
-  const body = [[2.15, low], [2.2, 0.68], [0.98, 0.9], [-1.85, 0.92], [-2.18, 0.84], [-2.15, low]];
-  const roof = [[0.98, 0.9], [0.3, 1.42], [-1.15, 1.43], [-1.85, 0.92]];
-  const p = ([x, h], y) => [x, h, y];
-  for (let i = 0; i + 1 < body.length; i++) {
-    const [a, b] = [body[i], body[i + 1]];
-    if (i === 2) continue; // под кабиной
-    quad(t, p(a, -half), p(b, -half), p(b, half), p(a, half), [b[1] - a[1], a[0] - b[0], 0], WHITE);
-  }
-  const inn = half - 0.16; // кабина уже кузова
-  const y = (h) => (h > 1 ? inn : half - 0.03);
-  roof.slice(0, 3).forEach((a, i) => {
-    const b = roof[i + 1];
-    quad(t, p(a, -y(a[1])), p(b, -y(b[1])), p(b, y(b[1])), p(a, y(a[1])), [b[1] - a[1], a[0] - b[0], 0], i === 1 ? WHITE : GLASS);
-  });
-  for (const s of [-1, 1]) {
-    quad(t, p(body[0], s * half), p(body[1], s * half), p(body[2], s * half), [0.98, low, s * half], [0, 0, s], WHITE);
-    quad(t, [0.98, low, s * half], p(body[2], s * half), p(body[3], s * half), [-1.85, low, s * half], [0, 0, s], WHITE);
-    quad(t, [-1.85, low, s * half], p(body[3], s * half), p(body[4], s * half), p(body[5], s * half), [0, 0, s], WHITE);
-    quad(t, p(roof[0], s * y(0)), p(roof[1], s * inn), p(roof[2], s * inn), p(roof[3], s * y(0)), [0, 0.3, s], GLASS);
-    // колёса: шестигранник, видно только наружную сторону и протектор
-    for (const x of [1.35, -1.35]) {
-      const ring = Array.from({ length: 7 }, (_, k) => [x + Math.cos((k * Math.PI) / 3) * 0.33, 0.33 + Math.sin((k * Math.PI) / 3) * 0.33]);
-      for (let k = 0; k < 6; k++) quad(t, [ring[k][0], ring[k][1], s * 0.93], [ring[k + 1][0], ring[k + 1][1], s * 0.93], [ring[k + 1][0], ring[k + 1][1], s * 0.7], [ring[k][0], ring[k][1], s * 0.7], [ring[k][0] + ring[k + 1][0] - 2 * x, ring[k][1] + ring[k + 1][1] - 0.66, 0], DARK);
-      quad(t, [...ring[0], s * 0.93], [...ring[1], s * 0.93], [...ring[2], s * 0.93], [...ring[3], s * 0.93], [0, 0, s], DARK);
-      quad(t, [...ring[3], s * 0.93], [...ring[4], s * 0.93], [...ring[5], s * 0.93], [...ring[0], s * 0.93], [0, 0, s], DARK);
-    }
-    // фары и фонари
-    quad(t, [2.21, 0.5, s * 0.82], [2.215, 0.64, s * 0.82], [2.215, 0.64, s * 0.5], [2.21, 0.5, s * 0.5], [1, 0, 0], rgb('#f4f1e2'));
-    quad(t, [-2.185, 0.6, s * 0.84], [-2.195, 0.78, s * 0.84], [-2.195, 0.78, s * 0.6], [-2.185, 0.6, s * 0.6], [-1, 0, 0], rgb('#a3201d'));
-  }
-}
-
-function bench(t) {
-  for (const x of [-0.62, 0.62]) {
-    block(t, x, 0, 0.08, 0.42, 0, 0, 0.42, METAL);
-    beam(t, [x, 0.42, -0.2], [x, 0.85, -0.28], 0.06, METAL);
-  }
-  block(t, 0, 0.02, 1.7, 0.44, 0, 0.42, 0.47, WOOD, true);
-  quad(t, [-0.85, 0.6, -0.22], [0.85, 0.6, -0.22], [0.85, 0.86, -0.26], [-0.85, 0.86, -0.26], [0, 0, 1], WOOD);
-  quad(t, [-0.85, 0.6, -0.25], [0.85, 0.6, -0.25], [0.85, 0.86, -0.29], [-0.85, 0.86, -0.29], [0, 0, -1], WOOD);
-}
-
 const MODELS = {
-  car,
-  bench,
+  ...PROPS,
+  ...Object.fromEntries(Object.keys(CARS).map((k) => [k, (t) => carTris(t, k)])),
   /** Навес: задняя и боковые стенки, крыша, лавка. */
   stop(t) {
     const pane = rgb('#8fb0bd');
@@ -87,14 +40,6 @@ const MODELS = {
     post(t, 0, 0, 0.08, 0, 2.6, METAL);
     block(t, 0, 0.06, 0.5, 0.04, 0, 1.95, 2.55, rgb('#2a62b8'), true);
     block(t, 0, 0.085, 0.3, 0.02, 0, 2.1, 2.4, WHITE, true);
-  },
-  light(t) {
-    post(t, 0, 0, 0.13, 0, 3.4, METAL);
-    block(t, 0, 0.14, 0.3, 0.2, 0, 2.45, 3.35, DARK, true);
-  },
-  lamp(t) {
-    lathe(t, 0, 0, [[0.11, 0], [0.06, 6.9]], METAL, 5);
-    beam(t, [0, 6.85, 0], [0, 7.05, 1.35], 0.08, METAL);
   },
   swing(t) {
     const red = rgb('#b8433a');
@@ -137,32 +82,14 @@ const MODELS = {
     const ring = Array.from({ length: 7 }, (_, k) => [Math.cos((k * Math.PI) / 3) * 0.23, 3.05, 0.42 + Math.sin((k * Math.PI) / 3) * 0.23]);
     for (let k = 0; k < 6; k++) beam(t, ring[k], ring[k + 1], 0.03, rgb('#d1602b'));
   },
-  fountain(t) {
-    const stone = rgb('#b9b2a4');
-    lathe(t, 0, 0, [[2.95, 0], [2.95, 0.55], [2.6, 0.55], [2.6, 0.38]], stone, 14);
-    lathe(t, 0, 0, [[2.6, 0.4], [0.01, 0.4]], rgb('#6fa3bf'), 14);
-    lathe(t, 0, 0, [[0.35, 0.3], [0.25, 1.1], [0.9, 1.35], [0.01, 1.3]], stone, 10);
-  },
 };
 
-/** Светящиеся части: фонарь горит ночью, светофор — всегда. */
-const GLOW = {
-  lamp: (t) => block(t, 0, 1.5, 0.22, 0.6, 0, 6.98, 7.08, WHITE, true),
-  light(t) {
-    for (const [h, color] of [[3.18, '#e0392b'], [2.9, '#6b5316'], [2.62, '#1c5c33']]) lens(t, h, rgb(color));
-  },
-};
-
-/** Круглая линза на передней стенке светофора. */
-function lens(t, h, color) {
-  const p = (k) => [Math.cos((k * Math.PI) / 4) * 0.1, h + Math.sin((k * Math.PI) / 4) * 0.1, 0.25];
-  for (const k of [0, 3, 6]) quad(t, p(k), p(k + 1), p(k + 2), p(k + 3), [0, 0, 1], color);
-  quad(t, p(0), p(3), p(6), p(6), [0, 0, 1], color);
-}
+/** Дальний вид: у машин — только силуэт; у остальных он тот же. */
+const FAR = Object.fromEntries(Object.keys(CARS).map((k) => [k, (t) => carTris(t, k, true)]));
 
 const made = new Map();
-const build = (from, kind) => {
-  const key = `${from === GLOW ? '*' : ''}${kind}`;
+const build = (from, kind, mark) => {
+  const key = `${mark}${kind}`;
   if (!made.has(key)) {
     const t = new Tris();
     from[kind](t);
@@ -171,10 +98,11 @@ const build = (from, kind) => {
   return made.get(key);
 };
 
-/** Предмет вокруг нуля. @returns {Tris} */
-export const itemTris = (kind) => build(MODELS, kind);
+/** Предмет вокруг нуля; far — упрощённый для дальних. @returns {Tris} */
+export const itemTris = (kind, far = false) => (far && FAR[kind] ? build(FAR, kind, '~') : build(MODELS, kind, ''));
 /** Его светящаяся часть или null. */
-export const itemGlow = (kind) => (GLOW[kind] ? build(GLOW, kind) : null);
+export const itemGlow = (kind) => (PROP_GLOW[kind] ? build(PROP_GLOW, kind, '*') : null);
+export { LAMPS, arykTris, wireTris };
 
 /** Цвета машин: больше всего белых, серых и чёрных. */
 export const CAR_COLORS = ['#e9eae8', '#f2f2ef', '#b9bdc0', '#8b9196', '#3a3e43', '#1f2226', '#5a6a78', '#2f4a6e', '#8a2a26', '#4d5b46', '#c9b48a', '#74301f'];
@@ -250,23 +178,23 @@ export function paintTris({ zebras, pads }, ground) {
   return t;
 }
 
-/** Пятна света под фонарями: белое в середине, к краю гаснет. */
+/** Пятна света под фонарями: белое в середине, к краю гаснет. У двойного фонаря их два. */
 export function poolTris(lamps, ground) {
   const t = new Tris();
   const warm = rgb('#ffcf8a');
-  const RINGS = [[0, 0.34], [0.3, 0.24], [0.62, 0.08], [1, 0]]; // доля радиуса и яркость: к краю гаснет плавно
-  const R = 8;
-  for (const l of lamps) {
-    const c = toWorld({ x: 0, y: 1.8 }, l.x, l.y, l.angle);
+  const N = 14; // граней по кругу
+  const RINGS = [[0, 0.36], [0.25, 0.27], [0.5, 0.13], [0.75, 0.04], [1, 0]]; // доля радиуса и яркость: к краю гаснет плавно
+  for (const [l, u, v, R] of lamps.flatMap((q) => (LAMPS[q.kind] || []).map((s) => [q, ...s]))) {
+    const c = toWorld({ x: u, y: v }, l.x, l.y, l.angle);
     const p = (k, r) => {
-      const [x, y] = [c.x + Math.cos((k * Math.PI) / 5) * r, c.y + Math.sin((k * Math.PI) / 5) * r];
+      const [x, y] = [c.x + Math.cos((k * 2 * Math.PI) / N) * r, c.y + Math.sin((k * 2 * Math.PI) / N) * r];
       return [x, ground(x, y) + GLOW_LIFT, y];
     };
     const put = (...pts) => {
       t.tri(...pts.map(([k, [r]]) => p(k, r * R)), [0, 1, 0], [0, 0, 0]);
       pts.forEach(([, [, light]], n) => warm.forEach((c, i) => (t.col[t.col.length - 9 + n * 3 + i] = c * light)));
     };
-    for (let k = 0; k < 10; k++) {
+    for (let k = 0; k < N; k++) {
       for (let j = 1; j < RINGS.length; j++) {
         const [a, b] = [RINGS[j - 1], RINGS[j]];
         put([k, a], [k + 1, b], [k, b]);

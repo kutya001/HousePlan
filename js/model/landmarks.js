@@ -11,6 +11,7 @@
 
 import { BISHKEK_CENTERS, KARAKOL_CENTERS } from './cityCenters.js';
 import { BISHKEK_MARKETS } from './cityMarkets.js';
+import { BISHKEK_SIGHTS } from './citySights.js';
 
 /** Цвета секторов стадиона: так они названы на карте. */
 const RED = '#b5483f';
@@ -67,7 +68,7 @@ const BISHKEK = [
   {
     key: 'manas',
     name: 'Памятник Манасу',
-    about: 'Богатырь Манас на вздыбленном коне перед историческим музеем. Нынешнюю скульптуру поставили в 2025 году.',
+    about: 'Богатырь Манас на вздыбленном коне перед историческим музеем. Летом 2026 года скульптуру подняли на высокий белый клин.',
     building: null,
     x: 12.5, y: -88, angle: 90,
     hide: ['07f12b8e752a'],
@@ -205,7 +206,7 @@ const BISHKEK = [
     patch: { name: 'Воскресенский собор', floors: 1, height: 8, look: 'plain', color: '#e9e4d6', kind: 'public' },
     front: 'W',
     parts: 'church',
-    params: { body: [24, 17], at: 25, cube: 9, cubeH: 5.5, tower: [6.5, 7], wood: '#ece7da', roof: '#5f8aa0', trim: '#ffffff', dome: '#4f86b0' },
+    params: { body: [24, 17], at: 25, cube: 9, cubeH: 5.5, tower: [6.5, 7], wood: '#ece7da', roof: '#2f78a8', trim: '#ffffff', dome: '#cf9f35', spire: 9.5 },
   },
   {
     key: 'government',
@@ -216,7 +217,7 @@ const BISHKEK = [
     patch: { name: 'Дом правительства на Старой площади', floors: 3, height: 14, look: 'public', color: '#ddd8cc', kind: 'public' },
     front: 'S',
     parts: 'classic',
-    params: { front: 'S', n: 8, span: 26, out: 3, r: 0.5, square: true, cornice: 0.8, pilasters: 6, s: -1.2 },
+    params: { front: 'S', n: 8, span: 26, out: 3.6, r: 0.62, caps: '#b5852c', cornice: 0.8, pilasters: 6, s: -1.2, crown: { h: 5.4, color: '#e6dcc0' } },
   },
   {
     key: 'fighters',
@@ -241,10 +242,10 @@ const BISHKEK = [
     about: 'Городская администрация на проспекте Чуй.',
     building: '4a9617dd2716',
     x: -1404.6, y: -21.3, angle: 0,
-    patch: { name: 'Мэрия Бишкека', floors: 3, height: 12, look: 'public', color: '#e8dcc0', kind: 'public' },
+    patch: { name: 'Мэрия Бишкека', floors: 3, height: 12, look: 'public', color: '#a79f90', kind: 'public' },
     front: 'N',
     parts: 'classic',
-    params: { front: 'N', n: 6, span: 16, out: 2.8, r: 0.5, gable: 2.4, cornice: 0.6, pilasters: 4.6, skirt: 0.4 },
+    params: { front: 'N', n: 6, span: 16, out: 2.8, r: 0.5, gable: 3.4, field: '#4d9fc6', flag: true, cornice: 0.6, pilasters: 4.6, skirt: 0.4 },
   },
   {
     key: 'academy',
@@ -531,6 +532,7 @@ const BISHKEK = [
     params: { fins: { step: 5, w: 0.5, out: 0.4, color: '#5c86a5' }, cornice: { out: 0.7, h: 1, color: '#5c86a5' } },
   },
   ...BISHKEK_CENTERS,
+  ...BISHKEK_SIGHTS,
   ...BISHKEK_MARKETS,
 ];
 

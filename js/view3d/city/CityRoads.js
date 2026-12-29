@@ -5,6 +5,8 @@
  */
 import * as THREE from 'three';
 import { GRID, cityRoadsSteps, tileStreetsSteps } from '../../geometry/cityRoads.js';
+import { userParts } from '../../geometry/cityParts.js';
+import { landmarkSolids } from '../../geometry/landmarkParts.js';
 import { meshGround } from '../../geometry/cityStreetModels.js';
 import { rng } from '../random.js';
 
@@ -45,7 +47,9 @@ export class CityRoads {
   _stamp(c) {
     const { tile } = this.city.doc.meta;
     const near = (v, size) => [...new Set([Math.floor((v - 15) / tile), Math.floor((v + size + 15) / tile)])];
-    return near(c.x, c.size).flatMap((i) => near(c.y, c.size).map((j) => `${this.city.doc.tiles.get(`${i}_${j}`)?.rev || 0}.${this.edits.get(`${i}_${j}`) || 0}`)).join();
+    return near(c.x, c.size)
+      .flatMap((i) => near(c.y, c.size).map((j) => `${this.city.doc.tiles.get(`${i}_${j}`)?.rev || 0}.${this.edits.get(`${i}_${j}`) || 0}`))
+      .join();
   }
 
   /** Нужно ли строить кусок на таком расстоянии; дальний — убрать. */
@@ -74,6 +78,7 @@ export class CityRoads {
     if (meshes.length) t.group.add(...meshes);
     this.cells.set(c.key, { stamp, meshes, liftAt: plan.liftAt });
     city.streets.settle(c);
+    city.trees?.settle(c);
     city.dirty = true;
   }
 
@@ -81,9 +86,34 @@ export class CityRoads {
     const stamp = this._stamp(tile);
     const known = this.streets.get(tile.key);
     if (known?.stamp === stamp) return known.plan;
-    const plan = yield* tileStreetsSteps(this.city.doc, tile, { houseAt: (id) => this.city.houses?.get(id)?.mesh?.userData.outline });
+    const plan = yield* tileStreetsSteps(this.city.doc, tile, {
+      houseAt: (id) => this.city.houses?.get(id)?.mesh?.userData.outline,
+      standsOf: (t, meets) => this._stands(t, meets),
+    });
     this.streets.set(tile.key, { stamp, plan });
     return plan;
+  }
+
+  /** Низкие подножия у земли — ступени крылец, площадки портиков и памятников: плитка и бордюр подходят к ним, а не лезут внутрь. */
+  *_stands(tile, meets) {
+    const { doc, entries, ground } = this.city;
+    const low = (list) =>
+      list.filter(({ poly, y0, y1 }) => {
+        const h = ground(poly[0].x, poly[0].y);
+        return y0 < h + 0.25 && y1 > h + 0.02 && y1 < h + 1.5;
+      });
+    const pad = 12; // м: крыльцо и портик не дальше от стены
+    for (const b of doc.views(tile.key)) {
+      const { x, y, w, d } = b.rect;
+      const r = Math.max(w, d) / 2 + pad;
+      if (!meets({ minX: x - r, minY: y - r, maxX: x + r, maxY: y + r })) continue;
+      if (b.mark && !b.house) yield* low(landmarkSolids(b.mark, b, ground));
+      if (b.house || b.look === 'canopy') continue;
+      if (b.parts) yield* low(userParts(b, ground).solids);
+      if (b.kind !== 'house' && b.kind !== 'shed') yield* entries.of(b).list.flatMap((e) => e.steps);
+      else yield {};
+    }
+    for (const m of doc.marks(tile.key)) yield* low(landmarkSolids(m, null, ground));
   }
 
   drop(t, c) {
@@ -116,7 +146,8 @@ export class CityRoads {
 /** Четверть квадрата — на куски. */
 function split(q) {
   const out = [];
-  for (let y = q.y; y < q.y + q.size - 1; y += CELL) for (let x = q.x; x < q.x + q.size - 1; x += CELL) out.push({ x, y, size: CELL, key: `${Math.round(x / CELL)}_${Math.round(y / CELL)}` });
+  for (let y = q.y; y < q.y + q.size - 1; y += CELL)
+    for (let x = q.x; x < q.x + q.size - 1; x += CELL) out.push({ x, y, size: CELL, key: `${Math.round(x / CELL)}_${Math.round(y / CELL)}` });
   return out;
 }
 
@@ -201,17 +232,22 @@ const BUMP = `vec3 grainNormal(vec3 n, float h, float power) {
 }`;
 
 function roadMaterial(grain, rich, paint = false) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...(paint ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}) });
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.95,
+    ...(paint ? { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } : {}),
+  });
   m.onBeforeCompile = (s) => {
     s.uniforms.grain = { value: grain };
     s.vertexShader = `attribute vec4 road;\nvarying vec3 vRoad;\nvarying vec2 vPlace;\nvarying vec2 vLand;\n${s.vertexShader}`.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvRoad = vec3(road.x, road.y / 50.0, road.z / 10.0);\nvPlace = uv;\nvLand = position.xz;',
     );
-    s.fragmentShader = `uniform sampler2D grain;\nvarying vec3 vRoad;\nvarying vec2 vPlace;\nvarying vec2 vLand;\nfloat roadH;\nfloat roadShine;\n${s.fragmentShader}`
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
+    s.fragmentShader =
+      `uniform sampler2D grain;\nvarying vec3 vRoad;\nvarying vec2 vPlace;\nvarying vec2 vLand;\nfloat roadH;\nfloat roadShine;\n${s.fragmentShader}`
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
 float kind = floor(vRoad.x + 0.5);
 // плитка и бордюр — вдоль улицы, остальное — по земле
 vec4 near4 = texture2D(grain, kind == 1.0 ? vPlace / 2.4 : vLand / (kind == 3.0 ? 3.1 : 1.7));
@@ -228,7 +264,9 @@ if (kind == 0.0 || kind == 5.0) {
     tone *= 1.0 + 0.055 * smoothstep(0.14, 0.0, abs(f - 0.27)) - 0.06 * smoothstep(0.13, 0.0, f);
   }
   if (vRoad.z > 0.0 && kind == 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.27, 0.22), 0.28 * smoothstep(0.7, 0.0, edge));
-${rich ? `  if (kind == 0.0) {
+${
+  rich
+    ? `  if (kind == 0.0) {
     // заплатки: прямоугольники поновее
     vec2 cell = vPlace / vec2(2.7, 6.5);
     vec2 id = floor(cell);
@@ -240,7 +278,9 @@ ${rich ? `  if (kind == 0.0) {
     float vein = texture2D(grain, vLand / 17.0 + 0.37).a;
     float wide = fwidth(vein) + 0.0006;
     tone *= 1.0 - 0.24 * (1.0 - smoothstep(wide * 0.5, wide * 1.6, abs(vein - 0.44))) * smoothstep(0.52, 0.6, big) * smoothstep(0.03, 0.004, wide);
-  }` : ''}
+  }`
+    : ''
+}
   if (kind == 5.0) {
     // краска стёрта пятнами, под ней — асфальт
     float worn = smoothstep(0.5, 0.95, near4.r * 0.55 + big * 0.75);
@@ -267,9 +307,15 @@ ${rich ? `  if (kind == 0.0) {
   roadH = near4.b * 2.0;
 }
 diffuseColor.rgb *= tone;`,
-      )
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = roadShine;');
-    if (rich) s.fragmentShader = s.fragmentShader.replace('void main() {', `${BUMP}\nvoid main() {`).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nfloat close1 = smoothstep(35.0, 6.0, vViewPosition.z);\nif (close1 > 0.0) normal = grainNormal(normal, roadH, 0.007 * close1);');
+        )
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = roadShine;');
+    if (rich)
+      s.fragmentShader = s.fragmentShader
+        .replace('void main() {', `${BUMP}\nvoid main() {`)
+        .replace(
+          '#include <normal_fragment_maps>',
+          '#include <normal_fragment_maps>\nfloat close1 = smoothstep(35.0, 6.0, vViewPosition.z);\nif (close1 > 0.0) normal = grainNormal(normal, roadH, 0.007 * close1);',
+        );
   };
   m.customProgramCacheKey = () => `city-road-${rich}`;
   return m;

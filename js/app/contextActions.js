@@ -10,6 +10,7 @@ import { clearSegmentAt } from '../geometry/alignment.js';
 import { projectOnSegment, dot, sub } from '../core/geometry.js';
 import { snapOpening } from '../editor/smartSnap.js';
 import { DEFAULTS } from '../model/defaults.js';
+import { openArcDialog, openGridDialog } from '../ui/ShapeDialogs.js';
 
 export function contextTitle(app, ref) {
   if (!ref) return 'План';
@@ -59,6 +60,7 @@ export function buildContextItems(app, { hit, world }) {
       ai,
       { label: 'Показать весь дом', icon: 'fit', kbd: 'Home', onClick: () => app.editor.fitToContent() },
       { label: 'Новая стена отсюда', icon: 'wall', onClick: () => app.editor.setTool('wall') },
+      app.project.walls.length ? { label: 'Сетка колонн и балок…', icon: 'grid', onClick: () => openGridDialog(app) } : null,
       walkHere,
       spawnHere,
     ];
@@ -109,6 +111,7 @@ export function buildContextItems(app, { hit, world }) {
             } else app.toast('Слишком близко к концу стены', 'warn');
           },
         },
+        { label: 'Сделать дугой…', icon: 'arch', onClick: () => openArcDialog(app, w.id) },
         sep,
         dup,
         del,
