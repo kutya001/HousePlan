@@ -8,6 +8,10 @@
  * полувальмовая — две плюс срезающие верх торцов, шатровая — четыре, сходящиеся
  * в точку. Новый вид крыши — это новый набор плоскостей в localPlanes().
  *
+ * Крыша по контуру (круглая башня, восьмиугольник, волна): roof.contour — вершины контура
+ * в долях ширины и глубины крыши (−0.5…0.5). Скаты те же, но обрезаны контуром; у вальмовой и
+ * шатровой скат поднимается от каждой стороны выпуклого контура.
+ *
  * roofGeometry возвращает:
  *  surfaces — скаты (3D-многоугольники {x,y,z}, где y — высота, z — координата плана Y);
  *  gables   — фронтоны / стенки под скатами (3D-многоугольники);
@@ -16,7 +20,7 @@
  *  plan     — линии для 2D: контур с учётом свеса, конёк, рёбра и переломы;
  *  peak     — высота конька над верхом стен (roofPeak).
  */
-import { DEG, toWorld, lowerEnvelope } from '../core/geometry.js';
+import { DEG, toWorld, lowerEnvelope, insetPolygon, polygonSignedArea, isConvex, convexParts, pointInPolygon, distToPolygonEdges } from '../core/geometry.js';
 
 /** Ломаная крыша по умолчанию: уклоны нижнего и верхнего скатов, высота перелома, короткий свес. */
 export const MANSARD = { pitch: 60, pitch2: 30, breakH: 2.2, overhang: 0.25 };
@@ -33,13 +37,34 @@ function size(roof) {
   const w = Math.max(0.5, roof.w);
   const d = Math.max(0.5, roof.d);
   const o = Math.max(0, roof.overhang ?? 0.5);
-  const pyr = roof.type === 'pyramid';
+  const pyr = roof.type === 'pyramid' && !roof.contour;
   return { w, d, ox: pyr && w > d ? (o * w) / d : o, oy: pyr && d > w ? (o * d) / w : o };
 }
 
-/** Прямоугольник крыши со свесами в плане (углы по порядку). */
-export function roofOutline(roof) {
+/** Больше вершин у контура не бывает: круг в 48 граней уже неотличим от гладкого. */
+export const MAX_CONTOUR = 64;
+
+/** Контур крыши из файла или от помощника → чистые пары долей или null (обычный прямоугольник). */
+export function cleanContour(c) {
+  if (!Array.isArray(c) || c.length < 3 || c.length > MAX_CONTOUR) return null;
+  const out = c.map((p) => [Number(p?.[0]), Number(p?.[1])]);
+  if (!out.every((p) => p.every((v) => Number.isFinite(v) && Math.abs(v) <= 0.501))) return null;
+  return Math.abs(polygonSignedArea(out.map(([x, y]) => ({ x, y })))) > 0.05 ? out.map((p) => p.map((v) => Math.round(v * 1e5) / 1e5)) : null;
+}
+
+/** Контур в осях крыши (по линии стен, обход — против часовой в осях x, y) или null. */
+function localContour(roof) {
+  if (!Array.isArray(roof.contour) || roof.contour.length < 3) return null;
+  const { w, d } = size(roof);
+  const pts = roof.contour.map(([u, v]) => ({ x: u * w, y: v * d }));
+  return polygonSignedArea(pts) < 0 ? pts.reverse() : pts;
+}
+
+/** Край крыши со свесом в её осях: прямоугольник или контур, раздвинутый на свес. */
+function localEdge(roof) {
   const { w, d, ox, oy } = size(roof);
+  const c = localContour(roof);
+  if (c) return insetPolygon(c, c.map(() => -ox));
   const X = w / 2 + ox;
   const Y = d / 2 + oy;
   return [
@@ -47,7 +72,12 @@ export function roofOutline(roof) {
     { x: X, y: -Y },
     { x: X, y: Y },
     { x: -X, y: Y },
-  ].map((p) => toWorld(p, roof.x, roof.y, roof.rotation || 0));
+  ];
+}
+
+/** Край крыши со свесами в плане (вершины по порядку). */
+export function roofOutline(roof) {
+  return localEdge(roof).map((p) => toWorld(p, roof.x, roof.y, roof.rotation || 0));
 }
 
 /** Ломаная ли крыша (два уклона на скат). */
@@ -60,6 +90,16 @@ export const isMansardRoof = (roof) => roof.type === 'mansard' || roof.type === 
 export function localPlanes(roof) {
   const { w, d } = size(roof);
   const t = tanOf(roof.pitch, 30);
+  const edge = roof.type === 'hip' || roof.type === 'pyramid' ? localContour(roof) : null;
+  if (edge && isConvex(edge)) {
+    // от каждой стороны контура — свой скат: h растёт внутрь на tg уклона
+    return edge.map((a, i) => {
+      const b = edge[(i + 1) % edge.length];
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+      return { kx: n.x * t, ky: n.y * t, k0: -(n.x * a.x + n.y * a.y) * t };
+    });
+  }
   // пара скатов, симметричных относительно оси: вдоль y (обычные) или вдоль x (торцевые)
   const pairY = (k, k0) => [
     { kx: 0, ky: k, k0 },
@@ -106,17 +146,10 @@ export function localPlanes(roof) {
 
 /** Участки скатов в осях крыши: [{ poly: [{x,y}], plane: {a,b,c} }]. */
 function localSurfaces(roof) {
-  const { w, d, ox, oy } = size(roof);
-  const X = w / 2 + ox;
-  const Y = d / 2 + oy;
-  const rect = [
-    { x: -X, y: -Y },
-    { x: X, y: -Y },
-    { x: X, y: Y },
-    { x: -X, y: Y },
-  ];
   const planes = localPlanes(roof).map((p) => ({ a: p.kx, b: p.ky, c: p.k0 }));
-  return lowerEnvelope(rect, planes)
+  const edge = localEdge(roof);
+  return (isConvex(edge) ? [edge] : convexParts(edge))
+    .flatMap((part) => lowerEnvelope(part, planes))
     .map(({ poly, plane }) => ({ poly: dedupe(poly), plane }))
     .filter((s) => s.poly.length >= 3 && area(s.poly) > 1e-4);
 }
@@ -189,8 +222,8 @@ function profile(planes, a, b) {
 export function roofGeometry(roof, baseHeight) {
   const { w, d, ox, oy } = size(roof);
   const H = baseHeight;
-  const X = w / 2 + ox;
-  const Y = d / 2 + oy;
+  const contour = localContour(roof);
+  const rim = localEdge(roof);
 
   // локальная точка (x, y плана, h высота) → мировая 3D
   const P = (x, y, h) => {
@@ -203,19 +236,32 @@ export function roofGeometry(roof, baseHeight) {
   const gables = [];
   const eaves = [];
   const lines = [];
-  const outline = [L2(-X, -Y), L2(X, -Y), L2(X, Y), L2(-X, Y)];
+  const outline = rim.map((p) => L2(p.x, p.y));
   const peak = roofPeak(roof);
 
   if (roof.type === 'flat') {
     const th = 0.25;
-    surfaces.push({ flat: true, poly: [P(-X, -Y, H + th), P(X, -Y, H + th), P(X, Y, H + th), P(-X, Y, H + th)], thickness: th });
+    surfaces.push({ flat: true, poly: rim.map((p) => P(p.x, p.y, H + th)), thickness: th });
     return { surfaces, gables, eaves, plan: { outline, lines }, peak };
   }
 
   const planes = localPlanes(roof);
   const parts = localSurfaces(roof);
-  const onEdge = (p) => Math.abs(Math.abs(p.x) - X) < 1e-6 || Math.abs(Math.abs(p.y) - Y) < 1e-6;
-  const sameEdge = (a, b) => (Math.abs(a.x - b.x) < 1e-6 && Math.abs(Math.abs(a.x) - X) < 1e-6) || (Math.abs(a.y - b.y) < 1e-6 && Math.abs(Math.abs(a.y) - Y) < 1e-6);
+  // стороны края: нормаль наружу и свес с этой стороны
+  const sides = rim.map((a, i) => {
+    const b = rim[(i + 1) % rim.length];
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const n = { x: (b.y - a.y) / L, y: -(b.x - a.x) / L };
+    return { a, n, over: contour ? ox : Math.abs(n.x) > 0.5 ? ox : oy };
+  });
+  const onSide = (p, s) => Math.abs((p.x - s.a.x) * s.n.x + (p.y - s.a.y) * s.n.y) < 1e-6;
+  // у невыпуклого контура скат разрезан на части: шов внутри одной плоскости — не ребро
+  const crease = (a, b) => {
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    const at = (k) => envelopeAt(planes, { x: m.x - ((b.y - a.y) / L) * k, y: m.y + ((b.x - a.x) / L) * k });
+    return Math.abs(at(0.01) + at(-0.01) - 2 * at(0)) > 1e-5;
+  };
   const seen = new Set();
   const key = (a, b) => {
     const k = (p) => `${Math.round(p.x * 1000)},${Math.round(p.y * 1000)}`;
@@ -228,18 +274,18 @@ export function roofGeometry(roof, baseHeight) {
       const b = poly[(i + 1) % poly.length];
       const ha = hAt(plane, a);
       const hb = hAt(plane, b);
-      if (onEdge(a) && onEdge(b) && sameEdge(a, b)) {
+      const side = sides.find((q) => onSide(a, q) && onSide(b, q));
+      if (side) {
         // кромка крыши. Карниз (под водосток) — горизонтальная кромка, к которой скат
         // спускается; верх односкатной и торцы скатов — не карнизы
-        const nx = Math.abs(a.x - b.x) < 1e-6 && Math.abs(Math.abs(a.x) - X) < 1e-6 ? Math.sign(a.x) : 0;
-        const ny = nx ? 0 : Math.sign(a.y);
-        const down = plane.a * nx + plane.b * ny < -1e-6;
+        const down = plane.a * side.n.x + plane.b * side.n.y < -1e-6;
         if (down && Math.abs(ha - hb) < 1e-6 && Math.hypot(b.x - a.x, b.y - a.y) > 0.3) {
-          const v = toWorld({ x: -nx * ox, y: -ny * oy }, 0, 0, roof.rotation || 0);
+          const v = toWorld({ x: -side.n.x * side.over, y: -side.n.y * side.over }, 0, 0, roof.rotation || 0);
           eaves.push({ a: P(a.x, a.y, H + ha), b: P(b.x, b.y, H + hb), inset: { x: v.x, z: v.y } });
         }
         continue;
       }
+      if (contour && !crease(a, b)) continue;
       // общая кромка двух скатов: конёк, ребро вальмы или перелом
       const k = key(a, b);
       if (seen.has(k)) continue;
@@ -251,12 +297,13 @@ export function roofGeometry(roof, baseHeight) {
   // Фронтоны: стенки под скатами по линии стен, где кровля поднимается над верхом стен.
   // Чуть ниже кровли, чтобы не совпадать со скатом (иначе мерцание).
   const G = 0.24;
-  const corners = [
-    [{ x: -w / 2, y: -d / 2 }, { x: w / 2, y: -d / 2 }],
-    [{ x: w / 2, y: -d / 2 }, { x: w / 2, y: d / 2 }],
-    [{ x: w / 2, y: d / 2 }, { x: -w / 2, y: d / 2 }],
-    [{ x: -w / 2, y: d / 2 }, { x: -w / 2, y: -d / 2 }],
+  const base = contour || [
+    { x: -w / 2, y: -d / 2 },
+    { x: w / 2, y: -d / 2 },
+    { x: w / 2, y: d / 2 },
+    { x: -w / 2, y: d / 2 },
   ];
+  const corners = base.map((a, i) => [a, base[(i + 1) % base.length]]);
   for (const [a, b] of corners) {
     const prof = profile(planes, a, b).map(({ p, h }) => ({ p, h: h - G }));
     if (!prof.some((q) => q.h > 0.05)) continue;
@@ -287,6 +334,10 @@ export function roofPeak(roof) {
   if (roof.type === 'flat') return 0.25;
   const { w, d } = size(roof);
   const planes = localPlanes(roof);
+  if (roof.contour) {
+    // вершины скатов — в узлах огибающей, внутри линии стен
+    return Math.max(0, ...localSurfaces({ ...roof, overhang: 0 }).flatMap((s) => s.poly.map((p) => hAt(s.plane, p))));
+  }
   // вершина огибающей — над центром или над линией стен (односкатная)
   return Math.max(envelopeAt(planes, { x: 0, y: 0 }), envelopeAt(planes, { x: 0, y: d / 2 }), envelopeAt(planes, { x: w / 2, y: 0 }), 0);
 }
@@ -307,7 +358,9 @@ export function roofPlanes(roof, baseHeight) {
     const b = kx * s + ky * c;
     return { a, b, c: baseHeight + k0 - a * roof.x - b * roof.y };
   });
+  const rim = roof.contour ? roofOutline(roof) : null;
   const contains = (p) => {
+    if (rim) return pointInPolygon(p, rim) || distToPolygonEdges(p, rim) < 1e-6;
     const dx = p.x - roof.x;
     const dy = p.y - roof.y;
     return Math.abs(c * dx + s * dy) <= w / 2 + ox + 1e-6 && Math.abs(-s * dx + c * dy) <= d / 2 + oy + 1e-6;

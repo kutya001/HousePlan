@@ -17,6 +17,8 @@ import { porchSteps } from '../../geometry/porch.js';
 import { pointInPolygon, projectOnSegment, rectCorners, circlePolygon, bboxOf, toWorld } from '../../core/geometry.js';
 import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
 import { excavationOutlines, inExcavation, basementShapes } from '../../geometry/excavation.js';
+import { itemFoot, itemSolids } from '../../geometry/itemSolids.js';
+import { itemElevation } from '../../model/layers.js';
 import { isLift, liftSolids } from '../../geometry/lift.js';
 import { cellarEntries, RAIL_H } from '../../geometry/cellarEntry.js';
 import { terrainOf, isHeightMark } from '../../geometry/terrain.js';
@@ -65,6 +67,7 @@ export class CollisionWorld {
   }
 
   build(project) {
+    this._project = project;
     this.solids = [];
     this.bands = new Map(); // высота → тела рядом (_near)
     this._site = false;
@@ -234,13 +237,18 @@ export class CollisionWorld {
     }
   }
 
-  _addItem(it, base) {
+  _addItem(it, base, level = null) {
     // розетки, светильники, выводы труб — сквозь них манекен проходит
     if (catalogItem(it.type)?.category === 'mep' && !SOLID_MEP.has(it.type)) return;
     if (catalogItem(it.type)?.decor) return; // картина, зеркало, вешалка — на стене, пройти не мешают
     if (catalogItem(it.type)?.roofMount) return; // мансардное окно — в кровле
-    const y0 = base + (it.elevation || 0);
+    const y0 = base + (level ? itemElevation(this._project, it) : it.elevation || 0);
     const ref = { kind: 'item', id: it.id };
+    const parts = itemSolids(it, itemFoot(it, base, !!level && level.id === this.groundId));
+    if (parts) {
+      for (const p of parts) this._add(p.poly, y0 + p.y0, y0 + p.y1, { kind: p.walk ? 'floor' : 'item', ref });
+      return;
+    }
     if (TRUNK.has(it.type)) {
       this._add(circlePolygon(it.x, it.y, Math.max(0.12, Math.min(it.w, it.d) * 0.06), 8), y0, y0 + it.h, { kind: 'item', ref });
       return;

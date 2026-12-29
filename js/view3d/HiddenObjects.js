@@ -4,7 +4,7 @@
  * пройти, и оно возвращается одной кнопкой. Группы действуют только во время прогулки.
  */
 import { getEntity, SITE_LEVEL } from '../model/project.js';
-import { catalogItem } from '../model/catalog.js';
+import { catalogItem, isBuildingPart } from '../model/catalog.js';
 import { isFenceGate } from '../model/fence.js';
 
 /** Пол, лестницу и участок прятать нельзя — манекену нужно на чём-то стоять. */
@@ -22,8 +22,7 @@ export function hideGroup(ref, e) {
   if (ref.kind === 'opening') return e.kind === 'door' ? 'doors' : null;
   if (ref.kind !== 'item') return null;
   if (isFenceGate(e)) return 'doors';
-  const cat = catalogItem(e.type)?.category;
-  if (cat === 'structure' || cat === 'mep') return null; // балконы, козырьки, розетки — часть дома
+  if (isBuildingPart(e.type) || catalogItem(e.type)?.category === 'mep') return null; // балконы, козырьки, розетки — часть дома
   return e.levelId === SITE_LEVEL ? 'garden' : 'furniture';
 }
 

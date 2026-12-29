@@ -6,7 +6,7 @@ import { add, sub, mul, dot, projectOnSegment, normalizeDeg, rectCorners, polygo
 import { computeWallGeometry } from './wallGeometry.js';
 import { snapToFence } from './fence.js';
 import { roofSurfaceAt, slopeRotation } from './roofSurface.js';
-import { catalogItem } from '../model/catalog.js';
+import { catalogItem, isBuildingPart } from '../model/catalog.js';
 import { itemElevation } from '../model/layers.js';
 import { wallHeight } from '../model/project.js';
 
@@ -78,7 +78,7 @@ const TOPS = new Set(['dining_table', 'round_table', 'desk', 'gaming_desk', 'exe
 /** Стоит ли предмет в стене или в другом предмете. */
 export function placeBlocked(project, item, ignoreId = null) {
   const c = catalogItem(item.type) || {};
-  if (LOOSE.has(item.type) || c.marker || c.structure || c.category === 'structure') return false;
+  if (LOOSE.has(item.type) || c.marker || c.walk || isBuildingPart(item.type)) return false;
   // чуть меньше настоящего размера: вплотную — не помеха
   const rect = rectCorners(item.x, item.y, Math.max(0.02, item.w - 0.06), Math.max(0.02, item.d - 0.06), item.rotation || 0);
   const y0 = itemElevation(project, item) + 0.02;

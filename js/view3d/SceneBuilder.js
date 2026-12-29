@@ -19,8 +19,9 @@ import { modelReady } from './models.js';
 import { edgeMaterial, TEX, getQuality } from './materials.js';
 import { buildLawnDetail, buildFarTrees } from './scenery.js';
 import { copyStoreys } from './storeyCopies.js';
+import { itemFoot } from '../geometry/itemSolids.js';
 import { itemVisible, itemElevation } from '../model/layers.js';
-import { catalogItem } from '../model/catalog.js';
+import { catalogItem, isBuildingPart } from '../model/catalog.js';
 import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
 
 /**
@@ -57,7 +58,7 @@ export function buildScene(project, opts, cache = null) {
   const itemsKey = (test) => (cache ? JSON.stringify(items.filter(test)) : '');
   const onSite = (i) => i.levelId === SITE_LEVEL;
   // от этих предметов зависит сам дом: дымоход и мансардное окно режут кровлю, бассейн — землю
-  const inHouse = (i) => ['structure', 'mep'].includes(catalogItem(i.type)?.category) || (catalogItem(i.type)?.lamp && !catalogItem(i.type).ceiling);
+  const inHouse = (i) => isBuildingPart(i.type) || catalogItem(i.type)?.category === 'mep' || (catalogItem(i.type)?.lamp && !catalogItem(i.type).ceiling);
 
   const site = new THREE.Group();
   site.name = 'site';
@@ -76,11 +77,11 @@ export function buildScene(project, opts, cache = null) {
   }
   root.add(site);
   // слои (электрика, сантехника, отопление) — те же переключатели, что на плане
-  const shown = (it) => (opts.furniture || catalogItem(it.type)?.category === 'structure') && itemVisible(opts.layers, it);
+  const shown = (it) => (opts.furniture || isBuildingPart(it.type)) && itemVisible(opts.layers, it);
   const addItem = (parent, it, base, elev, surf = null, more = '') =>
     on(parent, part(`item|${JSON.stringify(it)}|${base}|${elev}|${surf ? JSON.stringify(surf) : ''}|${it.model ? !!modelReady(it.model) : ''}${more}`, () => {
       const node = surf ? buildItem(it, base, elev, surf) : buildItem(it, base, elev);
-      if (catalogItem(it.type)?.category === 'structure') node.traverse((o) => (o.userData.fixed = true)); // часть дома, а не мебель
+      if (isBuildingPart(it.type)) node.traverse((o) => (o.userData.fixed = true)); // часть дома, а не мебель
       return [node];
     }));
   // отметки высот в 3D не видны
@@ -125,7 +126,18 @@ export function buildScene(project, opts, cache = null) {
       } else if (catalogItem(it.type)?.chimney) {
         // дымоход — от пола своего этажа до верха над кровлей
         addItem(once, { ...it, h: Math.max(0.6, chimneyTop(project, it) - base) }, base, 0);
-      } else addItem(g, it, base, itemElevation(project, it));
+      } else if (catalogItem(it.type)?.onTop) {
+        // купол, шпиль, зенитный фонарь — над крышей и прячутся вместе с ней
+        const holder = new THREE.Group();
+        addItem(holder, it, base, itemElevation(project, it));
+        const gr = holder.children[0];
+        gr.userData.levelIndex = i;
+        gr.userData.isRoof = true;
+        roofItems.push(gr);
+      } else {
+        const foot = itemFoot(it, base, level === ground);
+        addItem(g, foot ? { ...it, foot } : it, base, itemElevation(project, it));
+      }
     }
     g.userData.levelIndex = i;
     root.add(g);

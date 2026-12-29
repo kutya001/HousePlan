@@ -3,8 +3,9 @@
  * над землёй на высоту цоколя. Нужны и для 3D-вида, и чтобы манекен
  * мог войти в дом.
  */
-import { add, mul, pointInPolygon } from '../core/geometry.js';
+import { add, mul, pointInPolygon, pointInRotRect } from '../core/geometry.js';
 import { pointOnWall, outwardSign, wallsCenter } from './wallGeometry.js';
+import { SITE_LEVEL } from '../model/project.js';
 
 const RISER = 0.17;
 const TREAD = 0.3;
@@ -30,6 +31,7 @@ export function outsideSide(g, o, rooms, geoms) {
 export function porchSteps(project, levelId, geoms, base) {
   if (base < 0.12) return [];
   const rooms = project.rooms.filter((r) => r.levelId === levelId);
+  const stoops = project.items.filter((it) => (it.type === 'arch_portico' && it.levelId === levelId && !(it.elevation > 0.05)) || (it.type === 'arch_steps' && it.levelId === SITE_LEVEL));
   const out = [];
   for (const g of geoms.values()) {
     if (g.wall.kind !== 'exterior') continue;
@@ -37,6 +39,9 @@ export function porchSteps(project, levelId, geoms, base) {
       if (o.wallId !== g.wall.id || o.kind === 'window' || o.sill > 0.05) continue;
       const side = outsideSide(g, o, rooms, geoms);
       if (!side) continue;
+      // перед дверью портик или парадная лестница из каталога — своих ступеней не нужно
+      const front = add(pointOnWall(g, o.t), mul(g.n, side * (g.half + 0.5)));
+      if (stoops.some((it) => pointInRotRect(front, it.x, it.y, it.w, it.d, it.rotation || 0))) continue;
       const n = Math.max(1, Math.round(base / RISER));
       const half = o.width / 2 + 0.25;
       const s0 = o.t - half;

@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { buildItem } from './builders/buildItems.js';
+import { propsKey } from '../model/itemProps.js';
 import { Sky } from './sky.js';
 
 const W = 288;
@@ -18,7 +19,7 @@ let rig = null;
 let running = false;
 let idleTimer = 0;
 
-const keyOf = (c) => [c.type, c.w, c.d, c.h, c.color].join('|');
+const keyOf = (c) => [c.type, c.w, c.d, c.h, c.color, propsKey(c)].join('|');
 
 /** Уже готовая картинка или null. */
 export const thumbReady = (c) => cache.get(keyOf(c)) || null;
