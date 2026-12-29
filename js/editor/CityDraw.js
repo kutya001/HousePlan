@@ -6,12 +6,19 @@
 import { bboxOf, isSimplePolygon, projectOnSegment, rectCorners, toLocal } from '../core/geometry.js';
 import { uid } from '../core/ids.js';
 import { fillQuarter } from '../model/cityFill.js';
+import { facingSide, styleEdit } from '../model/cityStyles.js';
 import { BUILDING_PRESETS, MAX_POINTS, ROAD_KINDS, findInPlan, pickInPlan, quarterProblem, rebuildQuarter, trimQuarter } from '../model/cityPlan.js';
 
 const SNAP = 12; // точек экрана: ближе — прилипаем
 const GRAB = matchMedia('(pointer: coarse)').matches ? 22 : 11; // точек: на таком расстоянии узел берётся
 const ALIGN = 90; // м: здание встаёт вдоль дороги, если она не дальше
 const INK = '#2456d6';
+
+/** Запись здания по заготовке: стиль раскрывается в форму и элементы. */
+function presetRecord(id) {
+  const { name, style, ...rec } = BUILDING_PRESETS[id];
+  return style ? { ...rec, ...styleEdit(style, { rect: rec, floors: rec.floors }) } : rec;
+}
 
 export class CityDraw {
   /**
@@ -116,6 +123,18 @@ export class CityDraw {
     return Math.round(best.a * 10) / 10;
   }
 
+  /** Какой стороной здание с фасадом смотрит на ближайшую дорогу. */
+  _facing(p, a) {
+    let best = { d: ALIGN, side: 1 };
+    for (const r of this._roads(p, ALIGN)) {
+      for (let i = 1; i < r.points.length; i++) {
+        const q = projectOnSegment(p, r.points[i - 1], r.points[i]);
+        if (q.dist < best.d && q.dist > 0.5) best = { d: q.dist, side: facingSide((Math.atan2(q.point.y - p.y, q.point.x - p.x) * 180) / Math.PI, a) };
+      }
+    }
+    return best.side;
+  }
+
   hover(s) {
     if (this.mode === 'select') return;
     this.cursor = this.mode === 'building' ? this.map.world(s.x, s.y) : this._snap(s);
@@ -181,7 +200,8 @@ export class CityDraw {
   async _build(p) {
     if (!this.doc.covers(p) || !this.map.detailed) return this.on.warn('Здесь ставить нельзя: приблизьте карту или выберите место внутри города');
     const { prepare, preset, ...opts } = this.opts;
-    const rec = { ...opts, ...(preset && { ...BUILDING_PRESETS[preset], name: undefined }), id: uid('own'), x: p.x, y: p.y, a: this._along(p) };
+    const rec = { ...opts, ...(preset && presetRecord(preset)), id: uid('own'), x: p.x, y: p.y, a: this._along(p) };
+    if (rec.parts) rec.front = this._facing(p, rec.a);
     this.use('select');
     try {
       if (prepare) rec.house = await prepare();

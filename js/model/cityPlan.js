@@ -2,7 +2,8 @@
  * Своё в городе: дороги, кварталы, парки, парковки и дома, которые нарисовал человек. Без DOM и без three.
  *
  * plan = { buildings, roads, areas } — в метрах города, поверх карты; сама карта не меняется:
- * - здание: { id, x, y, w, d, a — поворот, градусы; дальше как у правок здания: kind, floors, look, color, name, house, turn };
+ * - здание: { id, x, y, w, d, a — поворот, градусы; дальше как у правок здания: kind, floors, look, color, name, house, turn,
+ *   form, glass, parts, front };
  * - дорога: { id, cls, width, name, points };
  * - участок: { id, kind, points, fill } — fill { style, seed, tall } только у квартала (quarter): по нему он застраивается;
  *   about — описание словами, если квартал построил ИИ-помощник (тогда fill нет);
@@ -48,9 +49,15 @@ export const BUILDING_PRESETS = {
   school: { name: 'Школа', kind: 'school', floors: 3, w: 70, d: 18 },
   kindergarten: { name: 'Детский сад', kind: 'kindergarten', floors: 2, w: 40, d: 16 },
   garage: { name: 'Гаражи', kind: 'garage', floors: 1, w: 30, d: 6 },
+  // с формой и элементами: их даёт стиль (cityStyles.js)
+  bc: { name: 'Стеклянный бизнес-центр', style: 'glass', floors: 16, w: 44, d: 26 },
+  spiral: { name: 'Скрученная башня', style: 'twist', floors: 36, w: 48, d: 34 },
+  living: { name: 'Современный ЖК', style: 'living', floors: 16, w: 40, d: 20 },
+  stalin: { name: 'Сталинский дом', style: 'stalin', floors: 5, w: 60, d: 18 },
+  palace: { name: 'Дворец с куполом', style: 'neo', floors: 3, w: 54, d: 28 },
+  bazaar: { name: 'Восточный с аркадой', style: 'east', floors: 3, w: 44, d: 26 },
 };
 
-/** Большие улицы карты под своими участками не пропадают: квартал встаёт вокруг них. */
 /** Большие улицы карты: их свой участок не закрывает. */
 export const BIG = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
 export const LIMIT = { buildings: 6000, roads: 2000, areas: 2000 };
@@ -83,7 +90,7 @@ function points(raw, min) {
 
 /**
  * План из файла или хранилища: только известные поля с допустимыми значениями.
- * @param cleanLook(raw) → общие с правками поля здания (floors, kind, look, color, name, house, turn)
+ * @param cleanLook(raw) → общие с правками поля здания (floors, kind, look, color, name, house, turn, form, glass, parts, front)
  */
 export function normalizePlan(raw, cleanLook) {
   const out = emptyPlan();
