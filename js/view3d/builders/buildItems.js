@@ -18,6 +18,8 @@ import { INTERIOR, INTERIOR_KIND } from './itemsInterior.js';
 import { LEISURE, LEISURE_KIND } from './itemsLeisure.js';
 import { FURNITURE } from './itemsFurniture.js';
 import { HOME, HOME_KIND } from './itemsHome.js';
+import { ARCH } from './itemsArch.js';
+import { MONUMENT_ITEMS } from './itemsMonuments.js';
 import { YARD, YARD_KIND } from './itemsYard.js';
 import { buildGate } from './buildGates.js';
 import { buildLift } from './buildLift.js';
@@ -46,6 +48,17 @@ const KINDS = {
   matte: { roughness: 0.82 },
   gloss: { roughness: 0.28 },
   tile: { roughness: 0.22, map: 'walltile' },
+  // архитектура и городские предметы (itemsArch.js, itemsMonuments.js)
+  marble: { roughness: 0.42 },
+  granite: { roughness: 0.55 },
+  masonry: { roughness: 0.88, map: 'plaster' },
+  concrete: { roughness: 0.9, map: 'concrete' },
+  asphalt: { roughness: 0.95, map: 'concrete' },
+  brick: { roughness: 0.9, map: 'brick' },
+  glaze: { roughness: 0.2 },
+  bronze: { roughness: 0.45, metalness: 0.55 },
+  gold: { roughness: 0.3, metalness: 0.7 },
+  signal: {}, // пламя и горящий глазок светофора: светятся своим цветом (signalMat)
 };
 
 /** Основной материал предмета (его цвет из свойств). */
@@ -606,7 +619,7 @@ function vary(hex, seed) {
  * @returns {THREE.Group}
  */
 // навесы, козырьки, пергола, ограждения — виды одного предмета
-Object.assign(B, FURNITURE, OUTDOOR, INTERIOR, LEISURE, HOME, YARD);
+Object.assign(B, FURNITURE, OUTDOOR, INTERIOR, LEISURE, HOME, YARD, ARCH, MONUMENT_ITEMS);
 Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND, HOME_KIND, YARD_KIND);
 
 /**
@@ -614,6 +627,8 @@ Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND, HOME_KIND, YARD_KIND);
  * к видеокарте. Белая копия обычного материала, цвет даёт геометрия.
  */
 const painted = new WeakMap();
+const signalMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+signalMat.userData.shared = true;
 function paintMat(base) {
   if (!painted.has(base)) {
     const m = base.clone();
@@ -660,12 +675,25 @@ function alignPattern(g, grain) {
   }
 }
 
-/** Цвет вершин склеенной геометрии: tints = [[цвет, число вершин], …] по порядку деталей. */
+/** Набор треугольников → геометрия three: точки и нормали, цвет вершин добавит paintVertices. */
+function trisGeometry(t) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(t.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(t.nor, 3));
+  return g;
+}
+
+/** Цвет вершин склеенной геометрии: tints = [[цвет или готовые числа, число вершин], …] по порядку деталей. */
 function paintVertices(g, tints) {
   const a = new Float32Array(g.attributes.position.count * 3);
   const c = new THREE.Color();
   let at = 0;
   for (const [color, n] of tints) {
+    if (Array.isArray(color)) {
+      a.set(color, at);
+      at += color.length;
+      continue;
+    }
     c.set(color);
     for (let i = 0; i < n; i++, at += 3) a.set([c.r, c.g, c.b], at);
   }
@@ -683,8 +711,10 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
     const kind = opts.paint ?? opts.kind ?? kindOf(color, item.color, item.type);
     const key = opts.paint ? `paint|${opts.paint}` : opts.leaf ? `leaf|${parts.size}` : opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
     if (!parts.has(key)) parts.set(key, { geoms: [], tints: [], color: color || item.color, opts: { ...opts, kind } });
-    parts.get(key).geoms.push(geom);
-    if (opts.paint) parts.get(key).tints.push([color || item.color, (geom.index || geom.attributes.position).count]);
+    parts.get(key).geoms.push(geom.col ? trisGeometry(geom) : geom);
+    // набор треугольников (geometry/cityTris.js) приходит уже раскрашенным по вершинам
+    if (geom.col) parts.get(key).tints.push([geom.col, geom.pos.length / 3]);
+    else if (opts.paint) parts.get(key).tints.push([color || item.color, (geom.index || geom.attributes.position).count]);
   };
   const fn = B[item.type] || B.box;
   fn(add, item.w, item.d, item.h, item.color || '#c9c3b8', item);
@@ -701,7 +731,9 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
       alignPattern(g, grain);
     }
     if (p.opts.paint) paintVertices(g, p.tints);
-    const material = p.opts.paint
+    const material = p.opts.paint === 'signal'
+      ? signalMat
+      : p.opts.paint
       ? paintMat(mat('#ffffff', { roughness: k?.roughness, metalness: k?.metalness, map: k?.map }))
       : p.opts.leaf
       ? leafMat(p.color, p.opts.leaf)

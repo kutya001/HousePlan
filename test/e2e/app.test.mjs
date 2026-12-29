@@ -638,3 +638,45 @@ test('3D: мелкие сетки объединены, выделение вы�
 test('в консоли нет ошибок', () => {
   assert.deepEqual(errors, []);
 });
+
+test('дом необычной формы: круг из «Коробки», стена дугой, сетка колонн, стеклянный фасад', async () => {
+  await page.evaluate(() => houseplan.setViewMode('2d'));
+  await loadPreset('box1');
+  await page.evaluate(() => {
+    houseplan.store.commit((p) => Object.assign(p, { walls: [], rooms: [], openings: [], roofs: [] }));
+    houseplan.editor.setTool('box');
+    const t = houseplan.editor.tool;
+    t.onOptionChange('shape', 'round');
+    t.onOptionChange('sides', 16);
+    t.onOptionChange('roof', 'hip');
+    t.createAtCenter(9, 9);
+  });
+  const made = await page.evaluate(() => {
+    return { walls: houseplan.project.walls.length, rooms: houseplan.project.rooms.length, roof: !!houseplan.project.roofs[0]?.contour };
+  });
+  assert.deepEqual(made, { walls: 16, rooms: 1, roof: true });
+
+  await loadPreset('house9');
+  await page.evaluate(() => {
+    houseplan.editor.setTool('select');
+    const w = houseplan.project.walls.find((x) => x.kind === 'exterior');
+    houseplan.state.setSelection([{ kind: 'wall', id: w.id }]);
+  });
+  const walls = () => page.evaluate(() => houseplan.project.walls.length);
+  const was = await walls();
+  await page.getByRole('button', { name: 'Дугой…' }).click();
+  await page.getByRole('button', { name: 'Сделать дугой', exact: true }).click();
+  assert.ok((await walls()) > was);
+  await page.evaluate(() => houseplan.state.clearSelection());
+  await page.getByRole('button', { name: 'Колонны', exact: true }).click();
+  await page.getByRole('button', { name: 'Поставить', exact: true }).click();
+  const res = await page.evaluate(() => {
+    houseplan.commands.glassFacade(true);
+    houseplan.state.setSetting('bearing', true);
+    houseplan.state.setSetting('bearing', false);
+    return { columns: houseplan.project.items.filter((i) => i.type === 'arch_rc_column').length, glass: houseplan.project.walls.filter((w) => w.kind === 'exterior').every((w) => w.type === 'curtain') };
+  });
+  assert.ok(res.columns >= 3);
+  assert.ok(res.glass);
+  assert.deepEqual(errors, []);
+});

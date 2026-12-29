@@ -5,6 +5,7 @@
 import { rectPoints } from './project.js';
 import { ensureLevel, addStackedBox } from './operations.js';
 import { B, R } from './presetBuilder.js';
+import { ARCHITECTURE_PRESETS } from './architecturePresets.js';
 import { HIGHRISE_PRESETS } from './highrise.js';
 import { DEFAULTS } from './defaults.js';
 
@@ -478,6 +479,7 @@ export const HOUSE_PRESETS = [
   },
   { id: 'banya', name: 'Баня 6×4', description: 'Комната отдыха, моечная и парная из бруса.', build: banya },
   { id: 'garage', name: 'Гараж 4×6', description: 'Секционные ворота, боковая дверь, односкатная крыша.', build: garage },
+  ...ARCHITECTURE_PRESETS,
   ...HIGHRISE_PRESETS,
 ];
 

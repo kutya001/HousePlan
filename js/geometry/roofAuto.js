@@ -2,10 +2,12 @@
  * Крыша по контуру этажа. Прямоугольный дом — одна крыша. Г-, Т-, П-образный —
  * несколько пересекающихся крыш: главный объём и крылья. Крыло заходит в главный
  * объём до его конька: при одном уклоне скаты сходятся ендовами, а лишнее
- * оказывается под кровлей главного объёма.
+ * оказывается под кровлей главного объёма. Контур не из прямых углов (круг, восьмиугольник,
+ * скос, эркер) — крыша, обрезанная по самому контуру.
  */
 import { levelFootprints } from './roomDetect.js';
-import { toLocal, toWorld, pointInPolygon, DEG } from '../core/geometry.js';
+import { toLocal, toWorld, pointInPolygon, simplifyPolygon, bboxOf, DEG } from '../core/geometry.js';
+import { MAX_CONTOUR } from './roofGeometry.js';
 
 const wallLength = (w) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
 const EPS = 1e-6;
@@ -113,16 +115,16 @@ function shapeWings(rects) {
 
 /**
  * Прямоугольники крыш по контуру наружных стен этажа.
- * @returns {Array<{x, y, w, d, rotation}>} w — вдоль конька
+ * @param flat — крыша плоская: Г- и П-образный дом накрывает одна, по контуру, а не несколько внахлёст
+ * @returns {Array<{x, y, w, d, rotation, contour?}>} w — вдоль конька; contour — см. roofGeometry.js
  */
-export function autoRoofRects(project, levelId) {
+export function autoRoofRects(project, levelId, { flat = false } = {}) {
   const ext = project.walls.filter((w) => w.levelId === levelId && w.kind === 'exterior');
   const walls = ext.length ? ext : project.walls.filter((w) => w.levelId === levelId);
   if (!walls.length) return [];
   const rot = mainAngle(walls);
   const polys = levelFootprints(walls).map((poly) => poly.map((p) => toLocal(p, 0, 0, rot)));
   if (!polys.length) return [];
-  // контур не из прямых углов (эркер, скос) — одна крыша по габариту
   const ortho = polys.every((poly) =>
     poly.every((p, i) => {
       const q = poly[(i + 1) % poly.length];
@@ -130,6 +132,9 @@ export function autoRoofRects(project, levelId) {
     }),
   );
   let rects;
+  const simple = polys.map((poly) => simplifyPolygon(poly, 0.01)).filter((poly) => poly.length >= 3);
+  const bent = !ortho || (flat && simple.some((poly) => poly.length > 4));
+  if (bent && simple.length <= MAX_ROOFS && simple.every((poly) => poly.length <= MAX_CONTOUR)) return simple.map((poly) => contourRoof(poly, rot));
   if (ortho) rects = shapeWings(coverRects(cellGrid(polys)));
   if (!rects?.length) {
     const all = polys.flat();
@@ -150,6 +155,18 @@ export function autoRoofRects(project, levelId) {
       rotation: Math.round((along ? rot : rot + 90) * 100) / 100,
     };
   });
+}
+
+/** Крыша точно по контуру: прямоугольник-габарит и вершины в его долях. */
+function contourRoof(poly, rot) {
+  const b = bboxOf(poly);
+  const [w, d] = [b.maxX - b.minX, b.maxY - b.minY];
+  const c = { x: (b.minX + b.maxX) / 2, y: (b.minY + b.maxY) / 2 };
+  const along = w >= d;
+  const at = toWorld(c, 0, 0, rot);
+  // конёк — вдоль длинной стороны: у высокого контура оси крыши повёрнуты на 90°
+  const contour = poly.map((p) => (along ? [(p.x - c.x) / w, (p.y - c.y) / d] : [(p.y - c.y) / d, -(p.x - c.x) / w]));
+  return { x: round(at.x), y: round(at.y), w: round(along ? w : d), d: round(along ? d : w), rotation: Math.round((along ? rot : rot + 90) * 100) / 100, contour };
 }
 
 const round = (v) => Math.round(v * 1000) / 1000;

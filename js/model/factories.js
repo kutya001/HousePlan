@@ -1,10 +1,11 @@
 /** Создание объектов проекта с разумными значениями по умолчанию. */
+import { ITEM_PROP_KEYS, setItemProp } from './itemProps.js';
 import { uid } from '../core/ids.js';
 import { DEFAULTS, COLORS } from './defaults.js';
 import { catalogItem } from './catalog.js';
 import { WALL_TYPES } from './wallTypes.js';
 import { SITE_LEVEL } from './project.js';
-import { MANSARD, HALF_HIP, isMansardRoof } from '../geometry/roofGeometry.js';
+import { MANSARD, HALF_HIP, isMansardRoof, cleanContour } from '../geometry/roofGeometry.js';
 
 /**
  * @param opts.type — тип стены из каталога (model/wallTypes.js): задаёт роль и толщину по умолчанию
@@ -85,7 +86,7 @@ export function createStair(levelId, x, y, opts = {}) {
 
 export function createItem(levelId, type, x, y, opts = {}) {
   const c = catalogItem(type) || { w: 1, d: 1, h: 1, color: '#c9c3b8', name: type };
-  return {
+  const it = {
     id: uid('item'),
     // объекты сада — на землю участка, если их не ставят явно на этаж (терраса на крыше)
     levelId: c.outdoor && !opts.onLevel ? SITE_LEVEL : levelId,
@@ -101,11 +102,16 @@ export function createItem(levelId, type, x, y, opts = {}) {
     // отметка высоты земли: на сколько земля здесь выше (+) или ниже (−) земли у дома, м
     ...(c.heightMark ? { ground: opts.ground ?? 0.5 } : {}),
   };
+  // свойства архитектуры: форма, ордер, число колонн, материал…
+  for (const key of ITEM_PROP_KEYS) if (opts[key] !== undefined) setItemProp(it, key, opts[key]);
+  if (opts.color) it.color = opts.color;
+  return it;
 }
 
 /**
  * @param opts { type, rotation, pitch, overhang, color, cover, gutters,
- *               pitch2, breakH — ломаная крыша; hipPart — полувальмовая; parapet — плоская }
+ *               pitch2, breakH — ломаная крыша; hipPart — полувальмовая; parapet — плоская;
+ *               contour — крыша по контуру: вершины в долях ширины и глубины }
  */
 export function createRoof(levelId, x, y, w, d, opts = {}) {
   const roof = {
@@ -124,6 +130,8 @@ export function createRoof(levelId, x, y, w, d, opts = {}) {
     ...(opts.cover ? { cover: opts.cover } : {}),
   };
   for (const k of ['pitch2', 'breakH', 'hipPart', 'parapet']) if (Number.isFinite(opts[k])) roof[k] = opts[k];
+  const contour = cleanContour(opts.contour);
+  if (contour) roof.contour = contour;
   setRoofType(roof, opts.type || 'gable');
   return roof;
 }

@@ -36,6 +36,12 @@ export class CommandPalette {
     cmd('Добавить подвал', 'layers', () => c.addBasement(false));
     cmd('Найти все комнаты на этаже', 'room', () => c.autoRooms());
     cmd('Крыша по контуру верхнего этажа', 'roof', () => c.autoRoof());
+    cmd('Сетка колонн и балок на этаже', 'grid', () => openGridDialog(app), 'Каркас');
+    cmd('Стеклянный фасад: этот этаж', 'window', () => c.glassFacade(false), 'Каркас');
+    cmd('Стеклянный фасад: весь дом', 'window', () => c.glassFacade(true), 'Каркас');
+    cmd(`${app.state.settings.bearing ? 'Не выделять' : 'Показать'} несущие стены на плане`, 'wall', () => app.state.setSetting('bearing', !app.state.settings.bearing), 'Каркас');
+    const sel = app.state.selection;
+    if (sel.length === 1 && sel[0].kind === 'wall') cmd('Сделать стену дугой', 'arch', () => openArcDialog(app, sel[0].id), 'Каркас');
     cmd('Выделить всё на этаже', 'select', () => c.selectAll(), 'Ctrl+A');
     cmd('Показать весь дом', 'fit', () => app.editor.fitToContent(), 'Home');
     cmd('Показать весь участок', 'fit', () => app.editor.fitToContent({ includeSite: true }));

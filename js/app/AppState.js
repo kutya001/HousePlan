@@ -11,6 +11,7 @@ const DEFAULT_SETTINGS = {
   snap: true, // привязки
   gridStep: 0.05, // шаг привязки к сетке, м
   dims: true, // размеры на плане
+  bearing: false, // выделять на плане несущие стены и колонны
   lowerLevel: true, // показывать этаж ниже полупрозрачным
   roofs2d: true, // контуры крыш на плане
   roofs3d: true, // крыши в 3D

@@ -6,6 +6,7 @@
  * F — полёт сквозь стены и обратно. Прогулка по городу (view3d/city/CityWalk.js) — этот же режим
  * со своим миром, точкой появления и панелью.
  */
+import { propsKey } from '../../model/itemProps.js';
 import { isFenceGate } from '../../model/fence.js';
 import * as THREE from 'three';
 import { Mannequin } from './Mannequin.js';
@@ -990,5 +991,5 @@ export class CharacterMode {
 
 /** Место и размер предмета одной строкой: сдвинули или повернули — строка другая. */
 function placeKey(it) {
-  return [it.type, it.levelId, it.x, it.y, it.w, it.d, it.h, it.rotation || 0, it.elevation || 0].join('|');
+  return [it.type, it.levelId, it.x, it.y, it.w, it.d, it.h, it.rotation || 0, it.elevation || 0, propsKey(it)].join('|');
 }
