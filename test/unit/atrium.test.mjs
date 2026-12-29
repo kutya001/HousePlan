@@ -16,6 +16,7 @@ import { computeEstimate } from '../../js/model/estimate.js';
 import { importProject, toExchange } from '../../js/io/exchange.js';
 import { buildScene } from '../../js/view3d/SceneBuilder.js';
 import { highlighted } from '../../js/view3d/materials.js';
+import { Batcher } from '../../js/view3d/batcher.js';
 import { Motion } from '../../js/view3d/motion.js';
 import { CollisionWorld } from '../../js/view3d/character/CollisionWorld.js';
 import { CharacterController } from '../../js/view3d/character/CharacterController.js';
@@ -244,4 +245,16 @@ test('купол и зенитный фонарь из «Архитектуры�
     const back = importProject(toExchange(p)).project;
     assert.ok(back.items.some((i) => i.type === type) && back.voids.length === p.voids.length);
   }
+});
+
+test('кабина панорамного лифта не склеивается со стенами дома: иначе картинка осталась бы внизу', () => {
+  const p = buildHousePreset('atrium', { floors: 4 });
+  const root = buildScene(p, { activeLevelId: p.levels[0].id, roofs: true, furniture: true, textures: false, layers: {}, edges: false });
+  const batcher = new Batcher();
+  batcher.build(root);
+  const cars = [];
+  root.traverse((o) => o.userData.liftCar && cars.push(o));
+  assert.equal(cars.length, 2);
+  for (const car of cars) car.traverse((o) => assert.ok(!batcher.byMesh.has(o)));
+  batcher.clear();
 });
