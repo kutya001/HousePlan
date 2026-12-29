@@ -5,6 +5,7 @@
 import { pointInPolygon } from '../core/geometry.js';
 
 const CELL = 12; // м: ячейка сетки
+const OWN = 0.02; // м: до своей дороги — вплотную
 const FAR = 4; // м: дальше этого расстояния ни один предмет ничего не спрашивает
 
 const segPoint = (p, a, b) => {
@@ -77,7 +78,7 @@ export class StreetSpace {
 
   /**
    * Мешает ли что-нибудь фигуре: need — { слой: сколько метров до него нужно }, до 4 м.
-   * Слои, которых в need нет, не мешают; skip — чью дорогу не считать.
+   * Слои, которых в need нет, не мешают; skip — своя дорога: к ней можно вплотную, но не на неё.
    */
   busy(pts, need, skip = null) {
     const b = boxOf(pts);
@@ -86,10 +87,10 @@ export class StreetSpace {
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         for (const o of this.cells[j * this.n + i] || []) {
-          const want = need[o.layer];
+          let want = need[o.layer];
           if (want === undefined || o.seen === ask) continue;
           o.seen = ask;
-          if (skip && o.ref === skip) continue;
+          if (skip && o.ref === skip) want = OWN;
           const pad = want + o.r;
           if (o.b.x0 - pad > b.x1 || o.b.x1 + pad < b.x0 || o.b.y0 - pad > b.y1 || o.b.y1 + pad < b.y0) continue;
           if (shapeGap(pts, o.pts) < pad + 1e-3) return true;
