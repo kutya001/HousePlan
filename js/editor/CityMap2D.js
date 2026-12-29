@@ -302,6 +302,8 @@ export class CityMap2D {
         const [x, y] = at(b);
         if (b.name && cam.k > 1.6) put(b.name, x, y, `600 12px ${family}`, '#1c2329', 'rgba(255,255,255,0.9)');
         else if (b.rect.d * cam.k > 16) put(`${b.floors}${b.floorsGuess ? '?' : ''}`, x, y, `600 11px ${family}`, '#ffffff', 'rgba(40,30,25,0.65)');
+        // номер дома — когда под этажностью есть место
+        if (b.address && b.rect.d * cam.k > 38) put(b.address.split(', ').at(-1), x, y + 14, `500 11px ${family}`, '#1c2329', 'rgba(255,255,255,0.9)');
       }
     }
     const named = new Set();

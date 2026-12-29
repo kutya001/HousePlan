@@ -209,6 +209,29 @@ test('с карты издалека обратно в 3D: квадраты во
   assert.equal(await page.evaluate(() => window.failed), 3);
 });
 
+test('поиск по адресу: дом с номером находится, в карточке — адрес', async () => {
+  // адрес, который точно есть, — из самого указателя
+  const want = await page.evaluate(async () => {
+    const { streets } = await (await fetch('cities/bishkek/search.json')).json();
+    const [street, list] = Object.entries(streets).sort((a, b) => b[1].length - a[1].length)[0];
+    return { street, no: list[0], x: list[1], y: list[2] };
+  });
+  await page.click('.city-bar button[aria-label="Найти место"]');
+  await page.fill('.modal input[type="search"]', `${want.street} ${want.no}`);
+  await page.waitForFunction((n) => document.querySelector('.city-place strong')?.textContent === n, `${want.street}, ${want.no}`);
+  await page.click('.city-place');
+  await loaded();
+  const card = await page.evaluate(({ x, y }) => {
+    const city = houseplan.city;
+    const b = [...city.doc.byId.values()].filter((v) => v.address).sort((p, q) => Math.hypot(p.x - x, p.y - y) - Math.hypot(q.x - x, q.y - y))[0];
+    city.select(b.id);
+    return { near: Math.hypot(city.map.cam.x - x, city.map.cam.y - y), text: document.querySelector('.city-card .city-address')?.textContent, address: b.address };
+  }, want);
+  assert.ok(card.near < 60, `карта не переехала: ${card.near}`);
+  assert.equal(card.text, card.address);
+  await page.evaluate(() => houseplan.city.select(null));
+});
+
 test('поиск места: Кант находится, карта и 3D переезжают туда', async () => {
   await page.click('.city-bar button[aria-label="Найти место"]');
   await page.fill('.modal input[type="search"]', 'кант');

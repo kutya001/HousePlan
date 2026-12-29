@@ -18,13 +18,15 @@ export class CityWorld extends CollisionWorld {
   /**
    * @param entries — CityEntries: крыльца зданий
    * @param houseAt(id) → { outline, top } — вместо здания стоит проект дома
+   * @param streets(x, z, r) → [{ poly, y0, y1, kind }] — машины, столбы, заборы вокруг точки
    */
-  constructor(doc, ground, entries, houseAt = () => null) {
+  constructor(doc, ground, entries, houseAt = () => null, streets = () => []) {
     super(null);
     this.doc = doc;
     this.ground = ground;
     this.entries = entries;
     this.houseAt = houseAt;
+    this.streets = streets;
     this.minY = -1;
     this.at = null;
     this.around = []; // здания рядом: { view, poly, top }
@@ -74,6 +76,7 @@ export class CityWorld extends CollisionWorld {
       }
     }
     for (const m of this.doc.marks()) if (Math.hypot(m.x - x, m.y - z) < REACH * 2) this._addMark(m, null);
+    for (const s of this.streets(x, z, REACH)) this.solids.push({ poly: s.poly, holes: null, y0: s.y0, y1: s.y1, bb: bboxOf(s.poly), ref: null, drape: null, noSide: false, kind: s.kind });
     return true;
   }
 

@@ -36,6 +36,17 @@ export async function loadCityMeta(id) {
 
 export const loadCityTile = async (id, key) => (isTown(id) ? {} : json(new URL(`${id}/${key}.json`, BASE)));
 
+/** Адреса и организации города — для поиска (citySearch.js). */
+export function loadCitySearch(id) {
+  if (!found.has(id)) {
+    const job = json(new URL(`${id}/search.json`, BASE));
+    found.set(id, job);
+    job.catch(() => found.delete(id)); // сети не было — в следующий раз ещё раз
+  }
+  return found.get(id);
+}
+const found = new Map();
+
 /** Общий вид города сверху — картинка на всю карту. */
 export async function loadCityOverview(id) {
   const img = new Image();

@@ -213,9 +213,10 @@ function inside(poly, x, y, pad) {
 }
 
 /**
- * Деревья куска квадрата: с карты и посаженные нами — в парках, на газонах и вдоль улиц. Не на домах и дорогах.
+ * Деревья куска квадрата: со снимков, а где их нет — с карты и посаженные нами: в парках, на газонах и вдоль улиц.
+ * Не на домах и дорогах. Если деревья со снимков, сами сажаем только на своих участках.
  * @param part { x, y, size } — кусок; без него — весь квадрат
- * @returns [{ x, y, r }] — r: радиус кроны
+ * @returns [{ x, y, r, h }] — r: радиус кроны, h: высота, если известна
  */
 export function cityTrees(tile, limit = 700, part = tile) {
   const { x: x0, y: y0, size } = part;
@@ -246,9 +247,19 @@ export function cityTrees(tile, limit = 700, part = tile) {
     return { near, street };
   };
   // деревья с карты; ширина дорог — по их виду, поэтому дерево с обочины может попасть на асфальт
-  const out = tile.trees.filter((p) => p.x >= x0 && p.y >= y0 && p.x < x0 + size && p.y < y0 + size && toRoads(p.x, p.y).near > 0.3).map((p) => ({ ...p, r: 2.6 }));
+  const out = tile.trees.filter((p) => p.x >= x0 && p.y >= y0 && p.x < x0 + size && p.y < y0 + size && toRoads(p.x, p.y).near > 0.3).map((p) => ({ ...p, r: p.h ? Math.min(4.8, 0.8 + p.h * 0.17) : 2.6 }));
+  if (tile.grown) {
+    // крона не проходит сквозь стену: у дома дерево тоньше, а вплотную к нему не растёт
+    for (let i = out.length - 1; i >= 0; i--) {
+      const p = out[i];
+      const gap = Math.min(...boxes.filter(({ b, r }) => Math.hypot(b.x - p.x, b.y - p.y) < r).map(({ b }) => (inside(b.points, p.x, p.y, 0) ? 0 : edgeGap(b.points, p.x, p.y))), 9);
+      // на поле и в воде — ошибка снимка
+      if (gap < 0.9 || bare.some((a) => ['pitch', 'water'].includes(a.kind) && on(a.bb, p.x, p.y) && inside(a.points, p.x, p.y, 0))) out.splice(i, 1);
+      else p.r = Math.min(p.r, gap - 0.1);
+    }
+  }
   for (let j = 0; j < n; j++) {
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && (own.length || !tile.grown); i++) {
       const id = `${tile.key}:${x0}:${y0}:${i}:${j}`;
       const roll = cityHash(`${id}t`);
       if (roll > 0.6) continue; // больше ни одна вероятность ниже не даёт
@@ -259,6 +270,7 @@ export function cityTrees(tile, limit = 700, part = tile) {
       // у домов и дворов — сады, в степи — одинокие деревья
       const lived = boxes.some(({ b }) => Math.abs(b.x - x) < 45 && Math.abs(b.y - y) < 45);
       const top = own.findLast((a) => on(a.bb, x, y) && inside(a.points, x, y, 0));
+      if (tile.grown && !top) continue;
       const lush = top ? ['park', 'yard'].includes(top.kind) : green.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0.5));
       if (roll > (street < 7 && lived ? 0.6 : lush ? 0.4 : lived ? 0.13 : 0.008)) continue;
       if (top ? !['park', 'grass', 'yard', 'quarter'].includes(top.kind) : bare.some((a) => on(a.bb, x, y) && inside(a.points, x, y, 0))) continue;
@@ -273,11 +285,17 @@ export function cityTrees(tile, limit = 700, part = tile) {
 /** Точка снаружи контура и не ближе pad к нему. */
 function clearOf(poly, x, y, pad) {
   const flipped = !inside(poly, x, y, 0);
-  if (!flipped) return false;
-  return poly.every((a, i) => {
+  return flipped && edgeGap(poly, x, y) >= pad;
+}
+
+/** От точки до ближайшей стороны контура, м. */
+function edgeGap(poly, x, y) {
+  let best = Infinity;
+  poly.forEach((a, i) => {
     const b = poly[(i + 1) % poly.length];
     const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
     const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / l2));
-    return Math.hypot(a.x + (b.x - a.x) * t - x, a.y + (b.y - a.y) * t - y) >= pad;
+    best = Math.min(best, Math.hypot(a.x + (b.x - a.x) * t - x, a.y + (b.y - a.y) * t - y));
   });
+  return best;
 }

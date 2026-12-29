@@ -76,6 +76,18 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
       ctx.stroke();
     }
   }
+  // тень крон со снимков: зелень видна и там, где деревья в 3D уже не рисуются
+  if (tile.grown && pixel < 4) {
+    ctx.fillStyle = 'rgba(74,112,58,0.34)';
+    ctx.beginPath();
+    for (const p of tile.trees) {
+      if (p.x < part.x - 5 || p.y < part.y - 5 || p.x > part.x + part.size + 5 || p.y > part.y + part.size + 5) continue;
+      const r = Math.max(pixel * 0.7, Math.min(4.8, 0.8 + p.h * 0.17));
+      ctx.moveTo(p.x + r, p.y);
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
   // отмостка и двор у домов: дом не стоит прямо в траве
   if (pixel < 1.5) {
     ctx.strokeStyle = '#b9b6ac';

@@ -7,10 +7,11 @@ import { openMenu } from './ContextMenu.js';
 import { openModal } from './feedback.js';
 import { onBack } from './dismiss.js';
 import { CityDoc, CITY_KINDS, CITY_LOOKS, MAX_FLOORS, wantedTiles } from '../model/city.js';
+import { findPlaces } from '../model/citySearch.js';
 import { planSize } from '../model/cityPlan.js';
 import { CityBuild } from './CityBuild.js';
 import { buildingProject, MAX_PROJECT_FLOORS } from '../model/cityHouse.js';
-import { cityEditsFile, createTown, lastCity, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityPlan, loadCityTile, readCityEdits, rememberCity, saveCityEdits, saveCityHouse, saveCityPlan } from '../io/cityStore.js';
+import { cityEditsFile, createTown, lastCity, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityPlan, loadCitySearch, loadCityTile, readCityEdits, rememberCity, saveCityEdits, saveCityHouse, saveCityPlan } from '../io/cityStore.js';
 import { pointInPolygon } from '../core/geometry.js';
 import { CityMap2D, FLOOR_SCALE } from '../editor/CityMap2D.js';
 
@@ -224,10 +225,10 @@ export class CityScreen {
   _places() {
     if (!this.doc) return;
     const list = h('div', { class: 'city-places' });
+    let index = null;
     const fill = (text) => {
-      const q = text.trim().toLowerCase().replaceAll('ё', 'е');
       clear(list);
-      const found = [...this.doc.meta.places, ...this.doc.landmarks.map((m) => ({ n: m.name, x: m.x, y: m.y, k: 'mark' }))].filter((p) => p.n.toLowerCase().replaceAll('ё', 'е').includes(q)).slice(0, 60);
+      const found = findPlaces(text, { places: this.doc.meta.places, marks: this.doc.landmarks, index, from: this.map.cam });
       list.append(
         ...found.map((p) =>
           h(
@@ -237,13 +238,13 @@ export class CityScreen {
               onclick: () => {
                 modal.close();
                 this.map.setFollow(false);
-                const [scale, far] = { town: [0.35, 900], mark: [2, 160] }[p.k] || [0.8, 450];
+                const [scale, far] = { town: [0.35, 900], mark: [2, 160], home: [3, 120], org: [3, 120], street: [1.5, 300] }[p.k] || [0.8, 450];
                 this.map.center(p.x, p.y, scale);
                 if (this.mode !== 'map') this.view?.lookAt(p.x, p.y, far);
               },
             },
             h('strong', {}, p.n),
-            h('span', { class: 'muted small' }, p.p ? `${nf.format(p.p)} жителей` : { town: 'населённый пункт', mark: 'узнаваемое место' }[p.k] || 'район'),
+            h('span', { class: 'muted small' }, p.p ? `${nf.format(p.p)} жителей` : { town: 'населённый пункт', mark: 'узнаваемое место', home: 'адрес', org: `организация · ${p.far < 950 ? `${nf.format(Math.round((p.far || 0) / 50) * 50)} м` : `${nf.format(Math.round((p.far || 0) / 100) / 10)} км`} отсюда`, street: `улица · адресов: ${p.count}` }[p.k] || 'район'),
           ),
         ),
       );
@@ -252,6 +253,15 @@ export class CityScreen {
     const input = h('input', { type: 'search', placeholder: this.doc.meta.places.length ? `${this.doc.meta.places.slice(0, 3).map((p) => p.n).join(', ')}…` : 'Название', 'aria-label': 'Название', oninput: (e) => fill(e.target.value) });
     const modal = openModal(this.app, { title: 'Найти место', content: h('div', {}, input, list) });
     fill('');
+    // адреса и организации — отдельный файл, без него поиск идёт по районам
+    const { meta } = this.doc;
+    if (!meta.own) {
+      loadCitySearch(meta.id).then((x) => {
+        index = x;
+        if (input.value) fill(input.value);
+        input.placeholder = 'Улица и дом, район, организация';
+      }, () => {});
+    }
     if (!this.app.state.coarse) input.focus();
   }
 
@@ -504,8 +514,10 @@ export class CityScreen {
     const own = b.house?.startsWith('own:');
     this.card.append(...[
       h('div', { class: 'city-card-head' }, h('h3', {}, b.name || CITY_KINDS[b.kind].name), h('button', { class: 'icon-btn', 'aria-label': 'Закрыть карточку', onclick: () => this.select(null) }, icon('close'))),
+      b.address ? h('p', { class: 'small city-address' }, b.address) : null,
       b.mark?.about ? h('p', { class: 'small' }, b.mark.about) : null,
       h('p', { class: 'muted small' }, `${b.house ? 'Место' : `${b.floors} ${floorsWord(b.floors)}`} · ${nf.format(b.area)} м² по земле · ${nf.format(b.rect.w)}×${nf.format(b.rect.d)} м`),
+      b.orgs?.length ? h('p', { class: 'small' }, `Здесь: ${b.orgs.join(', ')}`) : null,
       h(
         'div',
         { class: 'form' },
@@ -527,9 +539,9 @@ export class CityScreen {
               }
             },
           }),
-          b.floorsGuess ? 'предположение' : null,
+          b.floorsGuess ? (b.est ? 'оценка по тени' : 'предположение') : null,
         ),
-        b.house ? null : row('Что это', list('kind', Object.entries(CITY_KINDS).map(([k, v]) => [k, v.name]), b.kind, (kind) => edit({ kind })), b.kindGuess ? 'предположение' : null),
+        b.house ? null : row('Что это', list('kind', Object.entries(CITY_KINDS).map(([k, v]) => [k, v.name]), b.kind, (kind) => edit({ kind })), b.kindGuess ? (b.zone ? 'оценка' : 'предположение') : null),
         b.house ? null : row('Облик', list('look', Object.entries(CITY_LOOKS).map(([k, v]) => [k, v.name]), b.look, (look) => edit({ look, color: null }))),
         b.house ? null : row('Цвет', h('input', { type: 'color', value: b.color, dataset: { field: 'color' }, onchange: (e) => edit({ color: e.target.value }) })),
         b.own && !b.house ? [size('Длина, м', 'w', 2, 400), size('Ширина, м', 'd', 2, 400)] : null,
@@ -703,7 +715,8 @@ export class CityScreen {
         'div',
         {},
         h('p', {}, 'Контуры зданий, улицы и зелень — из открытой карты Overture Maps: участники OpenStreetMap и Microsoft. Лицензия данных — ODbL. Рельеф — открытая съёмка Terrain Tiles.'),
-        h('p', {}, 'Фасадов и цветов в карте нет, поэтому они типовые. Этажность со знаком «?» подобрана по соседним домам: поправьте её в карточке здания.'),
+        h('p', {}, 'Фасадов и цветов в карте нет, поэтому они типовые. Этажность со знаком «?» оценена по длине тени на снимках Sentinel-2 или подобрана по соседним домам, она может быть неточной: поправьте её в карточке здания.'),
+        h('p', {}, 'Деревья — по карте высоты крон Meta и World Resources Institute (CC BY 4.0), снимки в основном 2017–2019 годов. Адреса и организации — OpenStreetMap и Overture Places. Дворы, машины, фонари и заборы программа расставляет сама.'),
         h('p', { class: 'muted small' }, `Выпуск карты: ${this.doc.meta.source.release}`),
       ),
     });

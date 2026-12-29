@@ -22,6 +22,7 @@ import { convexHull, insetPolygon, toWorld } from '../../core/geometry.js';
 import { CityMaterials } from './facades.js';
 import { CityTerrain } from './CityTerrain.js';
 import { CityInterior } from './CityInterior.js';
+import { CityStreets } from './CityStreets.js';
 import { CityWalk } from './CityWalk.js';
 import { CityEntries } from '../../model/cityEntries.js';
 import { Pace } from '../pace.js';
@@ -97,6 +98,7 @@ export class CityView3D {
     this._indoor = 0; // 0 — на улице, 1 — в доме: глаз привыкает плавно
     this.entries = new CityEntries(doc, this.ground);
     this.interior = new CityInterior(this);
+    this.streets = new CityStreets(this, geometryOf); // машины, фонари, заборы, площадки
 
     const renderer = new THREE.WebGLRenderer({ antialias: !this.low, powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = !this.low;
@@ -200,6 +202,7 @@ export class CityView3D {
         if (px > q.px || px < q.px / 2 || q.rev !== t.tile.rev) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
         if (q.trees && dq > R.trees * 1.5) this._dropTrees(t, q);
         else if ((!q.trees || q.treesRev !== t.tile.rev) && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
+        if (this.streets.want(t, q, dq)) jobs.push({ id: `${key} улицы ${i}`, key, d: dq + 120, run: () => this.streets.job(t, q) });
       });
     }
     this._jobs = jobs.filter((j) => j.id !== this._job?.id).sort((a, b) => a.d - b.d);
@@ -286,6 +289,7 @@ export class CityView3D {
     this.root.remove(t.group);
     for (const q of t.quarters) {
       this._dropTrees(t, q);
+      this.streets.drop(t, q);
       q.mesh.material.map?.dispose();
       q.mesh.material.dispose();
     }
@@ -383,7 +387,7 @@ export class CityView3D {
     // на месте памятника или пристройки узнаваемого здания деревьям не расти
     const marks = [...this.doc.marks(q.tile.key).map((m) => [m, null]), ...q.tile.buildings.filter((b) => b.mark).map((b) => [b.mark, this.doc.view(b.id)])];
     const busy = marks.map(([m, b]) => boundsOf(landmarkParts(m, b, this.ground)));
-    const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 300 : 700, q).filter((p) => !busy.some((b) => p.x > b.minX - 2 && p.x < b.maxX + 2 && p.y > b.minY - 2 && p.y < b.maxY + 2));
+    const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 400 : 900, q).filter((p) => !busy.some((b) => p.x > b.minX - 2 && p.x < b.maxX + 2 && p.y > b.minY - 2 && p.y < b.maxY + 2));
     yield;
     this._dropTrees(t, q);
     q.treesRev = rev;
@@ -399,11 +403,15 @@ export class CityView3D {
     const c = new THREE.Color();
     list.forEach((p, i) => {
       const y = this.ground(p.x, p.y);
-      const stem = 1.6 + p.r * 0.7;
+      // высокие и узкие — пирамидальные тополя, их в городе много
+      const slim = p.h > 15 && (i * 7) % 5 < 2 ? 0.5 : 1;
+      const w = p.r * slim;
+      const tall = p.h ? Math.min(p.h * 0.44, slim < 1 ? p.h * 0.44 : w * 2.2) : w * 1.25; // половина высоты кроны
+      const stem = p.h ? p.h - tall * 2 : 1.6 + w * 0.35;
       rot.setFromAxisAngle(up, i * 2.4);
-      crown.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem + p.r * 0.9, p.y), rot, new THREE.Vector3(p.r, p.r * 1.25, p.r)));
+      crown.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem + tall, p.y), rot, new THREE.Vector3(w, tall, w)));
       crown.setColorAt(i, c.setHSL(0.25 + ((i * 7) % 10) * 0.006, 0.32, 0.26 + ((i * 13) % 10) * 0.009));
-      trunk.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem / 2, p.y), rot, new THREE.Vector3(p.r * 0.12, stem + 0.6, p.r * 0.12)));
+      trunk.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, y + stem / 2, p.y), rot, new THREE.Vector3(w * 0.12, stem + 0.6, w * 0.12)));
     });
     for (const o of [crown, trunk]) {
       o.castShadow = o === crown;
@@ -544,6 +552,7 @@ export class CityView3D {
     // снесли или закрыли своим: дома-проекты и подробности уходят вместе со зданием
     for (const map of [this.details, this.houses]) for (const [id, v] of map) if (keys.has(v.tile) && !this.doc.byId.has(id)) this._remove(map, id);
     for (const k of keys) this._shells(k);
+    this.streets.touch(keys);
     this.sync();
     this.walk.world?.reset();
     this._detailsAt = null;
@@ -563,6 +572,8 @@ export class CityView3D {
         this._remove(this.details, b.id); // балконы прежнего здания
         this.root.add(entry.mesh);
         this._shells(b.tile);
+        this.streets.touch([b.tile]); // дом бывает шире прежнего здания: заборы и машины — вокруг него
+        this.sync();
         this.walk.world?.reset();
         this.select(this.selected);
       })
@@ -750,6 +761,7 @@ export class CityView3D {
     this.scene.fog.color.copy(horizon);
     this.sky.set({ zenith: new THREE.Color(on ? '#0b1222' : '#4a86cc'), horizon, ground, sunDir: dir, day });
     this.terrain.setNight(on);
+    this.streets.setNight(on);
     this.materials.setNight(on ? 1 : 0);
     this._shadowDirty = this.dirty = true;
   }
@@ -973,6 +985,7 @@ export class CityView3D {
     this.select(null);
     this._offPhoto();
     this.materials.dispose();
+    this.streets.dispose();
     // отвязать общие материалы и рисунки от этого рендерера, иначе они держат его в памяти;
     // редактор при следующем кадре загрузит их себе заново
     for (const m of this.shared) {

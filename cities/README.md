@@ -6,14 +6,17 @@
 - `<i>_<j>.json` — квадрат 1000×1000 м: здания, дороги, зелень (формат — в `js/model/city.js`); грузятся только те, что рядом со взглядом;
 - `heights.json` — рельеф: по городу шаг 100 м, вокруг (горы на горизонте) — 500 м;
 - `overview.webp` — общий вид сверху, 12,5 м на точку: карта издалека и земля в 3D вдали;
+- `search.json` — адреса и организации для поиска;
 - `far.bin` — крупные здания для вида издалека, 9 байт на каждое.
 
-Собрать заново (Python: `pyarrow`, `shapely`, `numpy`, `pillow`; потом Node):
+Собрать заново (Python: `pyarrow`, `shapely`, `numpy`, `pillow`, а для `enrich.py` ещё `scipy`, `rasterio`, `scikit-learn`; потом Node):
 
 ```bash
 python tools/city/fetch_overture.py --id bishkek --name Бишкек --lat 42.8759 --lon 74.6037 --box=-30,-12,30,20 --release 2026-12-16.0 --replaces bishkek-asanbaj
+python tools/city/enrich.py bishkek --release 2026-12-16.0
 node tools/city/overview.mjs bishkek
 python tools/city/fetch_overture.py --id karakol --name Каракол --lat 42.4907 --lon 78.3936 --box=-9,-11,8,8 --release 2026-12-16.0 --lake 1601 --flats 3
+python tools/city/enrich.py karakol --release 2026-12-16.0
 node tools/city/overview.mjs karakol
 ```
 
@@ -21,9 +24,20 @@ node tools/city/overview.mjs karakol
 
 `far.bin` пересобирают и тогда, когда меняются догадки об этажности (`completeBuildings`) или узнаваемые здания (`js/model/landmarks.js`): тест сверяет его с квадратами. Файлы руками не правят: правки человека хранятся отдельно, в браузере.
 
+`enrich.py` дополняет готовые квадраты и может запускаться повторно. Первый запуск долгий: метки OpenStreetMap разбросаны по набору на весь мир, снимки и кроны — ещё около 2,5 ГБ; всё остаётся в `--cache`. Бишкек собирают раньше других: на нём учится оценка этажности.
+
+## Что факт, а что оценка
+
+- Факт (записано людьми на карте): `f` — этажи, `k` — вид, `n` — название, `d` — адрес, `s` — организации, `o` — остановки, светофоры, переходы.
+- Оценка: `e` — этажность по длине тени (проверено на кварталах, которых модель не видела: в Бишкеке ошибка в среднем 1,1 этажа, до одного этажа верны 77 % зданий; в Караколе, на модели Бишкека, — 0,9 и 85 %), `z` — вид по участку, на котором стоит здание, или по форме, тени и окружению.
+- Деревья `g` — вершины крон с карты высот: отдельные деревья в плотной роще сливаются, снимки в основном 2017–2019 годов.
+
 ## Источники и лицензия
 
 - Здания, дороги, зелень: [Overture Maps](https://overturemaps.org), выпуск указан в `city.json`. Внутри — © участники [OpenStreetMap](https://www.openstreetmap.org/copyright) и Microsoft (контуры зданий). Данные в этой папке распространяются по лицензии [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/): использовать и менять можно, указывая источник и сохраняя ту же лицензию для производных баз данных.
+- Адреса, названия, организации и уличные предметы: OpenStreetMap (© участники, ODbL) в наборе [Daylight Map Distribution](https://daylightmap.org) за ноябрь 2024 г. и [Overture Places](https://docs.overturemaps.org/attribution/) (Meta, Foursquare и другие, CDLA Permissive 2.0 и Apache 2.0).
+- Этажность по теням: содержит изменённые данные Copernicus Sentinel-2 (2019–2025), [открытые снимки](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
+- Деревья: [CHMv2, карта высоты крон](https://registry.opendata.aws/dataforgood-fb-forestsv2/), Meta и World Resources Institute, 2026, CC BY 4.0; исходные снимки © Vantor.
 - Рельеф: [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (SRTM и другие открытые съёмки), сильно сглажен.
 
 Фасады, цвета и часть этажности в карте отсутствуют — программа подбирает их сама.

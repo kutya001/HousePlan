@@ -5,6 +5,8 @@
  * (рельеф города и гор вокруг), overview.webp (общий вид сверху), far.bin (крупные здания для вида издалека)
  * и по файлу на квадрат <i>_<j>.json. Квадрат: b — здания { i: id, p: контур, f: этажей, h: высота, k: вид, n: название },
  * r — дороги { c: класс, w: ширина, p, n }, a — участки земли { k, p }, t — деревья.
+ * Дополнения (tools/city/enrich.py): у здания d — адрес, s — организации, e — этажность по длине тени, z — вид по участку
+ * и снимкам (это оценки, а не факты); g — деревья со снимков, o — уличные предметы [вид, x, y, название].
  * Контуры — дециметры от угла квадрата: первая точка целиком, дальше приращения.
  * Координаты города, как и плана: x — на восток, y — на юг, метры от центра города.
  *
@@ -96,6 +98,20 @@ export function minRect(points) {
   return best;
 }
 
+/** Деревья со снимков: по 3 байта — 10 бит x, 10 бит y (метры от угла квадрата) и 4 бита высоты (по 2 м). */
+function unpackTrees(g, ox, oy) {
+  const s = atob(g);
+  const out = [];
+  for (let i = 0; i + 2 < s.length; i += 3) {
+    const v = (s.charCodeAt(i) << 16) | (s.charCodeAt(i + 1) << 8) | s.charCodeAt(i + 2);
+    out.push({ x: ox + (v >> 14) + 0.5, y: oy + ((v >> 4) & 1023) + 0.5, h: (v & 15) * 2 });
+  }
+  return out;
+}
+
+/** Уличные предметы, которые есть на карте. */
+const CITY_OBJECTS = new Set(['stop', 'light', 'cross', 'lamp', 'bench', 'fountain']);
+
 /** Квадрат карты → объекты в метрах города. */
 export function decodeTile(raw, key, size) {
   const [i, j] = key.split('_').map(Number);
@@ -107,7 +123,7 @@ export function decodeTile(raw, key, size) {
     if (points.length < 3 || polygonArea(points) < 4) continue;
     if (polygonSignedArea(points) < 0) points = points.reverse(); // обход один и тот же — наружная сторона известна
     const c = polygonCentroid(points);
-    buildings.push({ id: b.i, tile: key, points, x: c.x, y: c.y, area: polygonArea(points), floors: b.f || 0, height: b.h || 0, kind: CITY_KINDS[b.k] ? b.k : '', name: b.n || '', rect: minRect(points) });
+    buildings.push({ id: b.i, tile: key, points, x: c.x, y: c.y, area: polygonArea(points), floors: b.f || 0, height: b.h || 0, kind: CITY_KINDS[b.k] ? b.k : '', name: b.n || '', address: b.d || '', orgs: b.s || [], est: b.e || 0, zone: CITY_KINDS[b.z] ? b.z : '', rect: minRect(points) });
   }
   return {
     key,
@@ -117,7 +133,9 @@ export function decodeTile(raw, key, size) {
     buildings,
     roads: (raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })),
     areas: (raw.a || []).map((a) => ({ kind: a.k, points: unpack(a.p, ox, oy) })),
-    trees: unpack(raw.t || [], ox, oy),
+    trees: raw.g != null ? unpackTrees(raw.g, ox, oy) : unpack(raw.t || [], ox, oy),
+    grown: raw.g != null, // деревья настоящие: своих не досаживаем
+    objects: (raw.o || []).filter((o) => CITY_OBJECTS.has(o[0])).map(([kind, x, y, name = '']) => ({ kind, x: ox + x / 10, y: oy + y / 10, name })),
   };
 }
 
@@ -125,16 +143,18 @@ export function decodeTile(raw, key, size) {
 const NAMED = [
   [/детский сад|детсад|ясли/i, 'kindergarten'],
   [/школа|гимназия|лицей|университет|институт|колледж|академия/i, 'school'],
-  [/гостиница|отель|hotel|бизнес[- ]центр|банк/i, 'office'],
+  [/гостиница|(?:^|[^а-яё])отель|hotel|бизнес[- ]центр|банк/i, 'office'],
   [/базар|рынок|маркет|торговый|универмаг|цум(?![а-яё])/i, 'retail'],
   [/музей|театр|филармония|библиотека|мечеть|собор|церковь|администрация|мэрия|вокзал|аэропорт|больница|поликлиника|стадион|дворец/i, 'public'],
 ];
 
+const namedKind = (b) => (b.name && NAMED.find(([words]) => words.test(b.name))?.[1]) || '';
+
 /** Вид здания, если карта его не знает: по размеру, этажности и тому, есть ли рядом многоэтажки. */
-function guessKind(b, urban) {
-  const named = b.name && NAMED.find(([words]) => words.test(b.name));
-  if (named) return named[1];
-  if (b.floors >= 4) return 'apartments';
+function guessKind(b, urban, floors = b.floors) {
+  const named = namedKind(b);
+  if (named) return named;
+  if (floors >= 4) return 'apartments';
   if (b.area < 35) return 'shed';
   if (b.area < 330) return 'house';
   // в селе и среди частных домов длинный корпус — ферма, склад или мастерская
@@ -148,17 +168,17 @@ const NEAR = 260; // м: в микрорайоне дома одной сери�
 const URBAN = 400; // м: многоэтажка не дальше — значит, вокруг городская застройка
 
 /**
- * Заполнить то, чего нет в карте: вид и этажность. Этажность — как у похожих по размеру соседей,
- * иначе обычная для вида. Догадка помечается (floorsGuess, kindGuess), чтобы её не приняли за факт.
+ * Заполнить то, чего нет в карте: вид и этажность. Этажность — по длине тени на снимках (est), без неё — как у похожих
+ * по размеру соседей, иначе обычная для вида. Догадка помечается (floorsGuess, kindGuess), чтобы её не приняли за факт.
  * flats — этажность жилых домов, когда похожих соседей нет: в маленьком городе она ниже (flats в city.json).
  */
 export function completeBuildings(buildings, { flats = CITY_KINDS.apartments.floors } = {}) {
-  const tall = buildings.filter((b) => b.floors >= 4 || (b.kind === 'apartments' && b.area > 330));
+  const tall = buildings.filter((b) => (b.floors || b.est) >= 4 || (b.kind === 'apartments' && b.area > 330));
   const urban = (b) => b.area >= 330 && tall.some((t) => Math.abs(t.x - b.x) < URBAN && Math.abs(t.y - b.y) < URBAN);
   const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: b.kind || guessKind(b, true) }));
   for (const b of buildings) {
     b.kindGuess = !b.kind;
-    b.kind = b.kind || guessKind(b, urban(b));
+    b.kind = b.kind || namedKind(b) || b.zone || guessKind(b, urban(b), b.floors || b.est);
     b.floorsGuess = !b.floors && !b.height;
     if (b.floors) continue;
     const def = CITY_KINDS[b.kind];
@@ -166,7 +186,8 @@ export function completeBuildings(buildings, { flats = CITY_KINDS.apartments.flo
       b.floors = Math.max(1, Math.round(b.height / def.floorH));
       continue;
     }
-    if (b.kind === 'apartments') {
+    if (b.est && !['roof', 'shed'].includes(b.kind)) b.floors = b.est;
+    else if (b.kind === 'apartments') {
       const like = known
         .filter((k) => k.kind === 'apartments' && Math.hypot(k.b.x - b.x, k.b.y - b.y) < NEAR && Math.abs(Math.log(k.b.area / b.area)) < 0.6)
         .sort((p, q) => Math.hypot(p.b.x - b.x, p.b.y - b.y) - Math.hypot(q.b.x - b.x, q.b.y - b.y))
@@ -208,8 +229,8 @@ function defaultLook(b) {
 export function buildingView(b, edit = null) {
   const e = edit || {};
   const v = { ...b, edited: !!edit && Object.keys(edit).length > 0 };
-  if (CITY_KINDS[e.kind]) Object.assign(v, { kind: e.kind, kindGuess: false });
-  if (e.floors) Object.assign(v, { floors: e.floors, floorsGuess: false, height: 0 });
+  if (CITY_KINDS[e.kind]) Object.assign(v, { kind: e.kind, kindGuess: false, zone: '' });
+  if (e.floors) Object.assign(v, { floors: e.floors, floorsGuess: false, est: 0, height: 0 });
   if (e.name != null) v.name = e.name;
   v.floorH = CITY_KINDS[v.kind].floorH;
   // высота и этажи на карте спорят (13 этажей в 8 метрах) — верим этажам: в таком этаже не выпрямиться
