@@ -7,13 +7,12 @@
  */
 import { polygonSignedArea, toWorld } from '../core/geometry.js';
 import { cityHash } from '../model/city.js';
+import { walkWidth } from './cityRoadNet.js';
 import { ARYK } from './cityStreetProps.js';
 
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk']);
 const MAIN = new Set(['primary', 'secondary', 'trunk']);
 const LOCAL = new Set(['residential', 'living_street', 'unclassified']);
-/** Тротуар вдоль улицы: столько метров от края дороги (как нарисован на земле). */
-export const PAVEMENT = 1.7;
 /** Сколько места нужно мелочи вокруг: не на дорожке, не у двери, не в стволе дерева. */
 const FREE = { drive: 0.25, walk: 0.15, build: 0.5, item: 0.35, cross: 0.4, door: 0, gate: 0, tree: 0.15, ban: 0.2 };
 
@@ -220,33 +219,34 @@ export function* pavements({ roads, buildings, out, place, inside }) {
         const [nx, ny] = [-q.uy * side, q.ux * side];
         const angle = facing(-nx, -ny);
         const edge = road.width / 2;
+        const pave = walkWidth(road.cls);
         const put = (kind, off, turn = 0, need = FREE) => place(kind, q.x + nx * (edge + off), q.y + ny * (edge + off), angle + turn, need, { skip: road });
         const near = () => buildings.some((b) => Math.abs(b.x - q.x) < 60 && Math.abs(b.y - q.y) < 60 && b.kind !== 'house' && b.kind !== 'shed');
         if (roll < 0.3) {
           if (!far(seats, q, 26)) continue;
-          const it = put('bench', PAVEMENT + 0.5);
+          const it = put('bench', pave + 0.5);
           if (!it) continue;
           seats.push(it);
           const p = toWorld({ x: 1.35, y: 0 }, it.x, it.y, it.angle);
           place('bin', p.x, p.y, 0, { ...FREE, item: 0.05 });
         } else if (roll < 0.42) {
           if (far(shops, q, 90) && near()) {
-            const it = put(cityHash(`${idOf(q)}вид`) < 0.55 ? 'kiosk' : 'booth', PAVEMENT + 1.45, 0, { ...FREE, build: 0.9 });
+            const it = put(cityHash(`${idOf(q)}вид`) < 0.55 ? 'kiosk' : 'booth', pave + 1.45, 0, { ...FREE, build: 0.9 });
             if (it) shops.push(it);
           }
         } else if (roll < 0.55) {
           if (far(boards, q, 70) && near()) {
-            const it = put('citylight', PAVEMENT + 0.35, 90);
+            const it = put('citylight', pave + 0.35, 90);
             if (it) boards.push(it);
           }
         } else if (roll < 0.68) {
           if (MAIN.has(road.cls) && far(boards, q, 130)) {
             // лицом вдоль улицы: щит виден тем, кто едет
-            const it = put('billboard', PAVEMENT + 3.6, 90, { ...FREE, build: 1.5, tree: 1 });
+            const it = put('billboard', pave + 3.6, 90, { ...FREE, build: 1.5, tree: 1 });
             if (it) boards.push(it);
           }
         } else if (roll < 0.76) {
-          const it = far(pumps, q, 110) && near() && put('hydrant', PAVEMENT + 0.3);
+          const it = far(pumps, q, 110) && near() && put('hydrant', pave + 0.3);
           if (it) pumps.push(it);
         } else if (roll > 0.95 && far(plates, q, 130)) {
           const it = put('signSpeed', 0.55, side > 0 ? -90 : 90, { ...FREE, walk: 0 });
@@ -270,7 +270,7 @@ export function* powerLines({ roads, houses, out, place, inside }) {
     if (row.length < 2) continue;
     const side = cityHash(`${idOf(path.pts[0])}линия`) < 0.5 ? 1 : -1;
     const count = Math.max(1, Math.round(path.L / SPAN));
-    let last = null;
+    let last = null; // столбы — у дальнего края тротуара
     for (let k = 0; k < count; k++) {
       let now = null;
       for (const ds of [0, 1.5, -1.5, 3.5, -3.5, 6, -6]) {
@@ -278,7 +278,7 @@ export function* powerLines({ roads, houses, out, place, inside }) {
         if (s < 0 || s > path.L || now) continue;
         const q = path.at(s);
         if (!inside(q)) continue;
-        const p = beside(q, side, road.width / 2 + PAVEMENT + 0.18);
+        const p = beside(q, side, road.width / 2 + walkWidth(road.cls) - 0.2);
         now = place(
           k % 2 ? 'pole' : 'poleLamp',
           p.x,
@@ -351,7 +351,7 @@ export function* aryks({ roads, buildings, space, out, inside }) {
     if (!buildings.some((b) => !path.beyond(b, 45))) continue;
     for (const side of [1, -1]) {
       if (cityHash(`${idOf(path.pts[0])}${side}арык`) > 0.7) continue;
-      const line = path.shifted(side * (road.width / 2 + PAVEMENT + 0.06 + ARYK / 2));
+      const line = path.shifted(side * (road.width / 2 + walkWidth(road.cls) + 0.06 + ARYK / 2));
       if (line.pts.length < 2) continue;
       const cuts = [0.5, ...line.cum.filter((s) => s > 1 && s < line.L - 1), line.L - 0.5];
       for (let i = 1; i < cuts.length; i++) {

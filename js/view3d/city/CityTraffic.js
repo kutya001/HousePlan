@@ -106,7 +106,7 @@ export class CityTraffic {
       nose.set(car.ux, (h(half) - h(-half)) / (half * 2), car.uy).normalize();
       side.set(-car.uy, 0, car.ux);
       up.crossVectors(side, nose);
-      m.makeBasis(nose, up, side).setPosition(at.set(car.x, (h(half) + h(-half)) / 2 + 0.02, car.y));
+      m.makeBasis(nose, up, side).setPosition(at.set(car.x, (h(half) + h(-half)) / 2, car.y));
       const mesh = this.meshes[car.kind];
       const i = count[car.kind]++;
       mesh.setMatrixAt(i, m);

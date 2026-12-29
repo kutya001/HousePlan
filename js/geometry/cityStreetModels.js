@@ -153,7 +153,8 @@ export function fenceTris(panels, ground) {
 }
 
 const STRIPE = 0.45; // м: полоса зебры и промежуток
-const LIFT = 0.025; // м: краска над дорогой
+const LIFT = 0.045; // м: краска над землёй — выше асфальта (cityRoads.js)
+const GLOW_LIFT = 0.2; // м: пятно света — и над тротуаром
 
 /** Зебры и покрытие детских площадок — тонкий слой на земле. */
 export function paintTris({ zebras, pads }, ground) {
@@ -187,7 +188,7 @@ export function poolTris(lamps, ground) {
     const c = toWorld({ x: u, y: v }, l.x, l.y, l.angle);
     const p = (k, r) => {
       const [x, y] = [c.x + Math.cos((k * 2 * Math.PI) / N) * r, c.y + Math.sin((k * 2 * Math.PI) / N) * r];
-      return [x, ground(x, y) + LIFT * 2, y];
+      return [x, ground(x, y) + GLOW_LIFT, y];
     };
     const put = (...pts) => {
       t.tri(...pts.map(([k, [r]]) => p(k, r * R)), [0, 1, 0], [0, 0, 0]);

@@ -5,6 +5,7 @@
  * строятся порциями в очереди CityView3D и уходят из видеопамяти, когда взгляд далеко.
  */
 import * as THREE from 'three';
+import { LIFT } from '../../geometry/cityRoads.js';
 import { cityStreetsSteps, isCar, itemSolids, panelSolid } from '../../geometry/cityStreets.js';
 import { CAR_COLORS, LAMPS, arykTris, fenceTris, itemGlow, itemTris, meshGround, paintTris, poolTris, wireTris } from '../../geometry/cityStreetModels.js';
 import { bothSides } from '../leaves.js';
@@ -101,7 +102,7 @@ export class CityStreets {
     this.reach = this.level.reach;
     this.ground = meshGround(city.ground, GRID);
     this.edits = new Map(); // квадрат → сколько раз правили его здания
-    this.quarters = new Map(); // построенный кусок → { stamp, meshes, solids }
+    this.quarters = new Map(); // построенный кусок → { stamp, meshes, items, things, panels, solids }
     this.models = new Map(); // вид предмета → общая сетка
     this.pools = new Map(); // вид предмета → копии вокруг глаза
     this.group = new THREE.Group();
@@ -147,17 +148,14 @@ export class CityStreets {
     this.setNight(false);
   }
 
-  /**
-   * Высота, на которой стоит предмет, дерево или лежит пятно света. Одна на всё: появится приподнятый тротуар —
-   * поправить только здесь.
-   */
+  /** Высота, на которой стоит предмет или дерево: тротуар, дорожка, асфальт или земля (CityRoads). */
   standAt(x, y) {
-    return this.ground(x, y);
+    return this.city.roads.surface(x, y);
   }
 
   /** Высота проезжей части: по ней едут машины (CityTraffic). */
   roadAt(x, y) {
-    return this.ground(x, y);
+    return this.ground(x, y) + LIFT.asphalt;
   }
 
   /** Фонари горят только ночью. */
@@ -219,14 +217,13 @@ export class CityStreets {
       });
       if (i % 200 === 199) yield;
     }
-    const ground = (x, y) => this.standAt(x, y);
     const meshes = [];
     const own = [];
     // заборы, арыки, провода — по частям: большая сетка заняла бы кадр целиком
     for (const [list, tris, n, h] of [
       [plan.panels, fenceTris, 250, this.ground],
-      [plan.aryks, arykTris, 400, ground],
-      [plan.wires, wireTris, 60, ground],
+      [plan.aryks, arykTris, 400, this.ground],
+      [plan.wires, wireTris, 60, (x, y) => this.ground(x, y) + LIFT.slab], // столбы — на тротуаре
     ]) {
       for (let i = 0; i < list.length; i += n) {
         const part = tris(list.slice(i, i + n), h);
@@ -237,26 +234,46 @@ export class CityStreets {
     }
     if (plan.zebras.length || plan.pads.length) own.push([[paintTris(plan, this.ground)], this.mats.paint]);
     const lamps = items.filter((it) => LAMPS[it.kind]);
-    if (lamps.length) own.push([[poolTris(lamps, ground)], this.mats.pool]);
+    if (lamps.length) own.push([[poolTris(lamps, this.ground)], this.mats.pool]);
     for (const [tris, material] of own) {
       const mesh = new THREE.Mesh(this.geometryOf(tris), material);
       mesh.receiveShadow = material !== this.mats.pool;
       meshes.push(mesh);
       yield;
     }
-    const solids = [
-      ...items.flatMap((it) => stand(itemSolids(it), this.standAt(it.x, it.y))),
-      ...plan.panels.flatMap((p) => stand([panelSolid(p)], (city.ground(p.a.x, p.a.y) + city.ground(p.b.x, p.b.y)) / 2)),
-    ];
     this.drop(t, q);
     for (const mesh of meshes) {
       mesh.raycast = () => {}; // клик — по зданию за забором, а не по нему
       t.group.add(mesh);
     }
-    this.quarters.set(q, { stamp, meshes, solids, things });
+    this.quarters.set(q, { stamp, meshes, things, items, panels: plan.panels, solids: this._solids(items, plan.panels) });
     this._at = null;
     city.walk.world?.reset();
     city.redraw();
+  }
+
+  _solids(items, panels) {
+    const { ground } = this.city;
+    return [
+      ...items.flatMap((it) => stand(itemSolids(it), this.standAt(it.x, it.y))),
+      ...panels.flatMap((p) => stand([panelSolid(p)], (ground(p.a.x, p.a.y) + ground(p.b.x, p.b.y)) / 2)),
+    ];
+  }
+
+  /** Под кусок c легли дороги: поднять предметы на тротуар. */
+  settle(c) {
+    for (const [q, now] of this.quarters) {
+      if (c.x >= q.x + q.size || c.y >= q.y + q.size || c.x + c.size <= q.x || c.y + c.size <= q.y) continue;
+      now.items.forEach((it, i) => {
+        if (it.x < c.x || it.y < c.y || it.x >= c.x + c.size || it.y >= c.y + c.size) return;
+        now.things[i].h = this.standAt(it.x, it.y);
+        this._pose(it, now.things[i].m);
+      });
+      now.solids = this._solids(now.items, now.panels);
+      this._at = null;
+      this.city.walk.world?.reset();
+      this.city.redraw();
+    }
   }
 
   /**

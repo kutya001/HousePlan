@@ -8,7 +8,7 @@ import { cityBounds } from '../../model/city.js';
 
 const BLOCK = 10000; // м: земля кусками — лишние за спиной не рисуются
 const SKIRT = 60; // м: край города опущен вниз — на стыке с горами, где сетка крупнее, щели не видно
-const BIG = 5000; // крупных зданий в одной сетке
+const BIG = 4000; // м: крупные здания — сетками по таким клеткам города: те, что за спиной, не рисуются
 
 export class CityTerrain {
   constructor(meta, ground, { low = false } = {}) {
@@ -147,8 +147,13 @@ export class CityTerrain {
   /** Крупные здания всего города: пять граней на дом. */
   setBuildings(list) {
     const c = new THREE.Color();
-    for (let from = 0; from < list.length; from += BIG) {
-      const part = list.slice(from, from + BIG);
+    const cells = new Map();
+    for (const b of list) {
+      const key = `${Math.floor(b.x / BIG)}_${Math.floor(b.y / BIG)}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(b);
+    }
+    for (const part of cells.values()) {
       const n = part.length * 30;
       const pos = new Float32Array(n * 3);
       const nor = new Float32Array(n * 3);

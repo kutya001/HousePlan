@@ -22,14 +22,16 @@ export class CityWorld extends CollisionWorld {
    * @param entries — CityEntries: крыльца зданий
    * @param houseAt(id) → { outline, top } — вместо здания стоит проект дома
    * @param streets(x, z, r) → [{ poly, y0, y1, kind }] — машины, столбы, заборы вокруг точки
+   * @param surface(x, z) — высота дороги или тротуара; без неё под ногами земля
    */
-  constructor(doc, ground, entries, houseAt = () => null, streets = () => []) {
+  constructor(doc, ground, entries, houseAt = () => null, streets = () => [], surface = null) {
     super(null);
     this.doc = doc;
     this.ground = ground;
     this.entries = entries;
     this.houseAt = houseAt;
     this.streets = streets;
+    this.surface = surface;
     this.minY = -1;
     this.at = null;
     this.around = []; // здания рядом: { view, poly, top }
@@ -44,7 +46,9 @@ export class CityWorld extends CollisionWorld {
   }
 
   groundAt(x, z) {
-    return this.ground ? this.ground(x, z) : 0;
+    const { ground, surface } = this;
+    if (surface) return surface(x, z);
+    return ground ? ground(x, z) : 0;
   }
 
   landAt(x, z) {

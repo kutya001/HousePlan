@@ -51,7 +51,7 @@ export class CityTrees {
     this.level = LEVELS[quality] || LEVELS.medium;
     this.eye = { value: new THREE.Vector4() };
     this.wind = { value: new THREE.Vector2() }; // время и сила
-    this.parts = new Map(); // кусок квадрата → { list, meshes }
+    this.parts = new Map(); // кусок квадрата → { list, meshes, sets }
     this.pools = new Map(); // порода и форма → копии ближних
     this.far = {};
     this.near = 0;
@@ -153,9 +153,26 @@ export class CityTrees {
       m.raycast = () => {}; // клик — по зданию за деревом
       return m;
     });
-    this.parts.set(q, { list, meshes });
+    this.parts.set(q, { list, meshes, sets: [...by.values()] });
     this._at = null;
     return meshes;
+  }
+
+  /** Под кусок c легли дороги: деревья на тротуаре поднять. */
+  settle(c) {
+    for (const [q, { meshes, sets }] of this.parts) {
+      if (c.x >= q.x + q.size || c.y >= q.y + q.size || c.x + c.size <= q.x || c.y + c.size <= q.y) continue;
+      sets.forEach((set, n) => {
+        set.forEach((p, i) => {
+          if (p.x < c.x || p.y < c.y || p.x >= c.x + c.size || p.y >= c.y + c.size) return;
+          p.z = this.standAt(p.x, p.y);
+          p.farAt.elements[13] = p.nearAt.elements[13] = p.z;
+          meshes[n].setMatrixAt(i, p.farAt);
+        });
+        meshes[n].instanceMatrix.needsUpdate = true;
+      });
+      this._at = null;
+    }
   }
 
   drop(q) {

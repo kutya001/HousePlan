@@ -7,6 +7,7 @@ import { emptyPlan } from '../../js/model/cityPlan.js';
 import { CityEntries } from '../../js/model/cityEntries.js';
 import { STREET_ITEMS, cityStreets, isCar, itemSolids, panelSolid } from '../../js/geometry/cityStreets.js';
 import { FENCE_H, WICKET, panelPoly } from '../../js/geometry/cityFences.js';
+import { LIFT } from '../../js/geometry/cityRoads.js';
 import { arykTris, fenceTris, itemGlow, itemTris, meshGround, paintTris, poolTris, wireTris } from '../../js/geometry/cityStreetModels.js';
 import { ARYK } from '../../js/geometry/cityStreetProps.js';
 import { StreetPath, shapeGap } from '../../js/geometry/streetSpace.js';
@@ -18,6 +19,8 @@ const read = (f) => JSON.parse(readFileSync(new URL(`../../cities/bishkek/${f}.j
 const meta = read('city');
 meta.heights = unpackHeights(read('heights'));
 const ground = (x, y) => cityGround(meta, x, y);
+const LOCAL = new Set(['residential', 'living_street', 'unclassified']);
+const CAR_PARK = 2.6; // м: на жилой улице машина стоит на асфальте у бордюра и занимает столько
 const WALKS = new Set(['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track']);
 
 /** Остановки, светофоры и переходы у больших улиц: на карте они могут быть не везде. */
@@ -83,7 +86,7 @@ test('предметы — не в зданиях, не на проезжей ч
       for (const b of near(all, c, 8)) assert.ok(!polygonsOverlap(poly, b.points), `${it.kind} в здании ${b.id}`);
       for (const { r, path } of roads) {
         if (path.beyond(c, 15 + r.width)) continue;
-        for (let i = 1; i < path.pts.length; i++) assert.ok(shapeGap(poly, [path.pts[i - 1], path.pts[i]]) >= r.width / 2 - 0.01, `${it.kind} на дороге ${r.cls} ${c.x},${c.y}`);
+        for (let i = 1; i < path.pts.length; i++) assert.ok(shapeGap(poly, [path.pts[i - 1], path.pts[i]]) >= r.width / 2 - (isCar(it.kind) && LOCAL.has(r.cls) ? CAR_PARK : 0.01), `${it.kind} на дороге ${r.cls} ${c.x},${c.y}`);
       }
     }
     // пересечения: предмет с предметом и с забором; заборы двух улиц на углу сходятся — это можно
@@ -266,7 +269,7 @@ test('модели и заборы: без NaN, в пределах бюджет
   }
   for (let i = 0; i < paint.pos.length; i += 3) {
     const up = paint.pos[i + 1] - flat(paint.pos[i], paint.pos[i + 2]);
-    assert.ok(up > 0.015 && up < 0.035);
+    assert.ok(up > LIFT.paint + 0.005 && up < 0.055);
   }
   assert.ok(items.every((i) => i.tone >= 0 && i.tone < 1));
 });
@@ -282,7 +285,7 @@ test('3D: кусок строится порциями, стоит на земл
     return g;
   };
   let resets = 0;
-  const city = { doc, ground, entries, quality: 'medium', low: false, coarse: false, walk: { world: { reset: () => resets++ } }, redraw() {} };
+  const city = { doc, ground, entries, quality: 'medium', low: false, coarse: false, walk: { world: { reset: () => resets++ } }, roads: { surface: ground }, redraw() {} };
   const streets = new CityStreets(city, geometryOf);
   const t = { group: new THREE.Group() };
   const q = parts[4];

@@ -116,7 +116,7 @@ export class CityWalk extends CharacterMode {
       if (!mesh) return null;
       mesh.userData.top ??= new THREE.Box3().setFromObject(mesh).max.y;
       return { outline: mesh.userData.outline, top: mesh.userData.top };
-    }, (x, z, r) => city.streets.solidsAround(x, z, r));
+    }, (x, z, r) => city.streets.solidsAround(x, z, r), (x, z) => city.roads.surface(x, z));
   }
 
   spawnPoint() {
