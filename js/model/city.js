@@ -15,6 +15,7 @@
  * дома — в плане (cityPlan.js); свой городок — та же карта, только пустая (townMeta).
  */
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
+import { cityFacts } from './cityCenters.js';
 import { LANDMARKS } from './landmarks.js';
 import { MARGIN, boxesMeet, composeTile, findInPlan, indexPlan, normalizePlan, planDiff, planFits } from './cityPlan.js';
 
@@ -148,6 +149,12 @@ const NAMED = [
   [/музей|театр|филармония|библиотека|мечеть|собор|церковь|администрация|мэрия|вокзал|аэропорт|больница|поликлиника|стадион|дворец/i, 'public'],
 ];
 
+/** Подписано прямо — верим названию больше, чем метке карты: бизнес-центры там часто записаны магазинами. */
+const PLAIN = [
+  [/бизнес[- ]?центр|business cent(er|re)|(?:^|[^а-яё])бц(?![а-яё])/i, 'office'],
+  [/торговый (центр|дом)|торгово-развлекательный|(?:^|[^а-яё])(тц|трц|цум|гум)(?![а-яё])|(?:^|[^a-z])mall(?![a-z])/i, 'retail'],
+];
+const plainKind = (b) => (b.name && PLAIN.find(([words]) => words.test(b.name))?.[1]) || '';
 const namedKind = (b) => (b.name && NAMED.find(([words]) => words.test(b.name))?.[1]) || '';
 
 /** Вид здания, если карта его не знает: по размеру, этажности и тому, есть ли рядом многоэтажки. */
@@ -175,10 +182,11 @@ const URBAN = 400; // м: многоэтажка не дальше — знач�
 export function completeBuildings(buildings, { flats = CITY_KINDS.apartments.floors } = {}) {
   const tall = buildings.filter((b) => (b.floors || b.est) >= 4 || (b.kind === 'apartments' && b.area > 330));
   const urban = (b) => b.area >= 330 && tall.some((t) => Math.abs(t.x - b.x) < URBAN && Math.abs(t.y - b.y) < URBAN);
-  const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: b.kind || guessKind(b, true) }));
+  const known = buildings.filter((b) => b.floors > 0).map((b) => ({ b, kind: plainKind(b) || b.kind || guessKind(b, true) }));
   for (const b of buildings) {
-    b.kindGuess = !b.kind;
-    b.kind = b.kind || namedKind(b) || b.zone || guessKind(b, urban(b), b.floors || b.est);
+    const plain = plainKind(b);
+    b.kindGuess = !b.kind && !plain;
+    b.kind = plain || b.kind || namedKind(b) || b.zone || guessKind(b, urban(b), b.floors || b.est);
     b.floorsGuess = !b.floors && !b.height;
     if (b.floors) continue;
     const def = CITY_KINDS[b.kind];
@@ -209,10 +217,12 @@ export function markBuildings(buildings, cityId) {
   const marks = LANDMARKS[cityId];
   if (!marks) return buildings;
   const by = new Map(marks.filter((m) => m.building).map((m) => [m.building, m]));
+  const facts = cityFacts(cityId);
   const hide = new Set(marks.flatMap((m) => m.hide || []));
   for (const b of buildings) {
     const mark = by.get(b.id);
-    if (mark) Object.assign(b, { height: 0 }, mark.patch, { name: mark.name, mark });
+    Object.assign(b, facts.get(b.id));
+    if (mark) Object.assign(b, { height: 0, kindGuess: false }, mark.patch.floors && { floorsGuess: false, est: 0 }, mark.patch, { name: mark.name, mark });
   }
   return buildings.filter((b) => !hide.has(b.id));
 }

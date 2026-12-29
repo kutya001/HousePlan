@@ -1,12 +1,14 @@
 /**
  * Узнаваемые места городов: какие здания карты уточнить и какими частями украсить, какие памятники поставить.
- * Сами модели — в geometry/landmark/, сборка — в geometry/landmarkParts.js. Без DOM и без three.
+ * Бизнес- и торговые центры — в cityCenters.js. Сами модели — в geometry/landmark/, сборка — в geometry/landmarkParts.js. Без DOM и без three.
  *
  * building — id здания карты, patch — что у него уточнить; null — памятник целиком, стоит в точке x, y (метры карты, y — на юг).
  * angle — куда смотрит памятник, градусы: 0 — восток, 90 — юг. front — сторона здания с главным входом: N, E, S, W или такой же угол.
  * hide — здания карты, которые модель заменяет собой (постамент, купола, сектора трибун): их не рисуют и не обходят.
  * Высоты, которых нет в источниках, приблизительные: по числу этажей и снимкам.
  */
+
+import { BISHKEK_CENTERS, KARAKOL_CENTERS } from './cityCenters.js';
 
 /** Цвета секторов стадиона: так они названы на карте. */
 const RED = '#b5483f';
@@ -366,17 +368,22 @@ const BISHKEK = [
   },
   {
     key: 'vefa',
-    name: 'Vefa Center',
-    about: 'Торговый центр на юге города.',
+    name: 'Bulvar Mall (бывшая Vefa)',
+    about: 'Торговый центр Vefa после перестройки: в декабре 2026 года открыт заново как Bulvar Mall. Гладкие светлые стены, вставки из терракотовых реек, стеклянный купол над атриумом.',
     building: '0f6b2923ac31',
     x: 479.9, y: 2048.2, angle: 0,
-    patch: { name: 'Vefa Center', floors: 6, height: 26.5, look: 'glass', color: '#6f8a98', kind: 'retail' },
+    patch: { name: 'Bulvar Mall (бывшая Vefa)', floors: 6, height: 26.5, look: 'glass', color: '#5f7683', kind: 'retail' },
     parts: 'slabs',
     params: {
-      bands: { out: 0.45, h: 0.7, color: '#d8cfc0', every: 2 },
-      cornice: { out: 1, h: 2, color: '#d8cfc0' },
-      canopies: [{ dir: 'N', w: 18, out: 5, h: 4.6, posts: 4 }],
-      fins: { step: 11, w: 1, out: 0.8, color: '#d8cfc0' },
+      fins: { step: 5, w: 4.95, out: 0.35, color: '#e9e2d3', from: 5.6 },
+      bands: { out: 0.8, h: 0.9, color: '#efe9dc', from: 1, every: 9 },
+      cornice: { out: 0.6, h: 1.2, color: '#efe9dc' },
+      boxes: ['N', 'E', 'S', 'W'].flatMap((dir) => [-17, 17].flatMap((s) => [
+        { dir, s, o: 0.5, w: 21, d: 0.5, y0: 8, y1: 19, color: '#f5f1e8' },
+        ...Array.from({ length: 12 }, (_, i) => ({ dir, s, o: 0.85, w: 19.6, d: 0.36, y0: 8.7 + i * 0.82, y1: 9.2 + i * 0.82, color: '#a8674c' })),
+      ])),
+      tops: [{ dir: 'S', o: -33, w: 24, h: 5, y: 1.2, round: true, color: '#8fb4c8' }],
+      signs: ['N', 'E', 'W'].map((dir) => ({ dir, text: 'BULVAR MALL', h: 1.7, o: 0.34, y: 21.2, color: '#2b2c30' })),
     },
   },
   {
@@ -521,6 +528,7 @@ const BISHKEK = [
     parts: 'slabs',
     params: { fins: { step: 5, w: 0.5, out: 0.4, color: '#5c86a5' }, cornice: { out: 0.7, h: 1, color: '#5c86a5' } },
   },
+  ...BISHKEK_CENTERS,
 ];
 
 const KARAKOL = [
@@ -572,6 +580,7 @@ const KARAKOL = [
     parts: 'classic',
     params: { front: 123, n: 4, span: 8.4, out: 1.6, r: 0.42, gable: 2.2, cornice: 0.5, pilasters: 4.5, attic: 0.9 },
   },
+  ...KARAKOL_CENTERS,
 ];
 
 export const LANDMARKS = { bishkek: BISHKEK, karakol: KARAKOL };

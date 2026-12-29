@@ -7,6 +7,7 @@ import { openMenu } from './ContextMenu.js';
 import { openModal } from './feedback.js';
 import { onBack } from './dismiss.js';
 import { CityDoc, CITY_KINDS, CITY_LOOKS, MAX_FLOORS, wantedTiles } from '../model/city.js';
+import { cityOffices } from '../model/cityCenters.js';
 import { findPlaces } from '../model/citySearch.js';
 import { planSize } from '../model/cityPlan.js';
 import { CityBuild } from './CityBuild.js';
@@ -228,7 +229,7 @@ export class CityScreen {
     let index = null;
     const fill = (text) => {
       clear(list);
-      const found = findPlaces(text, { places: this.doc.meta.places, marks: this.doc.landmarks, index, from: this.map.cam });
+      const found = findPlaces(text, { places: this.doc.meta.places, marks: [...this.doc.landmarks, ...cityOffices(this.doc.meta.id)], index, from: this.map.cam });
       list.append(
         ...found.map((p) =>
           h(
