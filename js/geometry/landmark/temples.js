@@ -189,14 +189,14 @@ function dunganMinaret(ctx) {
 /**
  * Православный храм: четверик с главами над средокрестием, колокольня над западным входом.
  * params: body — [длина, ширина] основной крыши, at — её глубина от западной стены, cube, cubeH — четверик,
- * tower — [глубина, ширина] колокольни, цвета wood, roof, trim, dome
+ * tower — [глубина, ширина] колокольни, spire — высота её шатра, цвета wood, roof, trim, dome
  */
 function church(ctx) {
   const { t, b, params: p } = ctx;
   const { top, low, floor } = ctx.levels;
   const {
     body = [25, 16.5], at = 21, cube = 9.4, cubeH = 6.4, tower = [4.2, 6.2],
-    wood = '#8a7660', roof = '#4f7257', trim = '#e4ddcc', dome = GOLD,
+    wood = '#8a7660', roof = '#4f7257', trim = '#e4ddcc', dome = GOLD, spire = 5.2,
   } = p;
   const W = facade(b, 'W');
   const C = W.move(0, -at);
@@ -223,8 +223,8 @@ function church(ctx) {
   const c = w / 2 - 0.8;
   for (const [s, o] of [[-c, -c], [c, -c], [-c, c], [c, c]]) box(t, T, s, o, 0.8, 0.8, top + 4.48, top + 7.8, wood);
   box(t, T, 0, 0, w, w, top + 7.78, top + 8.15, trim);
-  tent(t, T.x, T.y, w * 0.63, top + 8.14, 5.2, roof, 8);
-  onion(t, T, 0, 0, 0.8, top + 12.7, 0.9, wood, dome, 1.2);
+  tent(t, T.x, T.y, w * 0.63, top + 8.14, spire, roof, 8);
+  onion(t, T, 0, 0, 0.8, top + 7.5 + spire, 0.9, wood, dome, 1.2);
   // наличники на длинных стенах; середину не занимаем
   for (const F of walls(b, 8)) {
     if (!looks(F, 'N') && !looks(F, 'S')) continue;

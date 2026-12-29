@@ -12,8 +12,9 @@ import { HALLS } from './landmark/halls.js';
 import { TEMPLES } from './landmark/temples.js';
 import { MARKETS, marketPlan } from './landmark/market.js';
 import { TOWERS } from './landmark/towers.js';
+import { CIVIC } from './landmark/civic.js';
 
-export const LANDMARK_MODELS = { ...HALLS, ...TEMPLES, ...TOWERS, ...MARKETS, ...MONUMENTS };
+export const LANDMARK_MODELS = { ...HALLS, ...TEMPLES, ...TOWERS, ...CIVIC, ...MARKETS, ...MONUMENTS };
 
 /**
  * Дорожки к возможным дверям. Вход — на самой длинной свободной стене (cityFacade.buildingFront) или на стороне главного фасада,
