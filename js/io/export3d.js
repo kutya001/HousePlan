@@ -19,6 +19,7 @@ export async function exportScene(project, settings = {}) {
     edges: false,
     scenery: false,
   });
+  spread(THREE, root);
   // контуры и служебные невидимые объекты в файл не попадают
   const drop = [];
   root.traverse((o) => {
@@ -30,6 +31,23 @@ export async function exportScene(project, settings = {}) {
   scene.add(root);
   scene.updateMatrixWorld(true);
   return scene;
+}
+
+/** Ступени эскалаторов — обычными сетками: копии на видеокарте (InstancedMesh) понимают не все программы. */
+function spread(THREE, root) {
+  const list = [];
+  root.traverse((o) => o.isInstancedMesh && list.push(o));
+  for (const o of list) {
+    const g = new THREE.Group();
+    for (let i = 0; i < o.count; i++) {
+      const m = new THREE.Mesh(o.geometry, o.material);
+      o.getMatrixAt(i, m.matrix);
+      m.matrix.decompose(m.position, m.quaternion, m.scale);
+      g.add(m);
+    }
+    o.parent.add(g);
+    o.parent.remove(o);
+  }
 }
 
 /** .glb: ArrayBuffer. */

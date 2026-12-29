@@ -78,7 +78,7 @@ export class PlaceTool extends Tool {
     this.align = null;
     let obj;
     if (this.what === 'stair') {
-      obj = createStair(this.levelId, p.x, p.y, { shape: this.settings.shape, rotation: this.settings.rotation });
+      obj = createStair(this.levelId, p.x, p.y, { shape: this.settings.shape, rotation: this.settings.rotation, rise: stairRise(this.project, { levelId: this.levelId }) });
     } else {
       // садовый объект внутри комнаты (машина в гараже, скамья в бане) или на крыше-террасе
       // стоит на полу этажа, снаружи — на земле участка

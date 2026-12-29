@@ -115,7 +115,7 @@ export class SelectTool extends Tool {
         const near = distToPolygonEdges(p, poly) < this.px(OWN_TOL_PX);
         if (s.kind === 'roof') return near;
         const b = bboxOf(poly);
-        if (s.kind === 'zone' && (b.w > vp.px(vp.width) / 2 || b.h > vp.px(vp.height) / 2)) return false;
+        if ((s.kind === 'zone' || s.kind === 'void') && (b.w > vp.px(vp.width) / 2 || b.h > vp.px(vp.height) / 2)) return false;
         return near || pointInPolygon(p, poly);
       }) || null
     );
@@ -187,7 +187,7 @@ export class SelectTool extends Tool {
       if (e.touch && this.mode === 'handle' && !this.handleMoved) {
         // короткое касание у ручки: возможно, хотели выбрать соседний объект
         const hit = this.editor.hitTest(e.world, { tolPx: 0, touch: true });
-        if (hit && !['room', 'zone', 'site'].includes(hit.kind)) this.state.select(hit);
+        if (hit && !['room', 'zone', 'void', 'site'].includes(hit.kind)) this.state.select(hit);
       }
     }
     this.mode = null;

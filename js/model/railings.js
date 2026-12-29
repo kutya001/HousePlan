@@ -12,6 +12,8 @@ export const RAIL_STYLES = {
 
 export const RAIL_STYLE_NAMES = Object.fromEntries(Object.entries(RAIL_STYLES).map(([k, v]) => [k, v.name]));
 export const RAIL_HEIGHT_DEFAULT = 0.9;
+/** Ограждение проёма в перекрытии, м. */
+export const VOID_RAIL = 1.05;
 
 const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 

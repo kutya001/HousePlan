@@ -12,6 +12,8 @@ import { cityHash } from './city.js';
 const KINDS = {
   lobby: ['Вестибюль', 'tile'],
   corridor: ['Коридор', 'tile'],
+  atrium: ['Атриум', 'tile'],
+  gallery: ['Галерея', 'tile'],
   landing: ['Лестничная площадка', 'tile'],
   stair: ['Лестничная клетка', 'tile'],
   lift: ['Лифт', 'tile'],
@@ -368,6 +370,12 @@ const FILL = {
     r.wall('hall_bench', 'any', { front: 1.1 });
     r.wall('plant', 'any', { front: 1.1 });
   },
+  atrium(r) {
+    for (let i = 0; i < 6; i++) r.wall(['plant', 'hall_bench'][i % 2], 'any', { from: (i * 0.29) % 1, front: 0.9 });
+  },
+  gallery(r) {
+    FILL.atrium(r);
+  },
   corridor(r) {
     // у стен и нечасто: проход остаётся свободным
     if (Math.min(r.w, r.h) < 1.9) return;
@@ -474,7 +482,8 @@ export function furnishRoom(cell, keep, glass, seed, rooms = 1) {
   const out = keepPassable(cell, r.items, keep).map(({ side, ...it }) => it); // eslint-disable-line no-unused-vars
   // свет: один в комнате, в большом зале — несколько
   const A = polygonArea(cell.poly);
-  if (A > 90 && r.r) {
+  if (cell.lights) out.push(...cell.lights.map((p) => ({ type: 'ceiling_light', ...p, rotation: 0 }))); // над проёмом потолка нет
+  else if (A > 90 && r.r) {
     const [nx, ny] = [Math.min(3, Math.max(1, Math.round(r.w / 8))), Math.min(3, Math.max(1, Math.round(r.h / 8)))];
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) out.push({ type: 'ceiling_light', x: r.r.minX + (r.w * (i + 0.5)) / nx, y: r.r.minY + (r.h * (j + 0.5)) / ny, rotation: 0 });
   } else if (A > 1.5) {

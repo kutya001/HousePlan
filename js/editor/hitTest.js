@@ -1,6 +1,6 @@
 /** Поиск объекта под курсором и объектов в рамке выделения. */
 import { pointInPolygon, pointInRotRect, distToPolygonEdges, polygonArea, dist, rectCorners } from '../core/geometry.js';
-import { isGroundLevel, SITE_LEVEL } from '../model/project.js';
+import { isGroundLevel, SITE_LEVEL, voidsOf } from '../model/project.js';
 import { openingFrame } from './render/drawOpenings.js';
 import { stairLayout } from '../geometry/stairGeometry.js';
 import { stairRise } from './render/drawStairs.js';
@@ -74,6 +74,14 @@ export function hitTest(editor, p, { tolPx = 6, kinds = null } = {}) {
     }
   }
 
+  if (want('void')) {
+    const voids = voidsOf(project, levelId).filter((v) => pointInPolygon(p, v.points));
+    if (voids.length) {
+      voids.sort((a, b) => polygonArea(a.points) - polygonArea(b.points));
+      return { kind: 'void', id: voids[0].id };
+    }
+  }
+
   if (want('room')) {
     const rooms = project.rooms.filter((r) => r.levelId === levelId && pointInPolygon(p, r.points));
     if (rooms.length) {
@@ -96,7 +104,7 @@ export function hitTest(editor, p, { tolPx = 6, kinds = null } = {}) {
 
 /** Тонкое и мелкое: в него трудно попасть пальцем, поэтому ищем с запасом. */
 const SMALL_KINDS = ['opening', 'item', 'stair', 'wall', 'roof'];
-const AREA_KINDS = ['item', 'room', 'zone', 'site'];
+const AREA_KINDS = ['item', 'void', 'room', 'zone', 'site'];
 
 /**
  * Объект под пальцем. Перегородка на экране телефона — 3 px, а пол комнаты под ней занимает всё вокруг:
@@ -165,6 +173,7 @@ export function entitiesInRect(editor, rect) {
     if ((it.levelId === levelId || (ground && it.levelId === SITE_LEVEL)) && itemVisible(state.settings, it) && inside(it)) out.push({ kind: 'item', id: it.id });
   for (const s of project.stairs) if (s.levelId === levelId && inside(s)) out.push({ kind: 'stair', id: s.id });
   for (const r of project.rooms) if (r.levelId === levelId && r.points.every(inside)) out.push({ kind: 'room', id: r.id });
+  for (const v of voidsOf(project, levelId)) if (v.points.every(inside)) out.push({ kind: 'void', id: v.id });
   for (const r of project.roofs) if (r.levelId === levelId && inside(r)) out.push({ kind: 'roof', id: r.id });
   if (ground) for (const z of project.zones) if (z.points.every(inside)) out.push({ kind: 'zone', id: z.id });
   return out;

@@ -6,6 +6,7 @@
  */
 import { bboxOf, distToPolygonEdges, pointInPolygon, polygonArea } from '../core/geometry.js';
 import { inside, splitPolygon } from '../geometry/splitPlan.js';
+import { escalatorLength } from '../geometry/escalator.js';
 import { stepCount } from '../geometry/stairGeometry.js';
 
 const HALL = 2; // глубина холла за лестницей
@@ -64,6 +65,48 @@ const box = (p) => {
   const bb = bboxOf(p);
   return { ...bb, w: bb.maxX - bb.minX, h: bb.maxY - bb.minY };
 };
+
+/** В больших торговых и деловых центрах за холлом — атриум: вместо коридора галереи вокруг второго света. */
+const ATRIUM_AREA = 1100; // м² пятна здания
+const ATRIUM_USES = { retail: true, office: true };
+const GALLERY = 2.4; // ширина галереи вдоль проёма
+const END = 2.1; // место у площадок эскалатора
+
+/**
+ * Атриум за коридором: эскалаторы (в торговом центре) и стеклянные лифты у дальнего края проёма.
+ * @param list — куски этажа за коридором; H — его дальний край
+ * @returns {Array} куски, которые остались под комнаты
+ */
+function atrium(L, out, list, s, H, { use, floorH }) {
+  const main = list.toSorted((a, b) => polygonArea(b) - polygonArea(a))[0];
+  if (!main) return list;
+  const bb = box(main);
+  const shop = use === 'retail';
+  const run = shop ? escalatorLength('escalator', floorH) : 11.6;
+  const w = shop ? run + END * 2 : 15;
+  const hole = shop ? 7.6 : 6.6; // проём поперёк
+  const d = hole + GALLERY * 2;
+  const mid = (bb.minX + bb.maxX) / 2;
+  // ровно напротив входа, а если там стена — посередине
+  const c = [s, mid, (s + mid) / 2].find((x) => inside(main, x - w / 2 - 0.1, H, x + w / 2 + 0.1, H + d + 0.3));
+  if (c == null) return list;
+  // узкие остатки у стен комнатами не станут — отдаём их галерее
+  const x0 = c - w / 2 - bb.minX < 4 ? -Infinity : c - w / 2;
+  const x1 = bb.maxX - c - w / 2 < 4 ? Infinity : c + w / 2;
+  const y1 = bb.maxY - H - d < 4 ? Infinity : H + d;
+  const across = band([main], 'x', x0, x1);
+  const deep = band(across.mid, 'y', -Infinity, y1);
+  const hx = shop ? run / 2 - 1.2 : run / 2;
+  const v = { minX: c - hx, maxX: c + hx, minY: H + GALLERY, maxY: H + GALLERY + hole };
+  // в коридор — почти во всю ширину
+  out.arches.push({ x: c, y: H, axis: 'y', width: w - 1.2 });
+  out.voids.push([{ x: v.minX, y: v.minY }, { x: v.maxX, y: v.minY }, { x: v.maxX, y: v.maxY }, { x: v.minX, y: v.maxY }]);
+  if (shop) out.stairs.push({ x: c, y: v.minY + 2.2, rotation: 90, shape: 'escalator', width: 3.2, length: run, pair: true });
+  for (const x of shop ? [c] : [c - 1.04, c + 1.04]) out.lifts.push({ x, y: v.maxY - 1, w: 2, d: 2, liftKind: 'glass' });
+  const lights = [-1, 0, 1].flatMap((k) => [{ x: c + (k * w) / 3, y: H + GALLERY / 2 }, { x: c + (k * w) / 3, y: v.maxY + GALLERY / 2 }]);
+  for (const p of deep.mid) L.cells.push({ poly: p, kind: 'atrium', zone: 0, id: L.cells.length, lights, hole: v });
+  return [...list.filter((p) => p !== main), ...across.before, ...across.after, ...deep.after];
+}
 
 class Layout {
   constructor(piers) {
@@ -179,13 +222,13 @@ function findCore(poly, s, y0, { floors, floorH, cw, lift }) {
  * @param poly — контур по осям наружных стен, в осях стены со входом
  * @param doors — места входов на этой стене (x); y0 — её линия
  * @param opts { use, floors, floorH, area, piers: { x: [], y: [] } }
- * @returns {{ cells: Array<{ id, poly, kind, zone }>, stairs, lifts, open: Array<[id, id]> }}
- *   open — между этими помещениями проём без двери
+ * @returns {{ cells: Array<{ id, poly, kind, zone }>, stairs, lifts, arches, voids }}
+ *   arches — между помещениями проём без двери; voids — проёмы в полу этажей выше первого (атриум)
  */
 export function layoutFloor(poly, doors, y0, { use, floors, floorH, area, piers }) {
   const L = new Layout(piers);
   const spec = USES[use];
-  const out = { stairs: [], lifts: [], arches: [] };
+  const out = { stairs: [], lifts: [], arches: [], voids: [] };
   const lift = floors >= LIFT_FROM;
   const done = () => ({ cells: L.cells, ...out });
   // большие здания — крупнее комнаты: сотен кабинетов на этаже не нужно
@@ -218,7 +261,8 @@ export function layoutFloor(poly, doors, y0, { use, floors, floorH, area, piers 
     const f = band(b.before, 'x', core.x0, core.x1);
     coreCells(L, out, f.mid, core);
     for (const p of [...f.before, ...f.after]) zone(L, p, 'y1', sp);
-    for (const p of b.after) zone(L, p, 'y0', sp);
+    const back = ATRIUM_USES[use] && area >= ATRIUM_AREA ? atrium(L, out, b.after, s, core.H, { use, floorH }) : b.after;
+    for (const p of back) zone(L, p, 'y0', sp);
     return done();
   }
   if (floors > 1) {
@@ -552,7 +596,7 @@ export function sharedWalls(cells, outline) {
   return { walls: walls.filter((w) => w.b - w.a > 0.05), pairs };
 }
 
-const COMMON = new Set(['lobby', 'corridor', 'landing']);
+const COMMON = new Set(['lobby', 'corridor', 'landing', 'atrium']);
 /** Через это помещение дальше не ходят, если можно иначе. */
 const LEAF = { bath: 60, wc: 60, closet: 40, stair: 400, lift: 5000, store: 20, bedroom: 8, kids: 8 };
 

@@ -8,6 +8,7 @@ export const ICONS = {
   door: '<path d="M4 20h4V5"/><path d="M8 5a15 15 0 0 1 12 15"/><path d="M20 20h-4" />',
   window: '<path d="M3 9h18v6H3z"/><path d="M3 11.2h18M3 12.8h18M12 9v6"/>',
   arch: '<path d="M5 20V10a7 7 0 0 1 14 0v10"/><path d="M3 20h4M17 20h4"/>',
+  void: '<path d="M4 5h16v14H4z"/><path d="M8 9h8v6H8z" stroke-dasharray="2 1.6"/><path d="M8 9l8 6M16 9l-8 6"/>',
   stair: '<path d="M4 20h4v-4h4v-4h4V8h4V4"/><path d="M4 20V16h4"/>',
   item: '<path d="M4 11.5V17h16v-5.5"/><path d="M6 11.5V8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3.5"/><path d="M3 11.5h3v3h12v-3h3M6 17v2M18 17v2"/>',
   roof: '<path d="M3 12L12 4l9 8"/><path d="M6 10v9h12v-9"/>',

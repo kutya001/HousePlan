@@ -153,7 +153,7 @@ export class PropertiesPanel {
     } else if (ref.kind !== 'site') {
       if (ref.kind === 'wall') list.push(btn('arch', 'Дугой…', () => openArcDialog(this.app, ref.id)));
       list.push(btn('copy', 'Копия', () => c.duplicate()));
-      if (['item', 'stair', 'roof', 'wall', 'room', 'zone'].includes(ref.kind)) list.push(btn('rotate', '90°', () => c.rotateSelection(90)));
+      if (['item', 'stair', 'roof', 'wall', 'room', 'zone', 'void'].includes(ref.kind)) list.push(btn('rotate', '90°', () => c.rotateSelection(90)));
     }
     list.push(this._aiButton(ref.kind === 'site' ? { levelId: SITE_LEVEL } : { selection: [{ kind: ref.kind, id: ref.id }] }));
     if (ref.kind !== 'site') list.push(btn('trash', 'Удалить', () => c.deleteSelection(), 'btn-danger-ghost'));

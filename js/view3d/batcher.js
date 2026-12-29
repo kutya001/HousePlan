@@ -91,7 +91,7 @@ export class Batcher {
     const bins = new Map();
     let before = 0;
     const visit = (o, home, item) => {
-      if (skip.has(o)) return;
+      if (skip.has(o) || o.userData.liftCar) return; // кабина панорамного лифта ездит сама
       // мебель и дом — в разных сетках: правка мебели не трогает стены, и наоборот
       item ||= isRoomItem(o);
       const line = o.isLineSegments && o.material === edgeMaterial;

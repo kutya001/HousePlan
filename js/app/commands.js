@@ -4,10 +4,11 @@
  */
 import { arrangeItems } from '../model/arrange.js';
 import { unpackPhotos } from '../io/photoStore.js';
-import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel } from '../model/project.js';
+import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel, levelAbove } from '../model/project.js';
 import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel, addTypicalLevel, detachTopStorey, settleGround } from '../model/operations.js';
 import { arcWall, columnGrid, outwardSign, setGlassFacade } from '../model/shapes.js';
 import { fmtLen } from '../core/format.js';
+import { addBridge, twinLift, voidOverRoom } from '../model/atrium.js';
 import { createRoom } from '../model/factories.js';
 import { findFaces } from '../geometry/roomDetect.js';
 import { pointInPolygon, polygonLabelPoint, normalizeDeg, rotate, DEG, bboxOf } from '../core/geometry.js';
@@ -100,8 +101,8 @@ export class Commands {
     const lvl = this.state.activeLevelId;
     const refs = [];
     for (const w of project.walls) if (w.levelId === lvl) refs.push({ kind: 'wall', id: w.id });
-    for (const k of ['rooms', 'stairs', 'items', 'roofs']) {
-      const kind = { rooms: 'room', stairs: 'stair', items: 'item', roofs: 'roof' }[k];
+    for (const k of ['rooms', 'stairs', 'items', 'roofs', 'voids']) {
+      const kind = { rooms: 'room', stairs: 'stair', items: 'item', roofs: 'roof', voids: 'void' }[k];
       for (const e of project[k]) if (e.levelId === lvl) refs.push({ kind, id: e.id });
     }
     this.state.setSelection(refs);
@@ -190,7 +191,7 @@ export class Commands {
     this.store.commit((p) => {
       // как при перетаскивании мышью: соседние стены, Т-примыкания и вершины комнат
       // едут вместе со стеной, углы не рвутся
-      const MOVABLE = ['wall', 'item', 'stair', 'roof', 'room', 'zone', 'site'];
+      const MOVABLE = ['wall', 'item', 'stair', 'roof', 'room', 'zone', 'void', 'site'];
       for (const r of collectMoveRefs(p, sel.filter((s) => MOVABLE.includes(s.kind)))) r.set({ x: r.orig.x + dx, y: r.orig.y + dy });
       for (const s of sel) {
         if (MOVABLE.includes(s.kind) || s.kind === 'opening') continue;
@@ -305,6 +306,37 @@ export class Commands {
 
   /** Найти все замкнутые контуры и создать/обновить комнаты, сохраняя названия. */
   /** Перегородка ровно посередине комнаты. */
+  /** «Второй свет»: убрать перекрытие над комнатой. */
+  voidOverRoom(roomId) {
+    const room = getEntity(this.project, 'room', roomId);
+    const above = room && levelAbove(this.project, room.levelId);
+    if (!above) return this.app.toast('Над комнатой нет этажа — сначала добавьте этаж выше', 'warn');
+    let v = null;
+    this.store.commit((p) => (v = voidOverRoom(p, getEntity(p, 'room', roomId))));
+    if (!v) return this.app.toast('Над этой комнатой уже второй свет', 'info');
+    this.state.setLevel(above.id);
+    this.state.select({ kind: 'void', id: v.id });
+    this.app.toast(`Второй свет: перекрытие убрано, на этаже «${above.name}» по краю — ограждение`, 'info', this._undoAction());
+  }
+
+  /** Мостик через проём в точке at. */
+  bridge(voidId, at) {
+    let parts = null;
+    this.store.commit((p) => (parts = addBridge(p, voidId, at)));
+    if (!parts) return this.app.toast('Мостик здесь не помещается: щёлкните ближе к середине проёма', 'warn');
+    this.state.setSelection(parts.map((v) => ({ kind: 'void', id: v.id })));
+    this.app.toast('Мостик готов: проём разделён на части', 'info', this._undoAction());
+  }
+
+  /** Второй лифт рядом — сразу на всех этажах. */
+  twinLift(itemId) {
+    let made = null;
+    this.store.commit((p) => (made = twinLift(p, getEntity(p, 'item', itemId))));
+    if (!made) return this.app.toast('Рядом с лифтом нет места: мешают стены или другой лифт', 'warn');
+    this.state.select({ kind: 'item', id: made.find((x) => x.levelId === this.state.activeLevelId)?.id ?? made[0].id });
+    this.app.toast('Второй лифт поставлен рядом на всех этажах', 'info', this._undoAction());
+  }
+
   splitRoom(roomId, orientation = 'auto') {
     let res = null;
     this.store.commit((p) => (res = splitRoomInHalf(p, roomId, orientation)));

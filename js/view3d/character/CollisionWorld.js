@@ -9,10 +9,14 @@
  * Координаты: x, z — план (z = y плана), y — высота над землёй.
  */
 import { isDugPool, poolDepth, poolHole, poolSteps, poolRims, poolWater } from '../../geometry/pool.js';
+import { isPodium, podiumSolids } from '../../geometry/podium.js';
 import { catalogItem } from '../../model/catalog.js';
 import { computeWallGeometry, wallPieces3D, clipWallRange } from '../../geometry/wallGeometry.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
 import { stairsUnder } from '../../geometry/stairHoles.js';
+import { floorAt, floorCutter, floorGuards } from '../../geometry/floorHoles.js';
+import { balustradeLines, escalatorSolids, HANDRAIL, isEscalator, isMovingWalk, walkAsBelt } from '../../geometry/escalator.js';
+import { railLook } from '../../model/railings.js';
 import { porchSteps } from '../../geometry/porch.js';
 import { pointInPolygon, projectOnSegment, rectCorners, circlePolygon, bboxOf, toWorld } from '../../core/geometry.js';
 import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
@@ -63,7 +67,7 @@ export class CollisionWorld {
     if (!poly || poly.length < 3 || y1 - y0 < 1e-4) return;
     if (info.ref && this.skip(info.ref)) return;
     const bb = bboxOf(poly);
-    this.solids.push({ poly, holes: info.holes || null, y0, y1, bb, kind: info.kind || 'solid', ref: info.ref || null, doorId: info.doorId || null, noSide: !!info.noSide, drape: info.drape ?? null, levelId: info.levelId ?? this._lvl, site: !!this._site });
+    this.solids.push({ poly, holes: info.holes || null, y0, y1, bb, kind: info.kind || 'solid', ref: info.ref || null, doorId: info.doorId || null, noSide: !!info.noSide, drape: info.drape ?? null, tilt: info.tilt || null, belt: info.belt || null, levelId: info.levelId ?? this._lvl, site: !!this._site });
   }
 
   build(project) {
@@ -130,15 +134,18 @@ export class CollisionWorld {
       // полы с вырезами под лестницы с этажа ниже
       const below = levelBelow(project, level.id);
       const under = stairsUnder(project, level.id);
-      const holes = under.map((u) => u.outline);
+      const cut = floorCutter(project, level.id);
       const y0 = i === 0 ? (base > 0.01 ? 0 : base - 0.1) : base - ((repeatOf(project, level) > 1 ? level : below)?.slab ?? 0.25);
       for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
-        const inner = holes.filter((hl) => hl.every((p) => pointInPolygon(p, room.points)));
-        this._add(room.points, y0, base, { kind: 'floor', holes: inner, noSide: true, ref: { kind: 'room', id: room.id } });
+        for (const part of cut(room.points)) this._add(part.outer, y0, base, { kind: 'floor', holes: part.holes, noSide: true, ref: { kind: 'room', id: room.id } });
       }
 
       // лестницы
       for (const s of project.stairs.filter((x) => x.levelId === level.id)) {
+        if (isEscalator(s)) {
+          this._addBelt(s, stairRise3D(project, s), base, { kind: 'stair', id: s.id });
+          continue;
+        }
         const lay = stairLayout(s, stairRise3D(project, s));
         const style = stairStyle(s);
         for (const st of lay.steps) {
@@ -153,10 +160,15 @@ export class CollisionWorld {
       // ограждение проёмов над лестницами с этажа ниже
       if (under.length) {
         const upper = wallPolys(project, level.id);
+        const floor = floorAt(project, level.id);
         for (const { stair: s, lay } of under) {
-          const { guards } = stairRails(s, lay, [], upper, { blocked: stairFootprintsOverOpening(project, level.id, lay.outline) });
+          const { guards } = stairRails(s, lay, [], upper, { blocked: stairFootprintsOverOpening(project, level.id, lay.outline), floorAt: floor });
           for (const l of guards) this._addRail(l.map((p) => ({ ...p, h: 0 })), base, GUARD_HEIGHT + 0.05);
         }
+      }
+      // ограда по краям проёмов в перекрытии и эскалаторов
+      for (const g of floorGuards(project, level.id, wallPolys(project, level.id))) {
+        for (const l of g.lines) this._addRail(l.map((p) => ({ ...p, h: 0 })), base, Math.max(GUARD_HEIGHT, railLook(g.void || {}, { height: 1.05 }).height) + 0.05);
       }
 
       // мебель этажа
@@ -237,6 +249,12 @@ export class CollisionWorld {
     }
   }
 
+  /** Эскалатор или траволатор: движущиеся полотна, ферма под ними и балюстрады. */
+  _addBelt(o, rise, base, ref) {
+    for (const s of escalatorSolids(o, rise)) this._add(s.poly, base + s.y0, base + s.y1, { kind: rise > 0.05 ? 'stair' : 'floor', ref, tilt: s.tilt, belt: s.belt });
+    for (const l of balustradeLines(o, rise)) this._addRail(l, base, HANDRAIL + 0.1);
+  }
+
   _addItem(it, base, level = null) {
     // розетки, светильники, выводы труб — сквозь них манекен проходит
     if (catalogItem(it.type)?.category === 'mep' && !SOLID_MEP.has(it.type)) return;
@@ -253,8 +271,14 @@ export class CollisionWorld {
       this._add(circlePolygon(it.x, it.y, Math.max(0.12, Math.min(it.w, it.d) * 0.06), 8), y0, y0 + it.h, { kind: 'item', ref });
       return;
     }
+    if (catalogItem(it.type)?.skylight) return; // стеклянный фонарь — на кровле
+    if (isMovingWalk(it)) return this._addBelt(walkAsBelt(it), 0, y0, ref);
     if (isLift(it)) {
-      for (const s of liftSolids(it)) this._add(s.poly, y0 + s.y0, y0 + s.y1, s.door ? { kind: 'door', doorId: it.id, ref } : { kind: 'wall', ref });
+      for (const s of liftSolids(it)) this._add(s.poly, y0 + s.y0, y0 + s.y1, s.floor ? { kind: 'floor', ref, noSide: true } : s.door ? { kind: 'door', doorId: it.id, ref } : { kind: 'wall', ref });
+      return;
+    }
+    if (isPodium(it)) {
+      for (const s of podiumSolids(it)) this._add(s.poly, y0 + s.y0, y0 + s.y1, { kind: 'floor', ref, tilt: s.tilt });
       return;
     }
     if (it.type === 'loggia') {
@@ -355,7 +379,7 @@ export class CollisionWorld {
     const from = this._near(maxY - BAND * 0.9, maxY);
     const scan = (list) => {
       for (const s of list) {
-        const top = s.drape == null ? s.y1 : g + s.drape;
+        const top = s.tilt ? tiltTop(s, x, z) : s.drape == null ? s.y1 : g + s.drape;
         if (top > maxY + 1e-4 || top <= best.y || s.kind === 'rail' || !this._active(s)) continue;
         if (this._contains(s, x, z)) best = { y: top, solid: s };
       }
@@ -504,6 +528,12 @@ export class CollisionWorld {
     }
     return id;
   }
+}
+
+/** Верх наклонного куска полотна в точке: от его верхнего края вниз по ходу. */
+function tiltTop(s, x, z) {
+  const t = s.tilt;
+  return s.y1 - t.k * Math.max(0, (t.x - x) * t.dx + (t.z - z) * t.dz);
 }
 
 /** Выталкивает круг из многоугольника; null — если не пересекаются. */

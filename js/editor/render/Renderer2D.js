@@ -11,7 +11,7 @@ import { drawSite, drawSiteItems } from './drawSite.js';
 import { drawRooms, drawRoomLabels } from './drawRooms.js';
 import { drawWalls, drawLowerLevel } from './drawWalls.js';
 import { drawOpenings } from './drawOpenings.js';
-import { drawStairs, drawStairwellsFromBelow } from './drawStairs.js';
+import { drawStairs, drawStairwellsFromBelow, drawVoids, drawVoidLabels } from './drawStairs.js';
 import { drawItems, drawMepItems, drawFixtures } from './drawItems.js';
 import { drawMepVeil, drawMepRoutes } from './drawMepRoutes.js';
 import { drawRoofs } from './drawRoofs.js';
@@ -79,6 +79,7 @@ export class Renderer2D {
     drawAtticLow(ctx, this);
     const below = levelBelow(this.project, levelId);
     if (below && this.settings.lowerLevel) drawLowerLevel(ctx, this, below.id);
+    drawVoids(ctx, this);
     if (below) drawStairwellsFromBelow(ctx, this, below.id);
     drawStairs(ctx, this);
     drawItems(ctx, this);
@@ -93,6 +94,7 @@ export class Renderer2D {
     drawMepItems(ctx, this);
     if (this.settings.roofs2d && !mep) drawRoofs(ctx, this);
     drawRoomLabels(ctx, this);
+    drawVoidLabels(ctx, this);
     if (this.settings.dims && !mep) drawDimensions(ctx, this);
     drawIssues(ctx, this);
     // чертежи для печати: марки проёмов, номера помещений, линия разреза

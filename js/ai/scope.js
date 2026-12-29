@@ -16,14 +16,14 @@ import { pointInPolygon, distToPolygonEdges } from '../core/geometry.js';
 import { SITE_LEVEL, getEntity, getLevel, levelIndex } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
 
-const LISTS = ['walls', 'openings', 'rooms', 'stairs', 'furniture', 'roofs'];
+const LISTS = ['walls', 'openings', 'rooms', 'stairs', 'furniture', 'roofs', 'voids'];
 const SITE_LISTS = ['outdoor', 'zones'];
-const NAMES = { walls: 'стены', openings: 'проёмы', rooms: 'комнаты', stairs: 'лестницы', furniture: 'мебель', roofs: 'крыши', outdoor: 'объекты участка', zones: 'зоны' };
-const KIND_WORD = { wall: ['стена', 'стены', 'стен'], opening: ['проём', 'проёма', 'проёмов'], room: ['комната', 'комнаты', 'комнат'], item: ['предмет', 'предмета', 'предметов'], stair: ['лестница', 'лестницы', 'лестниц'], roof: ['крыша', 'крыши', 'крыш'], zone: ['зона участка', 'зоны участка', 'зон участка'] };
+const NAMES = { walls: 'стены', openings: 'проёмы', rooms: 'комнаты', stairs: 'лестницы', furniture: 'мебель', roofs: 'крыши', voids: 'проёмы в перекрытии', outdoor: 'объекты участка', zones: 'зоны' };
+const KIND_WORD = { wall: ['стена', 'стены', 'стен'], opening: ['проём', 'проёма', 'проёмов'], room: ['комната', 'комнаты', 'комнат'], item: ['предмет', 'предмета', 'предметов'], stair: ['лестница', 'лестницы', 'лестниц'], roof: ['крыша', 'крыши', 'крыш'], void: ['проём в перекрытии', 'проёма в перекрытии', 'проёмов в перекрытии'], zone: ['зона участка', 'зоны участка', 'зон участка'] };
 const OPENING_WORD = { door: 'дверь', window: 'окно', arch: 'проём' };
 
 const plural = (n, [one, few, many]) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? few : many);
-const emptyPart = () => ({ walls: new Set(), openings: new Set(), rooms: new Set(), stairs: new Set(), furniture: new Set(), roofs: new Set(), outdoor: new Set(), zones: new Set(), polys: [] });
+const emptyPart = () => ({ walls: new Set(), openings: new Set(), rooms: new Set(), stairs: new Set(), furniture: new Set(), roofs: new Set(), voids: new Set(), outdoor: new Set(), zones: new Set(), polys: [] });
 
 /** Выделенное, которое ещё есть в проекте (участок целиком — отдельный случай). */
 const liveSelection = (project, target) => (target?.selection || []).filter((s) => s.kind !== 'site' && getEntity(project, s.kind, s.id));
@@ -106,6 +106,7 @@ export function buildScope(project, target, idMap) {
     else if (s.kind === 'item') (e.levelId === SITE_LEVEL ? p.outdoor : p.furniture).add(ref.id);
     else if (s.kind === 'stair') p.stairs.add(ref.id);
     else if (s.kind === 'roof') p.roofs.add(ref.id);
+    else if (s.kind === 'void') p.voids.add(ref.id);
     else if (s.kind === 'zone') p.zones.add(ref.id);
   }
   if (!refs.length) return null;
@@ -265,8 +266,8 @@ export function checkScope(before, after, scope) {
       if (!same(l, n)) bad.push(`${where}: этаж вне области, а его изменили`);
       return;
     }
-    const { walls: _1, openings: _2, rooms: _3, stairs: _4, furniture: _5, roofs: _6, ...restB } = l;
-    const { walls: _7, openings: _8, rooms: _9, stairs: _10, furniture: _11, roofs: _12, ...restA } = n;
+    const { walls: _1, openings: _2, rooms: _3, stairs: _4, furniture: _5, roofs: _6, voids: _13, ...restB } = l;
+    const { walls: _7, openings: _8, rooms: _9, stairs: _10, furniture: _11, roofs: _12, voids: _14, ...restA } = n;
     if (!same(restB, restA)) bad.push(`${where}: изменены свойства этажа (высота, название) — они вне области`);
     for (const c of LISTS) checkList(c, l[c], n[c], p, where, bad);
   });

@@ -15,6 +15,9 @@ import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildHouseDetails } from './builders/houseDetails.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
+import { buildBelts, hasBelts } from './builders/buildEscalator.js';
+import { buildLiftCar } from './builders/buildLift.js';
+import { glassShaft, isGlassLift, liftShafts } from '../geometry/lift.js';
 import { modelReady } from './models.js';
 import { edgeMaterial, TEX, getQuality } from './materials.js';
 import { buildLawnDetail, buildFarTrees } from './scenery.js';
@@ -123,6 +126,12 @@ export function buildScene(project, opts, cache = null) {
         gr.userData.isRoof = !!surf;
         if (surf) roofItems.push(gr);
         else once.add(gr);
+      } else if (catalogItem(it.type)?.skylight) {
+        // фонарь — часть крыши: в разрезе прячется вместе с ней
+        const holder = new THREE.Group();
+        addItem(holder, it, levelElevation(project, level.id, repeatOf(project, level) - 1), itemElevation(project, it));
+        Object.assign(holder.userData, { levelIndex: i, isRoof: true });
+        roofItems.push(holder);
       } else if (catalogItem(it.type)?.chimney) {
         // дымоход — от пола своего этажа до верха над кровлей
         addItem(once, { ...it, h: Math.max(0.6, chimneyTop(project, it) - base) }, base, 0);
@@ -136,13 +145,24 @@ export function buildScene(project, opts, cache = null) {
         roofItems.push(gr);
       } else {
         const foot = itemFoot(it, base, level === ground);
-        addItem(g, foot ? { ...it, foot } : it, base, itemElevation(project, it));
+        addItem(g, foot ? { ...it, foot } : isGlassLift(it) ? glassShaft(project, it) : it, base, itemElevation(project, it));
       }
     }
+    // ступени эскалаторов — сразу на всех повторах этажа: копии этажа подвижных частей не содержат
+    if (hasBelts(project, level.id)) on(once, part(`belts|${level.id}|${base}|${levelKey(level.id)}|${itemsKey((x) => x.type === 'moving_walk')}`, () => buildBelts(project, level, base)));
     g.userData.levelIndex = i;
     root.add(g);
     if (once.children.length) root.add(once);
   });
+
+  // кабины панорамных лифтов: одна на всю шахту
+  for (const shaft of liftShafts(project)) {
+    if (!isGlassLift(shaft.item) || !shown(shaft.item)) continue;
+    const g = new THREE.Group();
+    Object.assign(g.userData, { levelIndex: levelIndex(project, shaft.item.levelId), once: true });
+    on(g, part(`car|${JSON.stringify(shaft)}`, () => [buildLiftCar(shaft)]));
+    root.add(g);
+  }
 
   for (const gr of roofItems) if (opts.roofs) root.add(gr);
   if (opts.roofs) {

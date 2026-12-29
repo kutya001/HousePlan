@@ -16,11 +16,14 @@ import { DOOR_LEAVES, isGate, openingLook } from './openings.js';
 import { fenceRuns } from '../geometry/fence.js';
 import { FENCE_TYPES } from './fence.js';
 import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
+import { floorGuards, floorShare } from '../geometry/floorHoles.js';
+import { isEscalator } from '../geometry/escalator.js';
+import { isGlassLift, isLift, liftKind } from '../geometry/lift.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { polygonArea, bboxOf, dist } from '../core/geometry.js';
 import { catalogItem, CATALOG } from './catalog.js';
 import { FLOOR_MATERIALS, ZONE_MATERIALS, STAIR_SHAPES, OPENING_STYLES } from './defaults.js';
-import { groundLevel, isAttic, isBasement, isRoofTerrace, levelElevation, levelTop, repeatOf, wallHeight, SITE_LEVEL } from './project.js';
+import { groundLevel, isAttic, isBasement, isRoofTerrace, levelElevation, levelTop, repeatOf, voidsOf, wallHeight, SITE_LEVEL } from './project.js';
 import { WALL_TYPES, WALL_FINISHES, wallType, wallTypeId, wallSideFinish, isBearing } from './wallTypes.js';
 import { wallSides } from '../geometry/wallSides.js';
 
@@ -32,12 +35,16 @@ const WALL_ROW = { aerated: 'Наружные стены — газобетон 
 /** Поверхность самого материала стены: отдельной отделки не требует. */
 const NATIVE_FINISH = new Set(['timber', 'log', 'wood', 'glass', 'glassblock', 'curtain', 'brick', 'concrete']);
 const REBAR_KG_M3 = 80;
+/** Панорамный и грузовой лифты в смете — своими строками. */
+const specialLift = (it) => isLift(it) && liftKind(it) !== 'passenger';
 
 /**
  * Цены по умолчанию, сом за единицу — ориентир для Бишкека, их стоит
  * поправить под свои (сохраняются в браузере).
  */
 export const PRICE_DEFAULTS = {
+  lift_glass: 520000,
+  lift_cargo: 410000,
   excavation: 450,
   found_concrete: 5800,
   found_rebar: 80,
@@ -130,6 +137,9 @@ export const PRICE_DEFAULTS = {
   stair_L: 95000,
   stair_U: 110000,
   stair_spiral: 130000,
+  stair_escalator: 3600000,
+  stair_travelator: 4200000,
+  void_rail: 14500,
   fence: 3800,
   fence_wood: 4200,
   fence_picket: 3200,
@@ -311,7 +321,7 @@ export function roomSchedule(project) {
         levelId: level.id,
         no: `${project.levels.indexOf(level) + 1}.${i + 1}`,
         name: r.name,
-        area: r2(roomNetArea(r, walls)),
+        area: r2(roomNetArea(r, walls) * floorShare(project, r)),
         repeat: repeatOf(project, level),
         floor: FLOOR_MATERIALS[r.floor]?.name || '',
         heated: !!r.heatedFloor,
@@ -351,6 +361,7 @@ export function computeEstimate(project) {
     opsByWall.get(o.wallId).push(o);
   }
   const times = repeats(project);
+  const voidArea = (lid) => voidsOf(project, lid).reduce((s, v) => s + polygonArea(v.points), 0);
   const count = (list) => list.reduce((n, e) => n + times(e.levelId), 0);
   const footprintArea = (lid) => levelFootprints(project.walls.filter((w) => w.levelId === lid)).reduce((s, p) => s + polygonArea(p), 0);
 
@@ -460,8 +471,8 @@ export function computeEstimate(project) {
   const fl = sec('Перекрытия и полы');
   let slab = 0;
   levels.forEach((level, i) => {
-    if (i > 0) slab += footprintArea(levels[i - 1].id) * (level.slab ?? 0.25);
-    if (times(level.id) > 1) slab += (times(level.id) - 1) * footprintArea(level.id) * (level.slab ?? 0.25);
+    if (i > 0) slab += Math.max(0, footprintArea(levels[i - 1].id) - voidArea(level.id)) * (level.slab ?? 0.25);
+    if (times(level.id) > 1) slab += (times(level.id) - 1) * Math.max(0, footprintArea(level.id) - voidArea(level.id)) * (level.slab ?? 0.25);
   });
   row(fl, 'slab', 'Монолитные перекрытия (бетон и арматура)', slab, 'м³');
   if (!isBasement(lowest)) row(fl, 'ground_slab', 'Пол по грунту: подготовка и плита 15 см', footprintArea(lowest.id) * 0.15, 'м³');
@@ -553,8 +564,16 @@ export function computeEstimate(project) {
   row(od, 'gate_swing', 'Ворота распашные', gates.garage_swing || 0, 'шт');
   row(od, 'gate_roll', 'Ворота рулонные', gates.garage_roll || 0, 'шт');
   for (const [shape, name] of Object.entries(STAIR_SHAPES)) {
-    row(od, `stair_${shape}`, `Лестница: ${name.toLowerCase()}`, count(project.stairs.filter((s) => s.shape === shape)), 'шт');
+    const belt = isEscalator({ shape });
+    row(od, `stair_${shape}`, belt ? name : `Лестница: ${name.toLowerCase()}`, count(project.stairs.filter((s) => s.shape === shape)) + (belt ? count(project.stairs.filter((s) => s.shape === shape && s.pair)) : 0), 'шт', belt ? 'парный считается за два' : '');
   }
+  // ограждения по краям проёмов в перекрытии и эскалаторов
+  let guard = 0;
+  for (const l of levels) {
+    const walls = [...geomsByLevel.get(l.id).values()].map((g) => g.poly);
+    for (const g of floorGuards(project, l.id, walls)) for (const line of g.lines) for (let i = 1; i < line.length; i++) guard += times(l.id) * Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y);
+  }
+  row(od, 'void_rail', 'Ограждения проёмов в перекрытиях', guard, 'м');
 
   // ── Инженерия ──
   const mep = sec('Инженерия');
@@ -587,7 +606,11 @@ export function computeEstimate(project) {
   const goods = sec('Мебель и техника');
   goods.extra = true;
   const built = (c) => c.category === 'arch' || c.category === 'monument';
-  for (const c of CATALOG) if (pricedItem(c.type)) row(built(c) ? decor : goods, `item_${c.type}`, c.name, count(project.items.filter((it) => it.type === c.type)), 'шт');
+  for (const c of CATALOG) {
+    if (pricedItem(c.type)) row(built(c) ? decor : goods, `item_${c.type}`, c.name, count(project.items.filter((it) => it.type === c.type && !specialLift(it))), 'шт');
+  }
+  row(goods, 'lift_glass', 'Лифт панорамный стеклянный', count(project.items.filter(isGlassLift)), 'шт');
+  row(goods, 'lift_cargo', 'Лифт грузовой', count(project.items.filter((it) => specialLift(it) && !isGlassLift(it))), 'шт');
 
   // ── Солнце в комнатах ──
   const sunBy = Object.fromEntries(['winter', 'summer'].map((k) => [k, roomSunHours(project, SUN_DAYS[k])]));

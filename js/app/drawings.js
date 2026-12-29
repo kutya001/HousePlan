@@ -8,11 +8,11 @@ import { applyCanvasTheme, THEME } from '../editor/render/theme.js';
 import { pointOnWall, computeWallGeometry, wallPieces3D } from '../geometry/wallGeometry.js';
 import { roofPlanes } from '../geometry/roofGeometry.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
-import { stairLayout } from '../geometry/stairGeometry.js';
+import { stairsUnder } from '../geometry/stairHoles.js';
 import { outsideSide } from '../geometry/porch.js';
 import { polygonLabelPoint, bboxOf, toWorld, DEG } from '../core/geometry.js';
 import { roofGeometry } from '../geometry/roofGeometry.js';
-import { groundLevel, levelElevation, levelTop, isBasement, isAttic, levelWallHeight, levelBelow, wallHeight, expandLevels, repeatOf, storeyNumber } from '../model/project.js';
+import { groundLevel, levelElevation, levelTop, isBasement, isAttic, levelWallHeight, levelBelow, wallHeight, expandLevels, repeatOf, voidsOf, storeyNumber } from '../model/project.js';
 import { siteGeo, vectorAzimuth, compassPoint } from '../geometry/sun.js';
 
 /** Миллиметров бумаги на «экранный» пиксель плана: подписи 12 px ≈ 2,5 мм. */
@@ -500,7 +500,7 @@ export function sectionCuts(source, sec) {
     // пол этажа: как в 3D — плита перекрытия под ним, у нижнего — подготовка
     const below = levelBelow(project, level.id);
     const y0 = index === 0 ? (base > 0.01 ? Math.max(0, base - 0.3) : base - 0.35) : base - (below?.slab ?? 0.25);
-    const holes = below ? project.stairs.filter((x) => x.levelId === below.id).map((s) => stairLayout(s, levelWallHeight(below) + (level.slab ?? 0.25)).outline) : [];
+    const holes = below ? [...stairsUnder(project, level.id).map((s) => s.outline), ...voidsOf(project, level.id).map((v) => v.points)] : [];
     for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
       let iv = lineIntervals(room.points, sec.p, u);
       for (const hole of holes) iv = subtractIntervals(iv, lineIntervals(hole, sec.p, u));

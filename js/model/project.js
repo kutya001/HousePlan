@@ -13,6 +13,7 @@
  *   openings: [{ id, wallId, kind, style, t, width, height, sill, flipSide, flipHinge }],
  *   rooms:    [{ id, levelId, name, points:[{x,y}], floor }],
  *   stairs:   [{ id, levelId, shape, x, y, rotation, width, length, flight, flip }],
+ *   voids:    [{ id, levelId, points:[{x,y}], through, railing, railStyle, railHeight, railColor }], // проёмы в полу этажа
  *   items:    [{ id, levelId|'site', type, x, y, rotation, w, d, h, elevation, color }],
  *   roofs:    [{ id, levelId, type, x, y, w, d, rotation, pitch, overhang, color }],
  *   zones:    [{ id, material, points:[{x,y}] }]   // ландшафт участка
@@ -37,6 +38,7 @@ export const COLLECTION = {
   item: 'items',
   roof: 'roofs',
   zone: 'zones',
+  void: 'voids',
 };
 
 export const KIND_LABEL = {
@@ -47,6 +49,7 @@ export const KIND_LABEL = {
   item: 'Объект',
   roof: 'Крыша',
   zone: 'Зона участка',
+  void: 'Проём в перекрытии',
   site: 'Участок',
 };
 
@@ -94,6 +97,7 @@ export function createEmptyProject(name = 'Новый проект') {
     items: [],
     roofs: [],
     zones: [],
+    voids: [],
   };
 }
 
@@ -119,7 +123,8 @@ export function normalizeProject(raw) {
   p.walls = p.walls.filter((w) => levelIds.has(w.levelId));
   const wallIds = new Set(p.walls.map((w) => w.id));
   p.openings = p.openings.filter((o) => wallIds.has(o.wallId));
-  for (const key of ['rooms', 'stairs', 'roofs']) p[key] = p[key].filter((e) => levelIds.has(e.levelId));
+  p.voids = p.voids.filter((v) => Array.isArray(v?.points) && v.points.length >= 3).map((v) => ({ ...v, through: Math.max(1, Math.round(Number(v.through) || 1)), railing: v.railing === 'none' ? 'none' : 'auto', railStyle: v.railStyle || 'glass' }));
+  for (const key of ['rooms', 'stairs', 'roofs', 'voids']) p[key] = p[key].filter((e) => levelIds.has(e.levelId));
   p.items = p.items.filter((e) => e.levelId === SITE_LEVEL || levelIds.has(e.levelId));
   for (const r of p.roofs) {
     const contour = r.contour && cleanContour(r.contour);
@@ -183,12 +188,33 @@ export function storeyNumber(project, levelId, storey = 0) {
 }
 
 /**
+ * Проёмы в перекрытии («второй свет»), которые проходят через пол этажа: его собственные и сквозные снизу.
+ * У нижнего этажа под полом земля — вырезать нечего.
+ */
+export function voidsOf(project, levelId) {
+  const i = levelIndex(project, levelId);
+  if (i < 1 || !project.voids?.length) return [];
+  return project.voids.filter((v) => {
+    const j = levelIndex(project, v.levelId);
+    return j >= 0 && j <= i && j + (v.through || 1) > i;
+  });
+}
+
+/** Перед вставкой этажа на место at: проёмы, идущие сквозь это место, пройдут и через новый этаж. */
+export function stretchVoids(project, at) {
+  for (const v of project.voids || []) {
+    const j = levelIndex(project, v.levelId);
+    if (j < at && j + (v.through || 1) > at) v.through += 1;
+  }
+}
+
+/**
  * Проект, где каждый повтор типового этажа — отдельный этаж со своими стенами и мебелью.
  * Для разреза и проверок; обычная работа идёт с одним этажом.
  */
 export function expandLevels(project) {
   if (!project.levels.some((l) => repeatOf(project, l) > 1)) return project;
-  const out = { ...project, levels: [], walls: [], openings: [], rooms: [], stairs: [], items: project.items.filter((i) => i.levelId === SITE_LEVEL), roofs: [] };
+  const out = { ...project, levels: [], walls: [], openings: [], rooms: [], stairs: [], items: project.items.filter((i) => i.levelId === SITE_LEVEL), roofs: [], voids: [] };
   for (const level of project.levels) {
     const n = repeatOf(project, level);
     const walls = new Set(project.walls.filter((w) => w.levelId === level.id).map((w) => w.id));
@@ -197,6 +223,7 @@ export function expandLevels(project) {
       const id = (x) => (k === n - 1 ? x : `${x}~${k}`);
       out.levels.push({ ...level, id: id(level.id), repeat: 1, name: n > 1 ? `${storeyNumber(project, level.id, k)} этаж` : level.name });
       for (const key of ['walls', 'rooms', 'stairs', 'items']) out[key].push(...project[key].filter((e) => e.levelId === level.id).map((e) => ({ ...e, id: id(e.id), levelId: id(level.id) })));
+      out.voids.push(...voidsOf(project, level.id).map((v) => ({ ...v, id: `${v.id}~${out.levels.length}`, levelId: id(level.id), through: 1 })));
       out.openings.push(...project.openings.filter((o) => walls.has(o.wallId)).map((o) => ({ ...o, id: id(o.id), wallId: id(o.wallId) })));
     }
     out.roofs.push(...project.roofs.filter((r) => r.levelId === level.id));
@@ -317,10 +344,16 @@ export function removeEntity(project, kind, id) {
 export function removeLevel(project, levelId) {
   if (project.levels.length <= 1) return false;
   const wallIds = new Set(project.walls.filter((w) => w.levelId === levelId).map((w) => w.id));
+  // сквозной проём становится на этаж короче, а начатый здесь — начинается этажом выше
+  const at = levelIndex(project, levelId);
+  for (const v of voidsOf(project, levelId)) {
+    if (v.through > 1 && v.levelId === levelId && project.levels[at + 1]) v.levelId = project.levels[at + 1].id;
+    if (v.through > 1) v.through -= 1;
+  }
   project.levels = project.levels.filter((l) => l.id !== levelId);
   project.walls = project.walls.filter((w) => w.levelId !== levelId);
   project.openings = project.openings.filter((o) => !wallIds.has(o.wallId));
-  for (const key of ['rooms', 'stairs', 'items', 'roofs']) project[key] = project[key].filter((e) => e.levelId !== levelId);
+  for (const key of ['rooms', 'stairs', 'items', 'roofs', 'voids']) project[key] = project[key].filter((e) => e.levelId !== levelId);
   renumberLevels(project);
   return true;
 }

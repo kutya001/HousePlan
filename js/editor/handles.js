@@ -61,7 +61,7 @@ export function computeHandles(editor) {
       }
       handles.push(h);
     }
-  } else if (ref.kind === 'room' || ref.kind === 'zone') {
+  } else if (['room', 'zone', 'void'].includes(ref.kind)) {
     addPolyHandles(handles, ref, e.points, coarse ? px(HANDLE_TOL.touch * 4) : 0);
   } else if (ref.kind === 'site') {
     addPolyHandles(handles, ref, project.site.boundary, coarse ? px(HANDLE_TOL.touch * 4) : 0);
@@ -96,7 +96,7 @@ export function entityOutline(editor, ref) {
   }
   if (ref.kind === 'stair') return stairLayout(e, stairRise(project, e)).outline;
   if (ref.kind === 'roof') return roofGeometry(e, 0).plan.outline;
-  if (ref.kind === 'room' || ref.kind === 'zone') return e.points;
+  if (['room', 'zone', 'void'].includes(ref.kind)) return e.points;
   if (ref.kind === 'site') return project.site.boundary;
   return null;
 }

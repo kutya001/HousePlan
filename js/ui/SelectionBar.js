@@ -11,7 +11,7 @@ import { haptic } from '../app/responsive.js';
 import { repeatDelay } from '../editor/touch.js';
 import { SITE_LEVEL } from '../model/project.js';
 
-const MOVABLE = new Set(['item', 'stair', 'roof', 'wall', 'zone']);
+const MOVABLE = new Set(['item', 'stair', 'roof', 'wall', 'zone', 'void']);
 /** Шаги крестовины, м. */
 const STEPS = [0.01, 0.05, 0.25];
 const cm = (m) => `${Math.round(m * 100)} см`;

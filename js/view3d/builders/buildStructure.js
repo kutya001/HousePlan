@@ -7,8 +7,8 @@ import { mat, TEX } from '../materials.js';
 import { FLOOR_TEXTURE } from '../textures.js';
 import { COLORS, FLOOR_MATERIALS, TREAD, stairStyle } from '../../model/defaults.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
-import { pointInPolygon, insetPolygon } from '../../core/geometry.js';
-import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation, kneeWall, repeatOf } from '../../model/project.js';
+import { pointInPolygon } from '../../core/geometry.js';
+import { levelBelow, getLevel, levelWallHeight, isBasement, isAttic, levelElevation, kneeWall, repeatOf, voidsOf } from '../../model/project.js';
 
 const levelElevationOf = (project, level) => levelElevation(project, level.id);
 import { roomUnderRoof } from '../../geometry/ceilings.js';
@@ -16,9 +16,13 @@ import { basementShapes } from '../../geometry/excavation.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { projectOnSegment, polygonSignedArea, polygonLabelPoint } from '../../core/geometry.js';
 import { stairsUnder } from '../../geometry/stairHoles.js';
+import { cutPolygon } from '../../geometry/polygonCut.js';
+import { floorAt, floorCutter, floorGuards, skylightHoles } from '../../geometry/floorHoles.js';
+import { isEscalator } from '../../geometry/escalator.js';
+import { buildEscalator } from './buildEscalator.js';
 import { stairRails, GUARD_HEIGHT, STRINGER_D, stairFootprintsAbove, stairFootprintsOverOpening } from '../../geometry/stairRails.js';
 import { railingMesh } from './railing.js';
-import { railLook } from '../../model/railings.js';
+import { railLook, VOID_RAIL } from '../../model/railings.js';
 import { foundationOf } from '../../model/foundation.js';
 import { wallType } from '../../model/wallTypes.js';
 
@@ -45,25 +49,27 @@ export function stairRise3D(project, stair) {
 export function buildFloors(project, level, base, index) {
   const group = new THREE.Group();
   const below = levelBelow(project, level.id);
-  const holes = stairsUnder(project, level.id).map((u) => u.outline);
+  const cut = floorCutter(project, level.id, STAIR_HOLE_PAD);
   // нижний этаж над землёй — пол на засыпке до земли; подвал — на бетонной плите
   // на сваях под домом просвет: пол первого этажа — плита, а не засыпка
   const open = index === 0 && foundationOf(project).info.open && !isBasement(level);
   const y0 = index === 0 ? (base > 0.01 ? (open ? Math.max(0, base - 0.25) : 0) : base - 0.1) : base - ((repeatOf(project, level) > 1 ? level : below)?.slab ?? 0.25);
   for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
-    const inner = holes.filter((h) => h.every((p) => pointInPolygon(p, room.points))).map((h) => insetPolygon(h, h.map(() => -STAIR_HOLE_PAD)));
+    // проёмы, лестницы и шахты могут разрезать пол комнаты на несколько кусков или убрать его совсем
+    const parts = cut(room.points);
+    const slab = (from, to) => mergeGeometries(parts.map((p) => extrudePolygon(p.outer, from, to, p.holes)).filter(Boolean));
     // чистый пол на несколько миллиметров выше верха стен этажа ниже и цоколя: иначе
     // их верхние грани лежат в одной плоскости с полом и «моргают» (z-fighting)
     // перекрытие над этажом ниже: снизу — белый потолок, а не пол этого этажа
     const ceiling = index > 0;
-    let geo = extrudePolygon(room.points, ceiling ? y0 + CEILING_T : y0, base + FLOOR_LIFT, inner);
+    let geo = slab(ceiling ? y0 + CEILING_T : y0, base + FLOOR_LIFT);
     if (!geo) continue;
     const color = (FLOOR_MATERIALS[room.floor] || FLOOR_MATERIALS.laminate).color;
     if (TEX.on) geo = planarUV(geo);
     const own = TEX.on && roomMaterial(project, room, 'floorPhoto');
     group.add(mesh(geo, own ? photoMat(own, 0.55) : mat(color, { roughness: 0.7, map: FLOOR_TEXTURE[room.floor] || 'laminate' }), { kind: 'room', id: room.id }, { cast: index > 0 }));
     if (ceiling) {
-      const ceil = extrudePolygon(room.points, y0, y0 + CEILING_T, inner);
+      const ceil = slab(y0, y0 + CEILING_T);
       if (ceil) group.add(mesh(ceil, mat(CEILING_COLOR, { roughness: 0.92 }), { kind: 'room', id: room.id }, { cast: true }));
     }
   }
@@ -92,14 +98,17 @@ export function buildTopCeilings(project) {
     const upperRooms = above ? project.rooms.filter((r) => r.levelId === above.id) : [];
     const y0 = base + level.height;
     const geos = [];
+    const lights = skylightHoles(project, level.id);
     for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
       // над комнатой есть пол этажа выше — его перекрытие и есть потолок
       const c = room.points.reduce((a, p) => ({ x: a.x + p.x / room.points.length, y: a.y + p.y / room.points.length }), { x: 0, y: 0 });
       if (upperRooms.some((u) => pointInPolygon(c, u.points))) continue;
       // открытая часть крыши-террасы — под небом: потолок только там, где над ней крыша
       for (const part of roomUnderRoof(project, room).parts) {
-        const g = extrudePolygon(part, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01);
-        if (g) geos.push(g);
+        for (const p of lights.length ? cutPolygon(part, lights) : [{ outer: part, holes: [] }]) {
+          const g = extrudePolygon(p.outer, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01, p.holes);
+          if (g) geos.push(g);
+        }
       }
     }
     const geo = mergeGeometries(geos);
@@ -120,7 +129,7 @@ export const BASEBOARD_T = 0.014;
  */
 export function buildBaseboards(project, level, base) {
   const walls = project.walls.filter((w) => w.levelId === level.id && !wallType(w).glass);
-  const geos = alongRoomWalls(project, level, walls, (o) => (o.sill ?? 0) <= 0.05, BASEBOARD_T, (len) => new THREE.BoxGeometry(len, BASEBOARD_H, BASEBOARD_T), base + FLOOR_LIFT + BASEBOARD_H / 2);
+  const geos = alongRoomWalls(project, level, walls, (o) => (o.sill ?? 0) <= 0.05, BASEBOARD_T, (len) => new THREE.BoxGeometry(len, BASEBOARD_H, BASEBOARD_T), base + FLOOR_LIFT + BASEBOARD_H / 2, undefined, undefined, voidCut(project, level));
   const geo = mergeGeometries(geos);
   if (!geo) return null;
   return mesh(geo, mat('#f1eee8', { roughness: 0.45 }), null, { cast: false });
@@ -166,6 +175,7 @@ const CORNICE_GAP = 0.004;
  * с потолком. У мансарды потолок — скаты, у террасы на крыше его нет.
  */
 export function buildCornices(project, level, base) {
+  const holes = voidCut(project, project.levels[project.levels.indexOf(level) + 1]);
   const next = project.levels[project.levels.indexOf(level) + 1];
   const upper = next ? project.rooms.filter((r) => r.levelId === next.id) : [];
   const covered = (room) => roomUnderRoof(project, room).share === 1 || upper.some((u) => pointInPolygon(polygonLabelPoint(room.points), u.points));
@@ -183,7 +193,7 @@ export function buildCornices(project, level, base) {
     return flat;
   };
   const reaches = (o) => (o.sill ?? 0) + o.height > top - CORNICE - 0.02;
-  const geo = mergeGeometries(alongRoomWalls(project, level, walls, reaches, CORNICE, shape, base + top - CORNICE / 2 - CORNICE_GAP, rooms));
+  const geo = mergeGeometries(alongRoomWalls(project, level, walls, reaches, CORNICE, shape, base + top - CORNICE / 2 - CORNICE_GAP, rooms, 0.02, holes));
   if (!geo) return null;
   return mesh(geo, mat('#f6f4f0', { roughness: 0.7 }), null, { cast: false });
 }
@@ -193,7 +203,29 @@ export function buildCornices(project, level, base) {
  * @param cutsAt — (проём) => рвётся ли полоса на нём
  * @param make — (длина, сторона) => геометрия полосы вдоль X; сторона +1 / −1 — куда по Z комната
  */
-function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms = project.rooms.filter((r) => r.levelId === level.id), pad = 0.02) {
+/** Где над проёмом нет перекрытия: (точка) => пусто ли там. null — проёмов у этажа нет. */
+function voidCut(project, level) {
+  const list = level ? voidsOf(project, level.id) : [];
+  return list.length ? (p) => list.some((v) => pointInPolygon(p, v.points)) : null;
+}
+
+/** Отрезок [a, b] без мест, где skip(s) истинно. */
+function without([a, b], skip) {
+  const n = Math.max(1, Math.ceil((b - a) / 0.1));
+  const out = [];
+  let from = null;
+  for (let i = 0; i <= n; i++) {
+    const on = i < n && !skip(a + ((i + 0.5) * (b - a)) / n);
+    if (on && from === null) from = a + (i * (b - a)) / n;
+    if (!on && from !== null) {
+      out.push([from, a + (i * (b - a)) / n]);
+      from = null;
+    }
+  }
+  return out;
+}
+
+function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms = project.rooms.filter((r) => r.levelId === level.id), pad = 0.02, hole = null) {
   if (!walls.length) return [];
   const doorsOf = new Map();
   for (const o of project.openings) {
@@ -257,7 +289,9 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
       }
       if (to > from) runs.push([from, to]);
       const off = half + thickness / 2 + 0.001;
-      for (const [r0, r1] of runs) {
+      // над проёмом в перекрытии полосе не к чему прилегать
+      const solid = hole ? runs.flatMap((r) => without(r, (s) => hole({ x: a.x + dx * s + nx * (off + 0.1), y: a.y + dy * s + ny * (off + 0.1) }))) : runs;
+      for (const [r0, r1] of solid) {
         if (r1 - r0 < 0.05) continue;
         const len = r1 - r0;
         const g = make(len, ccw ? 1 : -1);
@@ -281,6 +315,10 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
 export function buildStairs(project, levelId, base) {
   const group = new THREE.Group();
   for (const s of project.stairs.filter((x) => x.levelId === levelId)) {
+    if (isEscalator(s)) {
+      group.add(buildEscalator(s, stairRise3D(project, s), base, { kind: 'stair', id: s.id }));
+      continue;
+    }
     const lay = stairLayout(s, stairRise3D(project, s));
     const style = stairStyle(s);
     const geos = [];
@@ -317,12 +355,19 @@ export function buildStairs(project, levelId, base) {
 /** Ограждение проёмов в перекрытии этого этажа над лестницами с этажа ниже. */
 export function buildStairGuards(project, levelId, base) {
   const group = new THREE.Group();
+  const upper = wallPolys(project, levelId);
+  // края проёмов в перекрытии и эскалаторов: стекло, если не выбрано другое
+  for (const g of floorGuards(project, levelId, upper)) {
+    const look = railLook(g.void || {}, { style: 'glass', height: VOID_RAIL });
+    const ref = g.void ? { kind: 'void', id: g.void.id } : { kind: 'stair', id: g.stair.id };
+    group.add(railingMesh(g.lines.map((l) => l.map((p) => ({ ...p, h: base + FLOOR_LIFT }))), Math.max(GUARD_HEIGHT, look.height), ref, look));
+  }
   const under = stairsUnder(project, levelId);
   if (!under.length) return group;
-  const upper = wallPolys(project, levelId);
+  const floor = floorAt(project, levelId);
   for (const { stair: s, lay } of under) {
     // лестница этого этажа может стоять прямо над проёмом — забор сквозь неё не ставим
-    const { guards } = stairRails(s, lay, [], upper, { blocked: stairFootprintsOverOpening(project, levelId, lay.outline) });
+    const { guards } = stairRails(s, lay, [], upper, { blocked: stairFootprintsOverOpening(project, levelId, lay.outline), floorAt: floor });
     // ограждение проёма — в стиле перил своей лестницы, не ниже 0,95 м
     const look = railLook(s);
     if (guards.length) group.add(railingMesh(guards.map((l) => l.map((p) => ({ ...p, h: base + FLOOR_LIFT }))), Math.max(GUARD_HEIGHT, look.height), { kind: 'stair', id: s.id }, look));

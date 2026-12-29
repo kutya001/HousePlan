@@ -168,7 +168,7 @@ export class CityWorld extends CollisionWorld {
     const out = super.supportAt(x, z, maxY);
     const own = this._in(x, z, (w, u, v, h) => {
       const s = w.supportAt(u, v, maxY - h);
-      return s.y > NONE ? { y: s.y + h, solid: s.solid } : null;
+      return s.y > NONE ? { ...s, y: s.y + h } : null;
     }, null);
     return own && own.y >= out.y ? own : out;
   }

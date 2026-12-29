@@ -5,6 +5,8 @@
  */
 import { createLevel, renumberLevels } from './project.js';
 import { detachTopStorey } from './operations.js';
+import { businessCenter } from './businessCenter.js';
+import { createItem } from './factories.js';
 import { B, R } from './presetBuilder.js';
 
 // ── Жилая секция: один подъезд, три квартиры на этаже ─────────────────────
@@ -338,8 +340,9 @@ function mall() {
     }
     // галерея с вестибюлем: лестницы и лифты
     b.room(i, i ? 'Галерея' : 'Галерея и вход', [[-W, -7], [W, -7], [W, 7], [7, 7], [7, D], [-7, D], [-7, 7], [-W, 7]].map(([x, y]) => ({ x, y })), 'tile');
-    b.stair(i, 'U', -16, 0, 270, { width: 3.6, length: 4.7 });
-    b.stair(i, 'U', 16, 0, 90, { width: 3.6, length: 4.7 });
+    for (const m of [-1, 1]) b.stair(i, 'U', m * 23.5, 0, m < 0 ? 270 : 90, { width: 3.6, length: 4.7 });
+    b.stair(i, 'escalator', 10.6, 0, 90, { pair: true, rise: H + 0.25 });
+    if (i) b.void(i, R(-18.5, -3.2, -4.5, 3.2));
     for (const x of [-1.1, 1.1]) b.item(i, 'lift', x, -0.2, 0, { w: 2, d: 2.2, h: H });
     for (const x of [-24, -8, 8, 24]) for (const y of [-5.6, 5.6]) b.item(i, 'column', x, y, 0, { w: 0.6, d: 0.6, h: H });
     for (const x of [-26, -10, 0, 10, 26]) b.item(i, 'ceiling_light', x, 3.8);
@@ -367,10 +370,15 @@ function mall() {
     b.out('tree', x, 21.6);
     b.out('street_lamp', x + 3, 23.6);
   }
-  return lastStorey(b, 1);
+  const p = lastStorey(b, 1);
+  p.items.push(createItem(p.levels.at(-1).id, 'atrium_roof', -11.5, 0, { w: 14.6, d: 7, h: 1.7 }));
+  return p;
 }
 
 // ── Небоскрёб ────────────────────────────────────────────────────────────
+
+/** Бизнес-центр: сам план — в businessCenter.js. */
+const atriumCenter = (o) => lastStorey(businessCenter(o), 2);
 
 function tower({ floors }) {
   const b = new B(`Небоскрёб, ${floors} этажей`, { height: 4.2, foundation: 0.15 });
@@ -465,6 +473,7 @@ export const HIGHRISE_PRESETS = [
   { id: 'brick5', group: 'tall', name: 'Кирпичная 5-этажка', description: 'Подъезды с тремя квартирами на этаже, балконы, двор со стоянкой.', params: [num('sections', 'Подъездов', 3, 1, 6), num('floors', 'Этажей', 5, 3, 5)], build: brick5 },
   { id: 'panel9', group: 'tall', name: 'Панельная 9-этажка', description: 'Лифт и лестница в каждом подъезде, остеклённые балконы, типовой этаж.', params: [num('sections', 'Подъездов', 2, 1, 6), num('floors', 'Этажей', 9, 6, 12)], build: panel9 },
   { id: 'complex', group: 'tall', name: 'Жилой комплекс', description: 'Подземная парковка с пандусом, магазины за витражом, квартиры с лоджиями выше.', params: [num('sections', 'Подъездов', 2, 1, 4), num('floors', 'Этажей', 16, 9, 25)], build: complex },
-  { id: 'mall', group: 'tall', name: 'Торговый центр', description: 'Три этажа 60×36 м: галерея, магазины, фуд-корт, лифты и широкие лестницы, стоянка.', build: mall },
+  { id: 'mall', group: 'tall', name: 'Торговый центр', description: 'Три этажа 60×36 м: галерея со вторым светом, эскалаторы, магазины, фуд-корт, лифты, стоянка.', build: mall },
+  { id: 'atrium', group: 'tall', name: 'Бизнес-центр с атриумом', description: 'Двусветный вестибюль, эскалаторы, стеклянные лифты, галереи и офисы вокруг атриума под стеклянным фонарём.', params: [num('floors', 'Этажей', 6, 4, 12)], build: atriumCenter },
   { id: 'tower', group: 'tall', name: 'Небоскрёб', description: 'Стеклянная башня: вестибюль, офисные этажи вокруг ядра с четырьмя лифтами и двумя лестницами.', params: [num('floors', 'Этажей', 40, 12, 60)], build: tower },
 ];

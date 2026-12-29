@@ -177,13 +177,9 @@ export function detectRoomAt(walls, point) {
   return faces[0].poly;
 }
 
-/**
- * «Чистая» площадь комнаты: контур по осям стен, сдвинутый внутрь на половину
- * толщины стены, которая проходит вдоль каждого ребра.
- */
-export function roomNetArea(room, walls) {
+/** Контур комнаты по внутренним граням: рёбра сдвинуты на половину толщины стены, которая вдоль них идёт. */
+export function roomNetPolygon(room, walls) {
   const pts = room.points;
-  if (pts.length < 3) return 0;
   const insets = pts.map((a, i) => {
     const b = pts[(i + 1) % pts.length];
     let best = 0;
@@ -196,6 +192,8 @@ export function roomNetArea(room, walls) {
     }
     return best;
   });
-  const inner = insetPolygon(pts, insets);
-  return polygonArea(inner);
+  return insetPolygon(pts, insets);
 }
+
+/** «Чистая» площадь комнаты — внутри стен. */
+export const roomNetArea = (room, walls) => (room.points.length < 3 ? 0 : polygonArea(roomNetPolygon(room, walls)));

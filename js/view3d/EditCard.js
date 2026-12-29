@@ -101,7 +101,7 @@ export class EditCard {
     const actions = [];
     if (one) actions.push(btn('panel', this.open ? 'Свернуть' : 'Свойства', () => this.toggle(), this.open ? 'active' : 'primary'));
     if (one && MOVABLE.has(one.kind)) actions.push(btn('hand', 'Двигать', () => this.startMove(one)));
-    if (!one || ['item', 'stair', 'roof', 'wall', 'zone'].includes(one.kind)) actions.push(btn('rotate', '90°', () => c.rotateSelection(90)));
+    if (!one || ['item', 'stair', 'roof', 'wall', 'zone', 'void'].includes(one.kind)) actions.push(btn('rotate', '90°', () => c.rotateSelection(90)));
     if (!one || one.kind !== 'opening') actions.push(btn('copy', 'Копия', () => c.duplicate()));
     if (sel.every((s) => this.view.hidden.can(s))) actions.push(btn('eyeOff', 'Скрыть', () => this.view.hidden.hide(sel)));
     actions.push(btn('trash', 'Удалить', () => c.deleteSelection(), 'danger'));

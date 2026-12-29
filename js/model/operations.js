@@ -8,7 +8,7 @@ import { uid } from '../core/ids.js';
 import { dist, projectOnSegment, polygonArea, pointInPolygon, polygonLabelPoint } from '../core/geometry.js';
 import { findFaces } from '../geometry/roomDetect.js';
 import { createWall, createRoom, createOpening, createRoof } from './factories.js';
-import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels, repeatOf, groundLevel } from './project.js';
+import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels, repeatOf, groundLevel, stretchVoids, voidsOf } from './project.js';
 import { DEFAULTS } from './defaults.js';
 import { catalogItem, isBuildingPart } from './catalog.js';
 import { JOIN_EPS, computeWallGeometry } from '../geometry/wallGeometry.js';
@@ -158,13 +158,14 @@ export function addFloorLevel(project, mode = 'exterior') {
   const at = atticIdx >= 0 ? atticIdx : project.levels.length;
   const from = project.levels[Math.max(0, at - 1)];
   const lvl = createLevel(at, { height: isBasement(from) || isAttic(from) ? DEFAULTS.levelHeight : from.height, slab: from.slab });
+  stretchVoids(project, at);
   project.levels.splice(at, 0, lvl);
   if (mode !== 'empty') copyLevelLayout(project, from.id, lvl.id, { exteriorOnly: mode === 'exterior', rooms: mode === 'all' });
   if (mode === 'exterior') for (const f of findFaces(project.walls.filter((w) => w.levelId === lvl.id))) project.rooms.push(createRoom(lvl.id, f.poly, { name: 'Комната' }));
   // крыша переезжает на новый верхний этаж (у мансарды она остаётся своей)
   if (atticIdx < 0) {
     for (const r of project.roofs) if (r.levelId === from.id) r.levelId = lvl.id;
-    for (const it of project.items) if (it.levelId === from.id && catalogItem(it.type)?.onTop) it.levelId = lvl.id;
+    for (const it of project.items) if (it.levelId === from.id && (catalogItem(it.type)?.onTop || catalogItem(it.type)?.skylight)) it.levelId = lvl.id;
   }
   renumberLevels(project);
   return lvl;
@@ -192,9 +193,9 @@ export function addTypicalLevel(project, times = 5) {
 }
 
 /** Дымоход сам идёт до кровли, мансардное окно и купол — на крыше, портик и крыльцо — у земли: копии на других этажах не нужны. */
-const onlyOnce = (c) => !!(c?.chimney || c?.roofMount || c?.onTop || (c?.category === 'arch' && c.toGround) || c?.type === 'arch_steps');
+const onlyOnce = (c) => !!(c?.chimney || c?.roofMount || c?.onTop || c?.skylight || (c?.category === 'arch' && c.toGround) || c?.type === 'arch_steps');
 /** Стоит на крыше — переезжает вместе с ней на новый верхний этаж. */
-const onRoof = (it) => !!(catalogItem(it.type)?.roofMount || catalogItem(it.type)?.onTop);
+const onRoof = (it) => !!(catalogItem(it.type)?.roofMount || catalogItem(it.type)?.onTop || catalogItem(it.type)?.skylight);
 
 /**
  * Типовой этаж оказался первым (удалили или переставили этаж под ним): первый не повторяется,
@@ -206,6 +207,7 @@ export function settleGround(project) {
   if (n < 2) return;
   delete first.repeat;
   const upper = createLevel(1, { height: first.height, slab: first.slab });
+  stretchVoids(project, project.levels.indexOf(first) + 1);
   project.levels.splice(project.levels.indexOf(first) + 1, 0, upper);
   if (n > 2) upper.repeat = n - 1;
   copyLevelAll(project, first.id, upper.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
@@ -220,11 +222,12 @@ export function detachTopStorey(project, levelId) {
   const n = repeatOf(project, level);
   if (n < 2) return null;
   const top = createLevel(0, { height: level.height, slab: level.slab });
+  stretchVoids(project, project.levels.indexOf(level) + 1);
   project.levels.splice(project.levels.indexOf(level) + 1, 0, top);
   if (n > 2) level.repeat = n - 1;
   else delete level.repeat;
   copyLevelAll(project, level.id, top.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
-  // мансардные окна стоят на крыше — и переезжают вместе с ней
+  // мансардные окна и фонари стоят на крыше — и переезжают вместе с ней
   for (const it of project.items) if (it.levelId === level.id && onRoof(it)) it.levelId = top.id;
   for (const r of project.roofs) if (r.levelId === level.id) r.levelId = top.id;
   renumberLevels(project);
@@ -238,6 +241,8 @@ function copyLevelAll(project, fromId, toId, { opening = () => true, item = () =
   for (const o of [...project.openings]) if (map.has(o.wallId) && opening(o, walls.get(o.wallId))) project.openings.push({ ...o, id: uid('open'), wallId: map.get(o.wallId) });
   for (const s of project.stairs.filter((x) => x.levelId === fromId)) project.stairs.push({ ...s, id: uid('stair'), levelId: toId });
   for (const it of project.items.filter((x) => x.levelId === fromId && item(x))) project.items.push({ ...it, id: uid('item'), levelId: toId });
+  const through = voidsOf(project, toId);
+  for (const v of voidsOf(project, fromId)) if (!through.includes(v)) project.voids.push({ ...v, id: uid('void'), levelId: toId, through: 1, points: v.points.map((p) => ({ ...p })) });
 }
 
 /** Копия стен (и при желании комнат) одного этажа на другой. */
@@ -318,7 +323,7 @@ export function collectMoveRefs(project, selection, { attach = true } = {}) {
           e.y = p.y;
         },
       );
-    } else if (ref.kind === 'room' || ref.kind === 'zone') {
+    } else if (ref.kind === 'room' || ref.kind === 'zone' || ref.kind === 'void') {
       e.points.forEach((pt, i) =>
         addRef(
           `${ref.kind}:${e.id}:${i}`,
@@ -439,9 +444,9 @@ export function duplicateEntities(project, entities, offset, targetLevelId) {
       copy.y2 += offset.y;
       copy.levelId = targetLevelId;
       wallMap.set(data.id, copy.id);
-    } else if (kind === 'room' || kind === 'zone') {
+    } else if (kind === 'room' || kind === 'zone' || kind === 'void') {
       copy.points = copy.points.map((p) => ({ x: p.x + offset.x, y: p.y + offset.y }));
-      if (kind === 'room') copy.levelId = targetLevelId;
+      if (kind !== 'zone') copy.levelId = targetLevelId;
     } else {
       copy.x += offset.x;
       copy.y += offset.y;
