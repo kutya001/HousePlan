@@ -177,6 +177,54 @@ test('прогулка по городу: карта и 3D рядом, метк�
   assert.equal(await page.evaluate(() => houseplan.city.view.walking), false);
 });
 
+test('дороги рядом — объёмные: с асфальта манекен поднимается на тротуар и сходит обратно', async () => {
+  const at = await page.evaluate(() => houseplan.city.view.focus);
+  await page.click('[data-city-mode="3d"]');
+  await settled();
+  // место у бордюра на прямом участке ближайшей улицы, где на пути ничего не стоит
+  const p = await page.evaluate(() => {
+    const { view } = houseplan.city;
+    const { roads } = view;
+    const f = view.focus;
+    const lift = (x, y) => roads.surface(x, y) - roads.ground(x, y);
+    const list = [];
+    for (const { plan } of roads.streets.values()) {
+      for (const r of plan.net.roads) {
+        if (r.type !== 'street') continue;
+        for (let s = 5; s < r.path.L - 5; s += 4) {
+          const q = r.path.at(s);
+          const on = (o) => ({ x: q.x - q.uy * o, y: q.y + q.ux * o });
+          const [a, b] = [on(r.half - 0.8), on(r.half + 0.9)];
+          if (Math.abs(lift(a.x, a.y) - 0.02) > 1e-3 || Math.abs(lift(b.x, b.y) - 0.15) > 1e-3) continue;
+          if ([...view.streets.solidsAround(b.x, b.y, 4)].length) continue;
+          list.push({ ...a, yaw: Math.atan2(-q.uy, q.ux), d: Math.hypot(a.x - f.x, a.y - f.y) });
+        }
+      }
+    }
+    const best = list.sort((u, v) => u.d - v.d)[0];
+    if (best) view.startWalk(best);
+    return best;
+  });
+  assert.ok(p, 'рядом есть улица с тротуаром');
+  await settled();
+  const height = (h) => page.waitForFunction((want) => {
+    const { view } = houseplan.city;
+    const q = view.walk.ctrl.pos;
+    return Math.abs(q.y - view.roads.ground(q.x, q.z) - want) < 0.012;
+  }, h);
+  await height(0.02);
+  await page.keyboard.down('KeyW');
+  await height(0.15);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyS');
+  await height(0.02);
+  await page.keyboard.up('KeyS');
+  await page.evaluate((f) => {
+    houseplan.city.view.walk.stop();
+    houseplan.city.view.lookAt(f.x, f.y, 160);
+  }, at);
+});
+
 test('с карты издалека обратно в 3D: квадраты вокруг догружаются сами, сбой сети не оставляет дыр', async () => {
   await page.click('[data-city-mode="3d"]');
   await settled();

@@ -21,6 +21,7 @@ import { convexHull, insetPolygon, toWorld } from '../../core/geometry.js';
 import { CityMaterials } from './facades.js';
 import { CityTerrain } from './CityTerrain.js';
 import { CityInterior } from './CityInterior.js';
+import { CityRoads } from './CityRoads.js';
 import { CityStreets } from './CityStreets.js';
 import { CityWalk } from './CityWalk.js';
 import { CityEntries } from '../../model/cityEntries.js';
@@ -28,21 +29,37 @@ import { Pace } from '../pace.js';
 import { Sky } from '../sky.js';
 
 const GRID = 25; // м: шаг сетки земли
-const BUDGET = 6; // мс на кадр: город вокруг строится понемногу; на медленной машине — до четверти кадра
+const BUDGET = 6; // мс на кадр: город вокруг строится понемногу; на медленной машине — до четверти кадра, в полёте — до восьмой
 const TREE_TRIS = 1; // подробность кроны (икосаэдр)
 const EXPOSURE = 1.05;
 const WARM = new THREE.Color('#ffdcae'); // свет ламп в доме ночью
 const HIGH_EYE = 6000; // м: с такой высоты отдельных домов не видно — хватает общего вида
 /**
  * Дальность, м: near — дома с цоколем и парапетом, mid — простые дома, trees — деревья;
- * ground — точек в рисунке земли на кусок 500 м: вблизи, поодаль, вдали.
+ * ground — точек в рисунке земли на кусок 500 м: вблизи, поодаль, вдали. Дороги рядом — объёмные (CityRoads),
+ * рисунок 2048² давал рывок 40–90 мс при загрузке в видеокарту и нужен только на «Красиво».
  */
 const REACH = {
   low: { near: 250, mid: 1000, trees: 200, details: 130, ground: [512, 256, 128] },
   coarse: { near: 300, mid: 1300, trees: 300, details: 200, ground: [1024, 512, 256] },
-  medium: { near: 600, mid: 2600, trees: 600, details: 380, ground: [2048, 1024, 512] },
+  medium: { near: 600, mid: 2600, trees: 600, details: 380, ground: [1024, 512, 256] },
   high: { near: 900, mid: 3600, trees: 900, details: 450, ground: [2048, 1024, 512] },
 };
+
+/**
+ * Фактура земли: у зелени — травинки, выгоревшие и сочные пятна, у асфальта и дворов — зерно. Рисунок общий
+ * с дорогами, лежит по метрам города; вдали мельчает до ровного цвета сам (уменьшенные копии рисунка).
+ */
+const LAND_GRAIN = `#include <map_fragment>
+vec3 land = diffuseColor.rgb;
+float green = smoothstep(0.0, 0.05, land.g - max(land.r, land.b));
+float pond = smoothstep(0.02, 0.1, land.b - land.r);
+vec4 fine = texture2D(grain, vPit / 2.3);
+vec4 wide = texture2D(grain, vPit / 61.0);
+float tuft = fine.b * 0.6 + texture2D(grain, vPit / 9.7).b * 0.4;
+vec3 lawn = land * (0.5 + tuft * 0.95) * mix(vec3(1.08, 1.0, 0.86), vec3(0.9, 1.02, 0.94), smoothstep(0.3, 0.7, wide.a));
+vec3 stone = land * (0.8 + fine.r * 0.28 + (wide.a - 0.5) * 0.22);
+diffuseColor.rgb = mix(mix(stone, lawn, green), land, pond);`;
 
 /** Одна геометрия из списка треугольников нескольких зданий. */
 function geometryOf(list) {
@@ -120,6 +137,7 @@ export class CityView3D {
     this.sun.shadow.bias = -0.0005;
     this.scene.add(this.hemi, this.sun, this.sun.target);
     this.materials = new CityMaterials(this.low ? 2 : Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+    this.roads = new CityRoads(this); // асфальт, бордюры, тротуары, разметка
     this.root = new THREE.Group();
     this.terrain = new CityTerrain(doc.meta, this.ground, { low: this.low || coarse });
     this.scene.add(this.root, this.terrain.group);
@@ -201,6 +219,7 @@ export class CityView3D {
         if (px > q.px || px < q.px / 2 || q.rev !== t.tile.rev) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
         if (q.trees && dq > R.trees * 1.5) this._dropTrees(t, q);
         else if ((!q.trees || q.treesRev !== t.tile.rev) && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
+        for (const { c, d: dc } of this.roads.around(q, x, y)) if (this.roads.want(t, c, dc)) jobs.push({ id: `${key} дороги ${c.key}`, key, d: dc + 60, run: () => this.roads.job(t, q, c) });
         if (this.streets.want(t, q, dq)) jobs.push({ id: `${key} улицы ${i}`, key, d: dq + 120, run: () => this.streets.job(t, q) });
       });
     }
@@ -238,7 +257,9 @@ export class CityView3D {
   /** Кусочек работы за кадр. */
   _work() {
     if (this.settled) return;
-    const end = performance.now() + Math.max(BUDGET, Math.min(60, (this._frame || 0) * 0.25));
+    // пока летим, кадр важнее: стоим — строим быстрее
+    const [share, most] = this._rest < 4 ? [0.12, 16] : [0.25, 60];
+    const end = performance.now() + Math.max(BUDGET, Math.min(most, (this._frame || 0) * share));
     do {
       this._job ||= this._next();
       if (!this._job) break;
@@ -289,6 +310,8 @@ export class CityView3D {
     for (const q of t.quarters) {
       this._dropTrees(t, q);
       this.streets.drop(t, q);
+      this.roads.dropAll(t, q);
+      q.fresh?.dispose();
       q.mesh.material.map?.dispose();
       q.mesh.material.dispose();
     }
@@ -322,6 +345,12 @@ export class CityView3D {
     map.anisotropy = this.materials.aniso;
     // рисунок уже в видеопамяти — холст в памяти браузера больше не нужен
     map.onUpdate = () => (canvas.width = canvas.height = 1);
+    // в видеопамять — отдельным шагом: несколько рисунков в одном кадре — рывок
+    q.fresh?.dispose(); // прежний заход бросили на полпути
+    q.fresh = map;
+    this.renderer.initTexture(map);
+    yield;
+    q.fresh = null;
     q.mesh.material.map?.dispose();
     q.mesh.material.map = map;
     q.px = px;
@@ -362,12 +391,12 @@ export class CityView3D {
   /** Земля с вырезом под подвал открытого дома: иначе она перекрывала бы лестницу вниз. */
   _pitted(material) {
     material.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, this.pit);
+      Object.assign(s.uniforms, this.pit, { grain: { value: this.roads.grain } });
       s.vertexShader = `varying vec2 vPit;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPit = (modelMatrix * vec4(position, 1.0)).xz;');
-      s.fragmentShader = `uniform vec4 pitBox;\nuniform vec2 pitDir;\nvarying vec2 vPit;\n${s.fragmentShader}`.replace(
+      s.fragmentShader = `uniform vec4 pitBox;\nuniform vec2 pitDir;\nuniform sampler2D grain;\nvarying vec2 vPit;\n${s.fragmentShader}`.replace(
         'void main() {',
         'void main() {\nvec2 pq = vPit - pitBox.xy;\nif (abs(dot(pq, pitDir)) < pitBox.z && abs(dot(pq, vec2(-pitDir.y, pitDir.x))) < pitBox.w) discard;',
-      );
+      ).replace('#include <map_fragment>', LAND_GRAIN);
     };
     material.customProgramCacheKey = () => 'city-pit';
     return material;
@@ -553,6 +582,7 @@ export class CityView3D {
     for (const map of [this.details, this.houses]) for (const [id, v] of map) if (keys.has(v.tile) && !this.doc.byId.has(id)) this._remove(map, id);
     for (const k of keys) this._shells(k);
     this.streets.touch(keys);
+    this.roads.touch(keys);
     this.sync();
     this.walk.world?.reset();
     this._detailsAt = null;
@@ -572,6 +602,7 @@ export class CityView3D {
         this._remove(this.details, b.id); // балконы прежнего здания
         this.root.add(entry.mesh);
         this._shells(b.tile);
+        this.roads.touch([b.tile]);
         this.streets.touch([b.tile]); // дом бывает шире прежнего здания: заборы и машины — вокруг него
         this.sync();
         this.walk.world?.reset();
@@ -779,8 +810,10 @@ export class CityView3D {
     const t = new THREE.Vector3(f.x, this.ground(f.x, f.y), f.y);
     const r = Math.min(700, Math.max(90, f.dist * 0.9));
     const last = this._shadowAt;
-    if (!this._shadowDirty && last && Math.hypot(last.x - t.x, last.z - t.z) < r * 0.2 && Math.abs(last.r - r) < r * 0.25) return;
-    this._shadowAt = { x: t.x, z: t.z, r };
+    const near = last && Math.hypot(last.x - t.x, last.z - t.z) < r * 0.2 && Math.abs(last.r - r) < r * 0.25;
+    // город вокруг ещё строится: тень новых домов — раз в четверть секунды, а не на каждый кусок
+    if (near && (!this._shadowDirty || (!this.settled && now - last.at < 250))) return;
+    this._shadowAt = { x: t.x, z: t.z, r, at: now };
     this._shadowDirty = false;
     const cam = this.sun.shadow.camera;
     Object.assign(cam, { left: -r, right: r, top: r, bottom: -r, near: 10, far: 2200 });
@@ -837,6 +870,9 @@ export class CityView3D {
     if (!this.walking) this._hold();
     this.interior.update(this._frame ? Math.min(0.05, this._frame / 1000) : 0.016);
     this._adaptEye();
+    // сколько кадров подряд взгляд стоит на месте
+    this._rest = this._eye?.equals(eye) ? (this._rest || 0) + 1 : 0;
+    this._eye = eye.clone();
     const f = this.focus;
     const near = this.walking ? (this.walk.within ? 0.08 : this.walk.flying ? 0.4 : 0.15) : Math.min(20, Math.max(0.5, f.dist * 0.02));
     if (Math.abs(near - this.camera.near) / this.camera.near > 0.15) {
@@ -986,6 +1022,7 @@ export class CityView3D {
     this._offPhoto();
     this.materials.dispose();
     this.streets.dispose();
+    this.roads.dispose();
     // отвязать общие материалы и рисунки от этого рендерера, иначе они держат его в памяти;
     // редактор при следующем кадре загрузит их себе заново
     for (const m of this.shared) {

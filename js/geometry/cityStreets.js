@@ -392,9 +392,15 @@ function* roadside({ roads, flats, houses, place, inside }) {
         const q = path.at(s);
         const id = `${Math.round(q.x * 2)}:${Math.round(q.y * 2)}:${side}`;
         if (!inside(q) || cityHash(id) > share) continue;
+        if (!yard) {
+          // на изгибе машина вылезла бы с края дороги
+          const [f, e] = [path.at(Math.max(0, s - 2.5)), path.at(Math.min(path.L, s + 2.5))];
+          if (f.ux * e.ux + f.uy * e.uy < 0.998) continue;
+        }
         if (yard && !rows.some((b) => Math.hypot(b.x - q.x, b.y - q.y) < 45 + b.rect.w / 2)) continue;
-        const at = road.width / 2 + 0.16 + STREET_ITEMS.car.d / 2;
-        place('car', q.x - q.uy * side * at, q.y + q.ux * side * at, degrees(q.ux, q.uy) + (side > 0 ? 0 : 180), need);
+        // у жилой улицы сбоку бордюр и тротуар: машина стоит на асфальте вдоль него
+        const at = yard ? road.width / 2 + 0.16 + STREET_ITEMS.car.d / 2 : road.width / 2 - 0.25 - STREET_ITEMS.car.d / 2;
+        place('car', q.x - q.uy * side * at, q.y + q.ux * side * at, degrees(q.ux, q.uy) + (side > 0 ? 0 : 180), yard ? need : { ...need, drive: 4, walk: 1 }, { skip: yard ? null : road });
       }
     }
     if (++n % 20 === 0) yield;

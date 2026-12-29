@@ -91,6 +91,7 @@ export class CityStreets {
         mesh.computeBoundingSphere();
         mesh.castShadow = level.shade && !glow && SHADED.has(kind);
         mesh.receiveShadow = !glow;
+        mesh.userData.items = list;
         meshes.push(mesh);
       }
       yield;
@@ -111,21 +112,41 @@ export class CityStreets {
       meshes.push(mesh);
       yield;
     }
-    const solids = [...items.flatMap((it) => stand(itemSolids(it), city.ground(it.x, it.y))), ...plan.panels.flatMap((p) => stand([panelSolid(p)], (city.ground(p.a.x, p.a.y) + city.ground(p.b.x, p.b.y)) / 2))];
     this.drop(t, q);
     for (const mesh of meshes) {
       mesh.raycast = () => {}; // клик — по зданию за машиной, а не по ней
       t.group.add(mesh);
     }
-    this.quarters.set(q, { stamp, meshes, solids });
+    this.quarters.set(q, { stamp, meshes, items, panels: plan.panels, solids: this._solids(items, plan.panels) });
     city.walk.world?.reset();
     city.redraw();
+  }
+
+  _solids(items, panels) {
+    const { ground } = this.city;
+    return [...items.flatMap((it) => stand(itemSolids(it), this.city.roads.surface(it.x, it.y))), ...panels.flatMap((p) => stand([panelSolid(p)], (ground(p.a.x, p.a.y) + ground(p.b.x, p.b.y)) / 2))];
+  }
+
+  /** Под кусок c легли дороги: поднять предметы на тротуар. */
+  settle(c) {
+    const inside = (p) => p.x >= c.x && p.y >= c.y && p.x < c.x + c.size && p.y < c.y + c.size;
+    for (const [q, now] of this.quarters) {
+      if (!inside({ x: Math.max(q.x, c.x), y: Math.max(q.y, c.y) }) || c.x >= q.x + q.size || c.y >= q.y + q.size) continue;
+      const m = new THREE.Matrix4();
+      for (const mesh of now.meshes) {
+        mesh.userData.items?.forEach((it, i) => inside(it) && mesh.setMatrixAt(i, this._pose(it, m)));
+        if (mesh.instanceMatrix) mesh.instanceMatrix.needsUpdate = true;
+      }
+      now.solids = this._solids(now.items, now.panels);
+      this.city.walk.world?.reset();
+      this.city.redraw();
+    }
   }
 
   /** Где стоит предмет; машина — вдоль склона. */
   _pose(it, m) {
     const a = (it.angle * Math.PI) / 180;
-    const h = this.ground(it.x, it.y);
+    const h = this.city.roads.surface(it.x, it.y);
     const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a);
     if (it.kind === 'car') {
       const g = this.ground;

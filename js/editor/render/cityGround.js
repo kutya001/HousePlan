@@ -1,15 +1,18 @@
 /**
  * Земля города: газоны, дворы, вода, дороги с разметкой. Один и тот же рисунок — на карте
- * и на земле в 3D (текстурой, поэтому слои не мерцают). Холст уже настроен на метры города.
+ * и на земле в 3D (текстурой, поэтому слои не мерцают). Рядом с камерой поверх него лежат объёмные дороги
+ * (geometry/cityRoads.js) — ширина и тон здесь те же, чтобы переход был незаметен.
+ * Холст уже настроен на метры города.
  */
 import { minRect } from '../../model/city.js';
+import { BIG, LOCAL, WALKS, walkWidth } from '../../geometry/cityRoadNet.js';
 
 const AREA = { field: '#a9a87c', yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691', quarter: '#a9b08e' };
 export const GROUND = '#9aa582';
-const ASPHALT = '#7a7975';
+const ASPHALT = '#82807b';
+const STREET = { big: '#6f6e6b', local: '#777572' };
 const WALK = '#c3bfb5';
-const WALKS = new Set(['footway', 'path', 'cycleway', 'steps', 'pedestrian', 'track']);
-const CURBED = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street']);
+const CURBED = new Set([...BIG, ...LOCAL]);
 
 function trace(ctx, points, close = false) {
   ctx.beginPath();
@@ -138,15 +141,16 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
     ctx.strokeStyle = color;
     for (const r of tile.roads) {
       if (!test(r)) continue;
-      ctx.lineWidth = r.width + extra;
+      ctx.lineWidth = r.width + (extra.call ? extra(r) : extra);
       line(ctx, r, part);
     }
   };
   const walk = (r) => WALKS.has(r.cls);
   if (pixel < 2) pass(walk, WALK, 0);
-  if (pixel < 1) pass((r) => CURBED.has(r.cls), '#cfccc4', 3.4); // тротуары вдоль улиц
+  if (pixel < 1) pass((r) => CURBED.has(r.cls), '#cfccc4', (r) => walkWidth(r.cls) * 2); // тротуары вдоль улиц
   if (pixel < 2.5) pass((r) => !walk(r) && !CURBED.has(r.cls), ASPHALT, 0);
-  pass((r) => CURBED.has(r.cls), ASPHALT, Math.max(0, pixel * 0.8));
+  pass((r) => LOCAL.has(r.cls), STREET.local, Math.max(0, pixel * 0.8));
+  pass((r) => BIG.has(r.cls), STREET.big, Math.max(0, pixel * 0.8));
   if (pixel < 0.8) {
     ctx.strokeStyle = 'rgba(255,255,255,0.85)';
     ctx.lineCap = 'butt';
