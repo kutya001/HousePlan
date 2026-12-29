@@ -75,7 +75,7 @@ export const SYMBOLS_TOWER = {
     ctx.stroke();
     ctx.setLineDash?.([]);
   },
-  podium(ctx, w, d, color, item) {
+  podium(ctx, w, d, color, prop, item) {
     ctx.beginPath();
     ctx.rect(-w / 2, -d / 2, w, d);
     ctx.fill();

@@ -223,3 +223,25 @@ test('подсветка выделения не ломает материал �
   assert.equal(highlighted(plain), plain);
   assert.ok(highlighted(new THREE.MeshStandardMaterial()).emissive.getHex());
 });
+
+test('купол и зенитный фонарь из «Архитектуры» над проёмом: стоят на верху стен, замечаний и поломок нет', () => {
+  for (const type of ['arch_dome', 'arch_skylight']) {
+    const p = buildHousePreset('atrium', { floors: 5 });
+    const top = p.levels.at(-1);
+    const it = p.items.find((i) => i.type === 'atrium_roof');
+    Object.assign(it, { type, w: 6, d: 6, h: 2.5 });
+    it.levelId = top.id;
+    assert.ok(itemElevation(p, it) >= top.height, type);
+    assert.deepEqual(checkProject(p).filter((i) => i.refs?.some((r) => r.id === it.id)), [], type);
+    const root = buildScene(p, { activeLevelId: top.id, roofs: true, furniture: true, textures: false, layers: {}, edges: false });
+    const seen = [];
+    root.traverse((o) => o.userData.ref?.id === it.id && seen.push(o));
+    assert.ok(seen.length, type);
+    const world = new CollisionWorld(p);
+    const v = p.voids[0];
+    const y = levelElevation(p, v.levelId);
+    assert.ok(world.supportAt(0, 0, y + 0.3).y < y - 1, `${type}: проём остался открыт`);
+    const back = importProject(toExchange(p)).project;
+    assert.ok(back.items.some((i) => i.type === type) && back.voids.length === p.voids.length);
+  }
+});

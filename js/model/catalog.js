@@ -12,6 +12,8 @@
 import { CATALOG_HOME } from './catalogHome.js';
 import { CATALOG_YARD } from './catalogYard.js';
 import { CATALOG_TOWER } from './catalogTower.js';
+import { CATALOG_ARCH } from './catalogArch.js';
+import { CATALOG_MONUMENTS } from './catalogMonuments.js';
 
 export const CATEGORIES = [
   { id: 'living', name: 'Гостиная' },
@@ -23,8 +25,10 @@ export const CATEGORIES = [
   { id: 'leisure', name: 'Спорт и досуг' },
   { id: 'other', name: 'Разное' },
   { id: 'structure', name: 'Конструкции' },
+  { id: 'arch', name: 'Архитектура' },
   { id: 'mep', name: 'Инженерия' },
   { id: 'outdoor', name: 'Участок' },
+  { id: 'monument', name: 'Город и памятники' },
 ];
 
 export const CATALOG = [
@@ -187,6 +191,8 @@ export const CATALOG = [
   ...CATALOG_HOME,
   ...CATALOG_YARD,
   ...CATALOG_TOWER,
+  ...CATALOG_ARCH,
+  ...CATALOG_MONUMENTS,
 ];
 
 const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));
@@ -194,6 +200,9 @@ const BY_TYPE = new Map(CATALOG.map((c) => [c.type, c]));
 export function catalogItem(type) {
   return BY_TYPE.get(type) || null;
 }
+
+/** Часть здания, а не мебель: конструкции и архитектурные элементы. Не прячется со слоем мебели. */
+export const isBuildingPart = (type) => ['structure', 'arch'].includes(BY_TYPE.get(type)?.category);
 
 /** Виды одного предмета (козырьки, навесы, ограждения, ворота): { type: название } или null. */
 export function familyOptions(type) {

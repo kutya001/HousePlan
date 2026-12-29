@@ -13,6 +13,7 @@ import { CollisionWorld } from '../../js/view3d/character/CollisionWorld.js';
 import { CharacterController } from '../../js/view3d/character/CharacterController.js';
 import { CityWorld } from '../../js/view3d/city/CityWorld.js';
 import { CityInterior } from '../../js/view3d/city/CityInterior.js';
+import { buildScene } from '../../js/view3d/SceneBuilder.js';
 import { importProject } from '../../js/io/exchange.js';
 import { pointInPolygon, polygonArea } from '../../js/core/geometry.js';
 
@@ -389,4 +390,22 @@ test('эскалатор в торговом центре города везё�
   const got = [ride(-1), ride(1)].sort((p, q) => p - q);
   assert.ok(near2(got[1], up), `наверх: ${got[1]} из ${up}`);
   assert.ok(near2(got[0], 0), `вторая дорожка идёт вниз: ${got[0]}`);
+});
+
+test('атриум в здании необычной формы: круглом, крестом, со стилобатом и витражом — собирается, проём внутри стен', () => {
+  const b = doc.views('0_0').filter(real).find((x) => ['retail', 'office'].includes(x.use || buildingUse(x)) && x.area >= 2000 && x.floors > 1 && open(x).project.voids.length);
+  assert.ok(b);
+  let halls = 0;
+  for (const form of [{ plan: 'round' }, { plan: 'cross' }, { plan: 'soft', radius: 8 }, { body: 'twist' }, { body: 'taper', podium: 2, inset: 6 }, { body: 'twins' }]) {
+    assert.ok(doc.edit(b.id, { form, glass: { step: 1.5 }, floors: 8 }) !== false);
+    const v = doc.view(b.id);
+    const a = open(v);
+    assert.doesNotMatch(JSON.stringify([a.project.voids, a.project.rooms, a.project.stairs, a.project.items]), /null,"y|NaN|:null,"x/, JSON.stringify(form));
+    const local = v.points.map((q) => ({ x: q.x - a.origin.x, y: q.y - a.origin.y }));
+    for (const x of a.project.voids) for (const p of x.points) assert.ok(pointInPolygon(p, local), `${JSON.stringify(form)}: проём за стеной`);
+    halls += a.project.voids.length > 0;
+    buildScene({ ...a.project, items: a.project.items.filter((i) => i.type === 'lift') }, { activeLevelId: a.project.levels[0].id, roofs: true, furniture: true, textures: false, layers: {}, edges: false, bare: true });
+  }
+  assert.ok(halls >= 2, `с атриумом ${halls}`);
+  doc.edit(b.id, { form: null, glass: null, floors: null });
 });

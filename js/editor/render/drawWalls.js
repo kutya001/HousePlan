@@ -4,7 +4,9 @@
  */
 import { THEME } from './theme.js';
 import { wallPiecesPlan } from '../../geometry/wallGeometry.js';
-import { wallType } from '../../model/wallTypes.js';
+import { isBearing, wallType } from '../../model/wallTypes.js';
+import { catalogItem } from '../../model/catalog.js';
+import { itemSolids } from '../../geometry/itemSolids.js';
 import { bboxOf } from '../../core/geometry.js';
 
 export function openingsByWall(project) {
@@ -21,9 +23,10 @@ export function drawWalls(ctx, r) {
   const pieces = [];
   for (const g of r.geoms.values()) {
     for (const poly of wallPiecesPlan(g, byWall.get(g.wall.id) || [])) {
-      pieces.push({ poly, kind: g.wall.kind, id: g.wall.id, hatch: wallType(g.wall).hatch, d: g.d });
+      pieces.push({ poly, kind: g.wall.kind, id: g.wall.id, hatch: wallType(g.wall).hatch, bearing: isBearing(g.wall), d: g.d });
     }
   }
+  const show = !!r.state.settings.bearing; // несущие — красным, перегородки — бледно
   ctx.save();
   ctx.lineJoin = 'miter';
   ctx.lineWidth = r.px(2.4);
@@ -34,7 +37,7 @@ export function drawWalls(ctx, r) {
   }
   for (const p of pieces) {
     r.path(ctx, p.poly);
-    ctx.fillStyle = p.hatch === 'glass' ? 'rgba(120, 185, 215, 0.55)' : p.kind === 'exterior' ? THEME.wallExt : THEME.wallInt;
+    ctx.fillStyle = show ? (p.bearing ? THEME.bearing : THEME.ghost) : p.hatch === 'glass' ? 'rgba(120, 185, 215, 0.55)' : p.kind === 'exterior' ? THEME.wallExt : THEME.wallInt;
     ctx.fill();
   }
   // материал стены — штриховкой: кирпич — наклонная, дерево — вдоль стены, каркас — крест-накрест
@@ -43,6 +46,7 @@ export function drawWalls(ctx, r) {
     ctx.lineWidth = r.px(1);
     for (const p of pieces) if (p.hatch === 'brick' || p.hatch === 'wood' || p.hatch === 'frame') hatch(ctx, r, p);
   }
+  if (show) drawBearingItems(ctx, r);
   const hover = r.state.hover;
   if (hover?.kind === 'wall' && !r.state.isSelected('wall', hover.id)) {
     ctx.fillStyle = THEME.hover;
@@ -52,6 +56,18 @@ export function drawWalls(ctx, r) {
     }
   }
   ctx.restore();
+}
+
+/** Колонны, опоры арок и контрфорсы тоже несут — в этом виде они того же цвета. */
+function drawBearingItems(ctx, r) {
+  ctx.fillStyle = THEME.bearing;
+  for (const it of r.project.items) {
+    if (it.levelId !== r.state.activeLevelId || !catalogItem(it.type)?.bearing) continue;
+    for (const s of itemSolids(it) || []) if (!s.walk && s.y0 < 1) {
+      r.path(ctx, s.poly);
+      ctx.fill();
+    }
+  }
 }
 
 function hatch(ctx, r, p) {

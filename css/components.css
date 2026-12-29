@@ -2525,3 +2525,33 @@ body.has-selection .walk-keys {
   flex: 1 1 auto;
   max-width: 100%;
 }
+
+/* окна «Стена дугой» и «Сетка колонн» */
+.shape-dialog {
+  display: grid;
+  gap: 12px;
+}
+.shape-pic {
+  width: 100%;
+  height: 150px;
+  color: var(--accent-ink);
+}
+.shape-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.shape-row output {
+  min-width: 64px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.shape-row select {
+  grid-column: 2 / -1;
+}
+.shape-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

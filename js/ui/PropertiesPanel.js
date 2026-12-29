@@ -9,6 +9,8 @@ import { renderForm } from './Form.js';
 import { SCHEMAS, LEVEL_SCHEMA, PROJECT_SCHEMA } from '../model/schemas.js';
 import { getEntity, getLevel, KIND_LABEL, SITE_LEVEL } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
+import { propsKey } from '../model/itemProps.js';
+import { openArcDialog, openGridDialog } from './ShapeDialogs.js';
 import { OPENING_KINDS } from '../model/defaults.js';
 import { fmtLenShort } from '../core/format.js';
 
@@ -125,7 +127,7 @@ export class PropertiesPanel {
 
   /** Картинка в свойствах — заново, только если изменился вид предмета. */
   _syncThumb(it) {
-    const key = [it.type, it.w, it.d, it.h, it.color].join('|');
+    const key = [it.type, it.w, it.d, it.h, it.color, propsKey(it)].join('|');
     if (!this.thumbBox || key === this.thumbKey) return;
     this.thumbKey = key;
     this.thumbBox.replaceChildren(itemThumb(it, 'item-look-img'));
@@ -149,6 +151,7 @@ export class PropertiesPanel {
       list.push(btn('image', 'Своё фото: пол и стены', () => openMaterials(this.app, ref.id)));
       list.push(btn('wall', 'Разделить пополам', () => c.splitRoom(ref.id)));
     } else if (ref.kind !== 'site') {
+      if (ref.kind === 'wall') list.push(btn('arch', 'Дугой…', () => openArcDialog(this.app, ref.id)));
       list.push(btn('copy', 'Копия', () => c.duplicate()));
       if (['item', 'stair', 'roof', 'wall', 'room', 'zone', 'void'].includes(ref.kind)) list.push(btn('rotate', '90°', () => c.rotateSelection(90)));
     }
@@ -230,6 +233,7 @@ export class PropertiesPanel {
         { class: 'panel-actions' },
         h('button', { class: 'btn btn-small', onclick: () => app.commands.autoRooms() }, icon('room', 16), 'Найти комнаты'),
         h('button', { class: 'btn btn-small', onclick: () => app.editor.setTool('roof') }, icon('roof', 16), 'Крыша'),
+        h('button', { class: 'btn btn-small', 'data-tip': 'Колонны с шагом и балки по осям этажа', onclick: () => openGridDialog(app) }, icon('grid', 16), 'Колонны'),
         this._aiButton({ levelId }, 'Запрос ИИ по этажу'),
       ),
       h('div', { class: 'panel-head panel-head-sub' }, h('h3', {}, 'Проект')),

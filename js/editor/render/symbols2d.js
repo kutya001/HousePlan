@@ -6,6 +6,9 @@
 import { SYMBOLS_HOME } from '../../model/catalogHome.js';
 import { SYMBOLS_YARD } from '../../model/catalogYard.js';
 import { SYMBOLS_TOWER } from '../../model/catalogTower.js';
+import { SYMBOLS_ARCH } from '../../model/catalogArch.js';
+import { SYMBOLS_MONUMENTS } from '../../model/catalogMonuments.js';
+import { itemProp } from '../../model/itemProps.js';
 import { catalogItem } from '../../model/catalog.js';
 import { THEME, tint, shade, itemFill } from './theme.js';
 import { MEP_SYMBOLS, drawMepSymbol } from './symbolsMep.js';
@@ -1046,7 +1049,7 @@ Object.assign(SYMBOLS, {
   },
 });
 
-Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD, SYMBOLS_TOWER);
+Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD, SYMBOLS_TOWER, SYMBOLS_ARCH, SYMBOLS_MONUMENTS);
 
 function bed(ctx, w, d, pillows) {
   ctx.beginPath();
@@ -1094,7 +1097,7 @@ export function drawItemSymbol(ctx, item, lineWidth, { alpha = 1, px = null } = 
   ctx.strokeStyle = THEME.itemStroke;
   // у видов одного предмета (навесы, козырьки, ограждения, ворота) значок общий
   const fn = SYMBOLS[item.type] || SYMBOLS[catalogItem(item.type)?.family] || SYMBOLS.box;
-  fn(ctx, item.w, item.d, item.color || '#8dbb6e', item);
+  fn(ctx, item.w, item.d, item.color || '#8dbb6e', (key) => itemProp(item, key), item);
   ctx.restore();
 }
 

@@ -39,8 +39,9 @@ import { RAILINGS } from '../geometry/stairRails.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { siteGeo } from '../geometry/sun.js';
 import { wallLength } from './operations.js';
-import { WALL_TYPES, wallTypeGroups, wallTypeId, wallType, finishOptions, wallSideFinish } from './wallTypes.js';
+import { WALL_TYPES, isBearing, wallTypeGroups, wallTypeId, wallType, finishOptions, wallSideFinish } from './wallTypes.js';
 import { computeWallGeometry } from '../geometry/wallGeometry.js';
+import { propFields } from './itemProps.js';
 import { wallSides, sideLabel } from '../geometry/wallSides.js';
 
 const isMark = (i) => !!catalogItem(i.type)?.heightMark;
@@ -182,6 +183,7 @@ export const SCHEMAS = {
       },
       hint: 'Конец стены сдвигается, начало остаётся на месте',
     },
+    readonly('Роль', (w) => `${w.kind === 'exterior' ? 'наружная' : 'внутренняя'}, ${isBearing(w) ? 'несущая — держит перекрытие и крышу' : 'не несущая (перегородка)'}`),
     {
       type: 'select',
       label: 'Тип стены',
@@ -338,6 +340,7 @@ export const SCHEMAS = {
     { type: 'select', label: 'Направление', options: ESCALATOR_DIRS, get: (i) => i.dir || 'up', set: (i, v) => (i.dir = v), visible: isMovingWalk, bulk: true },
     { type: 'checkbox', label: 'Парный: туда и обратно', get: (i) => !!i.pair, set: (i, v) => ((i.pair = v), (i.w = v ? 3.2 : 1.6)), visible: isMovingWalk, rebuild: true },
     { type: 'select', label: 'Подъём на подиум', options: PODIUM_EDGES, get: (i) => podiumEdge(i), set: (i, v) => (i.edge = v), visible: isPodium, bulk: true },
+    ...propFields(),
     num('ground', 'Высота земли', {
       min: -10,
       max: 10,
@@ -352,7 +355,7 @@ export const SCHEMAS = {
     { ...rotation, visible: notMark },
     posX,
     posY,
-    num('elevation', 'Над полом', { min: 0, max: 5, visible: (i) => notMark(i) && !catalogItem(i.type)?.ceiling && !catalogItem(i.type)?.roofMount }),
+    num('elevation', (i) => (catalogItem(i.type)?.onTop ? 'Над верхом стен' : 'Над полом'), { min: 0, max: 40, visible: (i) => notMark(i) && !catalogItem(i.type)?.ceiling && !catalogItem(i.type)?.roofMount }),
     { ...readonly('Высота', () => 'под потолком'), visible: (i) => !!catalogItem(i.type)?.ceiling },
     {
       ...readonly('Положение', (i, p) => {
@@ -384,6 +387,15 @@ export const SCHEMAS = {
     num('overhang', 'Свес', { min: 0, max: 2, bulk: true }),
     num('parapet', 'Парапет', { min: 0, max: 1.5, step: 0.05, hint: 'Бортик по краю плоской крыши; 0 — без парапета', get: (r) => r.parapet ?? 0, visible: (r) => r.type === 'flat' }),
     { ...check('gutters', 'Водостоки'), visible: (r) => r.type !== 'flat', bulk: true },
+    {
+      type: 'select',
+      label: 'Форма в плане',
+      options: { contour: 'По контуру дома', rect: 'Прямоугольник' },
+      hint: 'По контуру — скат от каждой стены круглого или гранёного дома. Вернуть её после прямоугольника можно кнопкой «Крыша по контуру»',
+      get: (r) => (r.contour ? 'contour' : 'rect'),
+      set: (r, v) => v === 'rect' && delete r.contour,
+      visible: (r) => !!r.contour,
+    },
     num('w', 'Ширина (вдоль конька)', { min: 1, max: 60 }),
     num('d', 'Глубина', { min: 1, max: 60 }),
     rotation,

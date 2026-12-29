@@ -21,6 +21,7 @@ const SIT = {
   sofa: { h: 0.45, z: 0.1, inset: 0.45 },
   sofa_corner: { h: 0.45, z: null, inset: 0.6 },
   bench: { h: 0.45, z: 0.02, inset: 0.3 },
+  mon_bench: { h: 0.46, z: 0.06, inset: 0.3 },
   bar_stool: { h: 0.75, z: 0 },
   pouf: { h: null, z: 0 },
   hall_bench: { h: null, z: 0, inset: 0.25 },
@@ -44,6 +45,7 @@ const LIE = {
   sunbed: { along: 'y', top: 0.37, inset: 0.3 },
   sofa_corner: { along: 'x', top: 0.47 },
   bench: { along: 'x', top: 0.45 },
+  mon_bench: { along: 'x', top: 0.47 },
 };
 
 function yawOf(item, dir = { x: 0, y: 1 }) {

@@ -10,11 +10,15 @@
  * Контуры — дециметры от угла квадрата: первая точка целиком, дальше приращения.
  * Координаты города, как и плана: x — на восток, y — на юг, метры от центра города.
  *
- * Файлы карты не меняются. Правки — отдельно, { id здания: { floors, kind, look, color, name, house, turn } },
+ * Файлы карты не меняются. Правки — отдельно, { id здания: { floors, kind, look, color, name, house, turn, form, glass, parts, front } },
+ * где form — форма здания (geometry/cityForms.js), glass — витраж { tint, step, frame }, parts — архитектурные элементы
+ * (geometry/cityPartKinds.js), front — какой стороной стоит главный фасад: 0…3, четверти оборота от длинной стороны;
  * поэтому карту можно обновить, не потеряв сделанное. gone — здание снесено. Своё — дороги, кварталы,
  * дома — в плане (cityPlan.js); свой городок — та же карта, только пустая (townMeta).
  */
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
+import { cleanForm, cleanGlass, formTiers, rectAlong } from '../geometry/cityForms.js';
+import { cleanParts } from '../geometry/cityPartKinds.js';
 import { cityFacts } from './cityCenters.js';
 import { marketFacts } from './cityMarkets.js';
 import { LANDMARKS } from './landmarks.js';
@@ -251,9 +255,22 @@ export function buildingView(b, edit = null) {
   v.color = e.color || (v.look === b.look && b.color) || colors[Math.floor(cityHash(`${b.id}c`) * colors.length)];
   v.house = e.house || null;
   v.turn = e.turn || 0;
-  v.mark = (!e.house && b.mark) || null; // чужой дом на этом месте — без колонн и куполов
+  v.mark = (!e.house && !e.form && b.mark) || null; // чужой дом или новая форма на этом месте — без прежних колонн и куполов
+  if (!e.house) shape(v, b, e);
   if (b.own) v.edited = false; // у своего здания это не правки, а оно само
   return v;
+}
+
+/** Форма, витраж и элементы: у здания необычной формы и контур по земле свой — его видят вход, тела прогулки и карта. */
+function shape(v, b, e) {
+  if (e.glass && v.look === 'glass') Object.assign(v, { glass: e.glass, color: e.glass.tint });
+  if (e.parts) v.parts = e.parts;
+  if (e.front != null) v.frontDeg = ((b.own ? b.rec.a : b.rect.angle) + e.front * 90) % 360;
+  if (!e.form || v.look === 'canopy') return;
+  const tiers = formTiers(e.form, b.points, b.rect, v.floors);
+  const { lo } = tiers[0];
+  Object.assign(v, { form: e.form, tiers });
+  if (lo !== b.points) Object.assign(v, { points: lo, area: polygonArea(lo), rect: rectAlong(lo, b.rect.angle) });
 }
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -269,6 +286,11 @@ function cleanEdit(e) {
   if (typeof e.name === 'string') v.name = e.name.slice(0, 120);
   if (REF.test(e.house || '')) v.house = e.house;
   if ([90, 180, 270].includes(e.turn)) v.turn = e.turn;
+  if ([0, 1, 2, 3].includes(e.front)) v.front = e.front;
+  for (const [k, clean] of [['form', cleanForm], ['glass', cleanGlass], ['parts', cleanParts]]) {
+    const own = e[k] == null ? null : clean(e[k]);
+    if (own) v[k] = own;
+  }
   return v;
 }
 
@@ -481,7 +503,8 @@ export class CityDoc {
     for (const id of ids) {
       if (this.byId.has(id)) this._views.delete(this.byId.get(id).tile);
       // снесли или вернули: здания в byId нет — ищем его квадрат на карте
-      if (!this.edits[id]?.gone && this.byId.has(id)) continue;
+      // с портиком или аркадой: деревья и машины у входа пора расставить заново
+      if (!this.edits[id]?.gone && !this.edits[id]?.parts && this.byId.has(id)) continue;
       for (const t of this.tiles.values()) if (t.map.buildings.some((b) => b.id === id)) tiles.add(t);
     }
     for (const t of this.tiles.values()) {

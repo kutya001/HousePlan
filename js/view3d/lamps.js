@@ -5,7 +5,7 @@
  * чтобы шейдеры не перекомпилировались: берутся светильники ближе к камере.
  */
 import * as THREE from 'three';
-import { catalogItem } from '../model/catalog.js';
+import { catalogItem, isBuildingPart } from '../model/catalog.js';
 import { itemElevation, itemVisible } from '../model/layers.js';
 import { getLevel, levelElevation, levelIndex, levelStep, repeatOf, SITE_LEVEL } from '../model/project.js';
 import { setLampGlow } from './materials.js';
@@ -29,7 +29,7 @@ export class Lamps {
       const c = catalogItem(it.type);
       if (!c?.lamp || !itemVisible(state.settings, it)) continue;
       // мебель скрыта — светильника в сцене нет, и света от него быть не должно
-      if (!state.settings.furniture3d && c.category !== 'structure') continue;
+      if (!state.settings.furniture3d && !isBuildingPart(it.type)) continue;
       const base = it.levelId === SITE_LEVEL ? 0 : levelElevation(project, it.levelId);
       // потолочный — чуть ниже плафона, бра — перед ним
       const y = base + itemElevation(project, it) + (c.lampAt != null ? it.h * c.lampAt : c.ceiling ? -0.08 : it.h * 0.5);

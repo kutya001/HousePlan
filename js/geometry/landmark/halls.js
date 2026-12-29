@@ -234,7 +234,7 @@ function wedding(ctx) {
   band(t, b.points, 0.2, low, floor + 0.1, '#b9b4aa');
 }
 
-/** Дворец спорта: зал, стены которого расходятся кверху косыми пилонами, и тяжёлый карниз. */
+/** Дворец спорта: бетонный верх зала нависает над площадью, его держат косые пилоны. */
 function sports(ctx) {
   const { t, b } = ctx;
   const { top, floor } = ctx.levels;
@@ -244,10 +244,13 @@ function sports(ctx) {
     for (const s of spread(n, F.L - 2)) {
       // косой пилон: внизу у стены, наверху вынесен на три метра
       const y0 = Math.abs(s) < DOOR.half + 0.6 || !ctx.free(F.rect(s - 0.4, s + 0.4, 0, 1)) ? floor + DOOR.high + 0.4 : foot(ctx, F, s, 0.4);
-      extrude(t, F, s, 0.7, [[-0.03, y0], [0.5, y0], [3, top - 1.5], [-0.03, top - 1.5]], stone);
+      extrude(t, F, s, 0.7, [[-0.03, y0], [0.6, y0], [2.6, top - 8.5], [-0.03, top - 8.5]], stone);
     }
+    // бетон сборных стен — частыми вертикальными складками
+    for (const s of spread(Math.round(F.L / 2.4), F.L - 1)) extrude(t, F, s, 0.5, [[1.2, top - 8.45], [1.75, top - 8.45], [5.45, top + 2.4], [4.9, top + 2.4]], '#a9a79f');
   }
-  loft(t, b.points, [[-0.02, top - 1.52], [3.2, top - 1.52], [3.9, top + 1.3], [-0.6, top + 1.3], [-0.6, top + 0.4]], stone);
+  // верх зала нависает над площадью
+  loft(t, b.points, [[-0.02, top - 8.52], [1.4, top - 8.52], [5.1, top + 2.6], [-0.6, top + 2.6], [-0.6, top + 0.4]], '#bfbcb3');
 }
 
 export const HALLS = { museum, whiteHouse, opera, philharmonic, circus, artMuseum, wedding, sports };

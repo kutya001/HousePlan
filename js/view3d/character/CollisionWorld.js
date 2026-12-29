@@ -10,7 +10,6 @@
  */
 import { isDugPool, poolDepth, poolHole, poolSteps, poolRims, poolWater } from '../../geometry/pool.js';
 import { isPodium, podiumSolids } from '../../geometry/podium.js';
-import { itemElevation } from '../../model/layers.js';
 import { catalogItem } from '../../model/catalog.js';
 import { computeWallGeometry, wallPieces3D, clipWallRange } from '../../geometry/wallGeometry.js';
 import { stairLayout } from '../../geometry/stairGeometry.js';
@@ -22,6 +21,8 @@ import { porchSteps } from '../../geometry/porch.js';
 import { pointInPolygon, projectOnSegment, rectCorners, circlePolygon, bboxOf, toWorld } from '../../core/geometry.js';
 import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
 import { excavationOutlines, inExcavation, basementShapes } from '../../geometry/excavation.js';
+import { itemFoot, itemSolids } from '../../geometry/itemSolids.js';
+import { itemElevation } from '../../model/layers.js';
 import { isLift, liftSolids } from '../../geometry/lift.js';
 import { cellarEntries, RAIL_H } from '../../geometry/cellarEntry.js';
 import { terrainOf, isHeightMark } from '../../geometry/terrain.js';
@@ -70,6 +71,7 @@ export class CollisionWorld {
   }
 
   build(project) {
+    this._project = project;
     this.solids = [];
     this.bands = new Map(); // высота → тела рядом (_near)
     this._site = false;
@@ -170,7 +172,7 @@ export class CollisionWorld {
       }
 
       // мебель этажа
-      for (const it of project.items.filter((x) => x.levelId === level.id)) this._addItem(project, it, base, level);
+      for (const it of project.items.filter((x) => x.levelId === level.id)) this._addItem(it, base, level);
       // повторы типового этажа — те же тела выше на шаг этажа
       const own = this.solids.slice(from);
       for (let k = 1; k < repeatOf(project, level); k++) for (const s of own) this.solids.push({ ...s, y0: s.y0 + k * levelStep(level), y1: s.y1 + k * levelStep(level) });
@@ -184,7 +186,7 @@ export class CollisionWorld {
       // на рельефе дорожка лежит на склоне: высота — от земли в каждой точке, а не от нуля
       this._add(z.points, 0, top, { kind: 'floor', noSide: true, drape: top, ref: { kind: 'zone', id: z.id } });
     }
-    for (const it of project.items.filter((x) => x.levelId === SITE_LEVEL && !isFenceGate(x) && !isHeightMark(x))) this._addItem(project, it, this.groundAt(it.x, it.y));
+    for (const it of project.items.filter((x) => x.levelId === SITE_LEVEL && !isFenceGate(x) && !isHeightMark(x))) this._addItem(it, this.groundAt(it.x, it.y));
     // приямки входов в подвал: площадка и ступени — опора, стенки с ограждением — препятствия
     for (const e of cellarEntries(project)) {
       this._add(e.landing.poly, e.base - 0.12, e.base, { kind: 'porch', noSide: true });
@@ -253,13 +255,18 @@ export class CollisionWorld {
     for (const l of balustradeLines(o, rise)) this._addRail(l, base, HANDRAIL + 0.1);
   }
 
-  _addItem(project, it, base) {
+  _addItem(it, base, level = null) {
     // розетки, светильники, выводы труб — сквозь них манекен проходит
     if (catalogItem(it.type)?.category === 'mep' && !SOLID_MEP.has(it.type)) return;
     if (catalogItem(it.type)?.decor) return; // картина, зеркало, вешалка — на стене, пройти не мешают
     if (catalogItem(it.type)?.roofMount) return; // мансардное окно — в кровле
-    const y0 = base + itemElevation(project, it);
+    const y0 = base + (level ? itemElevation(this._project, it) : it.elevation || 0);
     const ref = { kind: 'item', id: it.id };
+    const parts = itemSolids(it, itemFoot(it, base, !!level && level.id === this.groundId));
+    if (parts) {
+      for (const p of parts) this._add(p.poly, y0 + p.y0, y0 + p.y1, { kind: p.walk ? 'floor' : 'item', ref });
+      return;
+    }
     if (TRUNK.has(it.type)) {
       this._add(circlePolygon(it.x, it.y, Math.max(0.12, Math.min(it.w, it.d) * 0.06), 8), y0, y0 + it.h, { kind: 'item', ref });
       return;

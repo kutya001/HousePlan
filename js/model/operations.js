@@ -10,7 +10,7 @@ import { findFaces } from '../geometry/roomDetect.js';
 import { createWall, createRoom, createOpening, createRoof } from './factories.js';
 import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels, repeatOf, groundLevel, stretchVoids, voidsOf } from './project.js';
 import { DEFAULTS } from './defaults.js';
-import { catalogItem } from './catalog.js';
+import { catalogItem, isBuildingPart } from './catalog.js';
 import { JOIN_EPS, computeWallGeometry } from '../geometry/wallGeometry.js';
 import { rayToWalls, rayToWallAxes } from '../geometry/alignment.js';
 
@@ -163,7 +163,10 @@ export function addFloorLevel(project, mode = 'exterior') {
   if (mode !== 'empty') copyLevelLayout(project, from.id, lvl.id, { exteriorOnly: mode === 'exterior', rooms: mode === 'all' });
   if (mode === 'exterior') for (const f of findFaces(project.walls.filter((w) => w.levelId === lvl.id))) project.rooms.push(createRoom(lvl.id, f.poly, { name: 'Комната' }));
   // крыша переезжает на новый верхний этаж (у мансарды она остаётся своей)
-  if (atticIdx < 0) for (const r of project.roofs) if (r.levelId === from.id) r.levelId = lvl.id;
+  if (atticIdx < 0) {
+    for (const r of project.roofs) if (r.levelId === from.id) r.levelId = lvl.id;
+    for (const it of project.items) if (it.levelId === from.id && (catalogItem(it.type)?.onTop || catalogItem(it.type)?.skylight)) it.levelId = lvl.id;
+  }
   renumberLevels(project);
   return lvl;
 }
@@ -181,7 +184,7 @@ export function addTypicalLevel(project, times = 5) {
     opening: (o, w) => !(w.kind === 'exterior' && o.kind !== 'window'),
     item: (it) => {
       const c = catalogItem(it.type);
-      return c?.category === 'structure' && !onlyOnce(c) && c.family !== 'canopy';
+      return isBuildingPart(it.type) && !onlyOnce(c) && c.family !== 'canopy';
     },
   });
   if (groundLevel(project)?.id !== lvl.id) lvl.repeat = times;
@@ -189,8 +192,10 @@ export function addTypicalLevel(project, times = 5) {
   return lvl;
 }
 
-/** Дымоход сам идёт до кровли, мансардное окно лежит на крыше — копии на других этажах не нужны. */
-const onlyOnce = (c) => !!(c?.chimney || c?.roofMount);
+/** Дымоход сам идёт до кровли, мансардное окно и купол — на крыше, портик и крыльцо — у земли: копии на других этажах не нужны. */
+const onlyOnce = (c) => !!(c?.chimney || c?.roofMount || c?.onTop || c?.skylight || (c?.category === 'arch' && c.toGround) || c?.type === 'arch_steps');
+/** Стоит на крыше — переезжает вместе с ней на новый верхний этаж. */
+const onRoof = (it) => !!(catalogItem(it.type)?.roofMount || catalogItem(it.type)?.onTop || catalogItem(it.type)?.skylight);
 
 /**
  * Типовой этаж оказался первым (удалили или переставили этаж под ним): первый не повторяется,
@@ -206,7 +211,7 @@ export function settleGround(project) {
   project.levels.splice(project.levels.indexOf(first) + 1, 0, upper);
   if (n > 2) upper.repeat = n - 1;
   copyLevelAll(project, first.id, upper.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
-  for (const it of project.items) if (it.levelId === first.id && catalogItem(it.type)?.roofMount) it.levelId = upper.id;
+  for (const it of project.items) if (it.levelId === first.id && onRoof(it)) it.levelId = upper.id;
   for (const r of project.roofs) if (r.levelId === first.id) r.levelId = upper.id;
   renumberLevels(project);
 }
@@ -221,9 +226,9 @@ export function detachTopStorey(project, levelId) {
   project.levels.splice(project.levels.indexOf(level) + 1, 0, top);
   if (n > 2) level.repeat = n - 1;
   else delete level.repeat;
-  copyLevelAll(project, level.id, top.id, { item: (it) => !onlyOnce(catalogItem(it.type)) && !catalogItem(it.type)?.skylight });
-  // мансардные окна и фонарь стоят на крыше — и переезжают вместе с ней
-  for (const it of project.items) if (it.levelId === level.id && (catalogItem(it.type)?.roofMount || catalogItem(it.type)?.skylight)) it.levelId = top.id;
+  copyLevelAll(project, level.id, top.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
+  // мансардные окна и фонари стоят на крыше — и переезжают вместе с ней
+  for (const it of project.items) if (it.levelId === level.id && onRoof(it)) it.levelId = top.id;
   for (const r of project.roofs) if (r.levelId === level.id) r.levelId = top.id;
   renumberLevels(project);
   return top;
@@ -263,10 +268,10 @@ export function copyLevelLayout(project, fromLevelId, toLevelId, { exteriorOnly 
  * @returns созданные крыши
  */
 export function setAutoRoofs(project, levelId, opts = {}) {
-  const rects = autoRoofRects(project, levelId);
+  const rects = autoRoofRects(project, levelId, { flat: opts.type === 'flat' });
   if (!rects.length) return [];
   project.roofs = project.roofs.filter((r) => r.levelId !== levelId);
-  const out = rects.map((r) => createRoof(levelId, r.x, r.y, r.w, r.d, { ...opts, rotation: r.rotation }));
+  const out = rects.map((r) => createRoof(levelId, r.x, r.y, r.w, r.d, { ...opts, rotation: r.rotation, contour: r.contour }));
   project.roofs.push(...out);
   return out;
 }

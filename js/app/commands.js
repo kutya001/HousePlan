@@ -6,6 +6,7 @@ import { arrangeItems } from '../model/arrange.js';
 import { unpackPhotos } from '../io/photoStore.js';
 import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel, levelAbove } from '../model/project.js';
 import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel, addTypicalLevel, detachTopStorey, settleGround } from '../model/operations.js';
+import { arcWall, columnGrid, outwardSign, setGlassFacade } from '../model/shapes.js';
 import { fmtLen } from '../core/format.js';
 import { addBridge, twinLift, voidOverRoom } from '../model/atrium.js';
 import { createRoom } from '../model/factories.js';
@@ -378,6 +379,39 @@ export class Commands {
     if (!made.length) return this.app.toast('Нет стен для крыши', 'warn');
     const msg = made.length > 1 ? `Крыша по контуру: ${made.length} ската-объёма сходятся ендовами` : 'Крыша по контуру этажа';
     this.app.toast(had ? `${msg} — прежняя заменена` : msg, 'info', this._undoAction());
+  }
+
+  // ── Необычная форма и каркас ───────────────────────────────────────────
+
+  /** Стена дугой; inward — вогнуть в дом. */
+  arcWall(wallId, sag, { sides = null, inward = false, stack = false } = {}) {
+    let res = null;
+    this.store.commit((p) => {
+      const w = getEntity(p, 'wall', wallId);
+      if (w) res = arcWall(p, wallId, sag * outwardSign(p, w) * (inward ? -1 : 1), { sides, stack });
+    });
+    if (!res) return this.app.toast('Эту стену дугой не сделать: она слишком короткая', 'warn');
+    this.state.setSelection(res.ids.map((id) => ({ kind: 'wall', id })));
+    const lost = res.dropped ? ` Не поместилось проёмов: ${res.dropped}` : '';
+    this.app.toast(`Стена стала дугой из ${res.sides} граней.${lost}`, res.dropped ? 'warn' : 'info', this._undoAction());
+  }
+
+  /** Наружные стены этажа или всего дома — стеклянный фасад. */
+  glassFacade(all = false) {
+    let n = 0;
+    this.store.commit((p) => (n = setGlassFacade(p, all ? null : [this.state.activeLevelId])));
+    if (!n) return this.app.toast('Наружных стен для стеклянного фасада нет: их нет совсем или они уже стеклянные', 'warn');
+    this.app.toast(all ? 'Фасад всего дома теперь стеклянный' : `Фасад этажа «${this.state.level.name}» теперь стеклянный`, 'info', this._undoAction());
+  }
+
+  /** Колонны с шагом по этажу и балки по осям. */
+  columnGrid(opts = {}) {
+    let res = null;
+    this.store.commit((p) => (res = columnGrid(p, this.state.activeLevelId, opts)));
+    if (!res.columns) return this.app.toast('Колонны поставить негде: нет наружных стен или мешают мебель и лестницы', 'warn');
+    this.state.setSelection(res.ids.map((id) => ({ kind: 'item', id })));
+    const lost = res.skipped ? `. Пропущено мест: ${res.skipped} — там мебель, лестница или проём` : '';
+    this.app.toast(`Колонн: ${res.columns}, балок: ${res.beams}${lost}`, 'info', this._undoAction());
   }
 
   // ── Проект ─────────────────────────────────────────────────────────────

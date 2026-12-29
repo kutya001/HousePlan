@@ -3,8 +3,8 @@
  * (у инженерии свой), видимость — настройки layer_<слой>. Тёплый пол — отопление.
  */
 import { podiumUnder } from '../geometry/podium.js';
-import { catalogItem } from './catalog.js';
-import { getLevel } from './project.js';
+import { catalogItem, isBuildingPart } from './catalog.js';
+import { getLevel, levelElevation, levelTop, SITE_LEVEL } from './project.js';
 import { toWorld } from '../core/geometry.js';
 
 export const LAYERS = [
@@ -27,7 +27,7 @@ export const MEP_VIEWS = {
 export function itemLayer(it) {
   const c = catalogItem(it.type);
   // балкон, козырёк, навес, мансардное окно — часть здания, не прячутся со слоем мебели
-  if (c?.category === 'structure') return 'structure';
+  if (isBuildingPart(it.type)) return 'structure';
   return c?.layer || 'furniture';
 }
 
@@ -48,12 +48,19 @@ export function itemElevation(project, it) {
     const lvl = getLevel(project, it.levelId);
     return Math.max(0, (lvl?.height ?? 2.8) - (it.h || 0.1));
   }
-  // стеклянный фонарь стоит на перекрытии верхнего этажа
+  // стеклянный фонарь атриума стоит на перекрытии верхнего этажа
   if (c?.skylight) {
     const lvl = getLevel(project, it.levelId);
     return lvl ? lvl.height + lvl.slab : 0;
   }
+  // купол, шпиль, зенитный фонарь стоят на верху стен этажа (на участке — просто на земле)
+  if (c?.onTop && it.levelId !== SITE_LEVEL) return topOf(project, it.levelId) + (it.elevation || 0);
   return (it.elevation || 0) + podiumUnder(project, it);
+}
+
+/** От пола этажа до верха его стен (у типового — до верха последнего повтора). */
+function topOf(project, levelId) {
+  return getLevel(project, levelId) ? levelTop(project, levelId) - levelElevation(project, levelId) : 0;
 }
 
 export const isMarker = (it) => !!catalogItem(it.type)?.marker;

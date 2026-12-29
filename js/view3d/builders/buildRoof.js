@@ -7,7 +7,7 @@ import { extrudePolygon, prism3D, mergeGeometries, mesh, planarUV, toGeometry } 
 import { mat, TEX, getQuality } from '../materials.js';
 import { registerPatterns } from '../textures.js';
 import { COLORS } from '../../model/defaults.js';
-import { roofGeometry, roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
+import { roofGeometry, roofOutline, roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
 import { roofGutters, GUTTER_R, PIPE_R } from '../../geometry/roofGutters.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { wallSides } from '../../geometry/wallSides.js';
@@ -149,7 +149,9 @@ export function buildRoof(project, roof) {
     const L = Math.hypot(dx, dz) || 1;
     let nx = -dz / L;
     let nz = dx / L;
-    if (nx * (roof.x - poly[0].x) + nz * (roof.y - poly[0].z) < 0) {
+    const m = { x: (poly[0].x + poly[1].x) / 2, y: (poly[0].z + poly[1].z) / 2 };
+    const inward = roof.contour ? pointInPolygon({ x: m.x + nx * 0.02, y: m.y + nz * 0.02 }, roofOutline({ ...roof, overhang: 0 })) : nx * (roof.x - poly[0].x) + nz * (roof.y - poly[0].z) >= 0;
+    if (!inward) {
       nx = -nx;
       nz = -nz;
     }
@@ -340,7 +342,9 @@ export function bar(a, b, outA, section, outB = outA) {
 function outward(a, b, roof) {
   const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
   let n = { x: -(b.z - a.z) / L, z: (b.x - a.x) / L };
-  if (n.x * ((a.x + b.x) / 2 - roof.x) + n.z * ((a.z + b.z) / 2 - roof.y) < 0) n = { x: -n.x, z: -n.z };
+  const m = { x: (a.x + b.x) / 2, y: (a.z + b.z) / 2 };
+  const inside = roof.contour ? pointInPolygon({ x: m.x + n.x * 0.02, y: m.y + n.z * 0.02 }, roofOutline(roof)) : n.x * (m.x - roof.x) + n.z * (m.y - roof.y) < 0;
+  if (inside) n = { x: -n.x, z: -n.z };
   return n;
 }
 
@@ -409,7 +413,8 @@ export function rod(p, q, r, seg = 10) {
 
 /**
  * Желоб: открытая сверху половина трубы вдоль карниза a → b; ось — в GUTTER_OUT от кромки.
- * joinA / joinB — на этом конце угол вальмы: желоба соседних карнизов сходятся «на ус».
+ * joinA / joinB — на этом конце угол: желоба соседних карнизов сходятся «на ус»; число — тангенс
+ * половины поворота (у прямого угла 1, у гранёной крыши меньше), 0 — желоб здесь кончается.
  */
 function trough(a, b, n, fine, joinA, joinB) {
   const L = Math.hypot(b.x - a.x, b.z - a.z);
@@ -422,7 +427,7 @@ function trough(a, b, n, fine, joinA, joinB) {
   const pt = (end, k) => {
     const ang = Math.PI + (Math.PI * k) / N;
     const u = GUTTER_OUT + Math.cos(ang) * GUTTER_R;
-    const [p, s] = end ? [b, joinB ? u : 0] : [a, joinA ? -u : 0];
+    const [p, s] = end ? [b, u * joinB] : [a, -u * joinA];
     pos.push(p.x + n.x * u + t.x * s, y + Math.sin(ang) * GUTTER_R, p.z + n.z * u + t.z * s);
     nor.push(n.x * Math.cos(ang), Math.sin(ang), n.z * Math.cos(ang));
   };
@@ -439,7 +444,7 @@ function trough(a, b, n, fine, joinA, joinB) {
     const cap = new THREE.CircleGeometry(GUTTER_R, 8, Math.PI, Math.PI).rotateY(-Math.atan2(n.z, n.x));
     parts.push(cap.translate(p.x + n.x * GUTTER_OUT - t.x * s * 0.002, y, p.z + n.z * GUTTER_OUT - t.z * s * 0.002));
   }
-  const edge = (p, join, s) => ({ x: p.x + n.x * lip + (join ? t.x * s * lip : 0), y, z: p.z + n.z * lip + (join ? t.z * s * lip : 0) });
+  const edge = (p, join, s) => ({ x: p.x + n.x * lip + t.x * s * lip * join, y, z: p.z + n.z * lip + t.z * s * lip * join });
   parts.push(rod(edge(a, joinA, -1), edge(b, joinB, 1), 0.008, 5));
   // крюки держат желоб через 70 см
   const count = Math.max(1, Math.round(L / 0.7));
@@ -457,7 +462,16 @@ function buildGutters(project, roof, material, fine) {
   if (!gutters.length) return null;
   const parts = [];
   // угол, где сходятся желоба двух карнизов
-  const joined = (p, own) => gutters.some((g) => g !== own && g.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.02 && Math.abs(q.y - p.y) < 0.02));
+  const joined = (p, own) => {
+    const near = (q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.02 && Math.abs(q.y - p.y) < 0.02;
+    const next = gutters.find((g) => g !== own && g.some(near));
+    if (!next) return 0;
+    if (!roof.contour) return 1;
+    const far = (g) => (near(g[0]) ? g[1] : g[0]);
+    const [u, v] = [far(own), far(next)].map((q) => ({ x: q.x - p.x, y: q.z - p.z }));
+    const c = -(u.x * v.x + u.y * v.y) / (Math.hypot(u.x, u.y) * Math.hypot(v.x, v.y) || 1);
+    return Math.sqrt(Math.max(0, 1 - c) / Math.max(0.05, 1 + c));
+  };
   for (const g of gutters) parts.push(...trough(g[0], g[1], outward(g[0], g[1], roof), fine, joined(g[0], g), joined(g[1], g)));
   for (const p of pipes) {
     // от стены наружу: туда смотрит отвод внизу и сдвинут желоб

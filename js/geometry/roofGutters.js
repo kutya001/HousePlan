@@ -28,6 +28,8 @@ export function roofGutters(project, roof) {
   if (!eaves.length) return out;
   const others = project.roofs.filter((r) => r !== roof && r.id !== roof.id && r.type !== 'flat').map((r) => roofPlanes(r, levelTop(project, r.levelId)));
   const lowest = Math.min(...eaves.map((e) => e.a.y));
+  // у гранёной крыши карниз — много коротких кусков: труба одна на 7 м, а не на каждой грани
+  let since = Infinity;
   for (const e of eaves) {
     const L = Math.hypot(e.b.x - e.a.x, e.b.z - e.a.z);
     const n = Math.max(1, Math.round(L / STEP));
@@ -54,10 +56,15 @@ export function roofGutters(project, roof) {
       out.gutters.push([a, b]);
       out.length += len;
       if (!main) continue;
+      if (roof.contour) {
+        since += len;
+        if (since < 7) continue;
+        since = 0;
+      }
       // трубы — только у концов самого карниза (не там, где желоб упёрся в другую крышу)
       const ends = [];
       if (t1 > 1 - 1e-6) ends.push(1);
-      if (t0 < 1e-6 && (len > ONE_PIPE_UP_TO || !ends.length)) ends.push(0);
+      if (t0 < 1e-6 && (len > ONE_PIPE_UP_TO || !ends.length) && !(roof.contour && ends.length)) ends.push(0);
       const o = Math.hypot(e.inset.x, e.inset.z);
       for (const t of ends) {
         // от конца карниза — внутрь на свес и ещё немного, чтобы труба встала на стену у угла

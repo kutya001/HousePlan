@@ -24,6 +24,7 @@ import { SITE_LEVEL, groundLevel, getLevel, levelIndex, levelElevation, levelWal
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
 import { isGate } from './openings.js';
+import { itemSolids } from '../geometry/itemSolids.js';
 import { isLift, liftGaps, liftStops } from '../geometry/lift.js';
 import { isFenceGate } from './fence.js';
 import { NEAR } from '../geometry/fence.js';
@@ -35,6 +36,9 @@ const TRUNK = new Set(['tree', 'conifer', 'fruit_tree', 'sun_umbrella']);
 const POSTS = new Set(['gazebo', 'greenhouse', 'playground', 'carport']);
 const isAttached = (it) => !!catalogItem(it.type)?.attached; // балкон, козырёк — снаружи у стены
 const SOFT = new Set(['bush', 'rug', 'round_rug', 'yoga_mat']); // крона куста и ковёр никому не мешают
+/** По дороге и тротуару ходят, на них ставят фонари и скамьи — столкновений с ними нет. */
+const isSoft = (it) => SOFT.has(it.type) || !!catalogItem(it.type)?.walk;
+const isArch = (it) => catalogItem(it.type)?.category === 'arch';
 const SEATS = new Set(['chair', 'office_chair', 'bench', 'armchair', 'bar_stool', 'pouf', 'high_chair']);
 const TABLES = new Set(['dining_table', 'round_table', 'desk', 'kitchen_island', 'coffee_table', 'dressing_table', 'console_table', 'executive_desk', 'meeting_table', 'gaming_desk', 'bar_counter', 'side_table']);
 const LOW = 1.0; // предмет выше этой отметки (котёл на стене) проходу в дверь не мешает
@@ -139,6 +143,13 @@ const boxesMeet = (a, b, pad = 0) => a.minX - pad < b.maxX && b.minX - pad < a.m
 function itemShape(it, project) {
   const y0 = itemElevation(project, it);
   const y1 = y0 + (it.h || 0);
+  // колонны, арки, памятники — только твёрдые части: под аркой и портиком проход
+  const solids = itemSolids(it);
+  if (solids) {
+    const parts = solids.filter((p) => !p.walk && p.y0 < 2).map((p) => p.poly);
+    const outline = rectCorners(it.x, it.y, it.w, it.d, it.rotation || 0);
+    return { parts, outline, y0, y1, container: parts.length > 1 };
+  }
   if (TRUNK.has(it.type)) {
     const poly = circlePolygon(it.x, it.y, Math.max(0.12, Math.min(it.w, it.d) * 0.06), 8);
     return { parts: [poly], outline: poly, y0, y1 };
@@ -240,13 +251,15 @@ export function checkProject(project) {
     const lid = level.id;
     const geoms = geomsOf(lid);
     // инженерия (розетки, светильники, выводы, радиаторы) живёт на стенах и потолке — в столкновениях не участвует
-    const items = project.items.filter((it) => it.levelId === lid && catalogItem(it.type)?.category !== 'mep' && !catalogItem(it.type)?.roofMount);
+    const items = project.items.filter((it) => it.levelId === lid && catalogItem(it.type)?.category !== 'mep' && !catalogItem(it.type)?.roofMount && !isArch(it));
+    // колонны и арки стоят в стенах, друг на друге и снаружи — проверяем только, что они не загородили двери
+    const pillars = project.items.filter((it) => it.levelId === lid && isArch(it) && !catalogItem(it.type).onTop && !isAttached(it));
     checkRoofWindows(project, lid, push);
     const rooms = project.rooms.filter((r) => r.levelId === lid);
     const stairs = stairsOf(lid);
     const below = levelBelow(project, lid);
     const holes = below ? stairsOf(below.id) : [];
-    const shapes = new Map(items.map((it) => [it.id, itemShape(it, project)]));
+    const shapes = new Map([...items, ...pillars].map((it) => [it.id, itemShape(it, project)]));
 
     checkItemPairs(items, shapes, lid, push);
     checkAttached(items, geoms, lid, push);
@@ -254,7 +267,7 @@ export function checkProject(project) {
     checkItemsStairs(items, shapes, stairs, holes, lid, push);
     checkItemsVoids(project, items, lid, push);
     checkStairs(stairs, geoms, openingsByWall, project, lid, push);
-    checkDoors(project, level, geoms, rooms, items, shapes, stairs, lid, push, ground);
+    checkDoors(project, level, geoms, rooms, [...items, ...pillars], shapes, stairs, lid, push, ground);
     checkOpenings(project, geoms, openingsByWall, lid, push);
     checkAtticOpenings(project, level, geoms, openingsByWall, lid, push);
     checkWallsDuplicate(geoms, lid, push);
@@ -423,7 +436,7 @@ function checkAttached(items, geoms, lid, push) {
 
 /** Предметы друг в друге. */
 function checkItemPairs(items, shapes, lid, push) {
-  const list = items.filter((it) => !SOFT.has(it.type) && (it.h || 0) > 0.02);
+  const list = items.filter((it) => !isSoft(it) && (it.h || 0) > 0.02);
   const boxes = list.map((it) => boxOf(shapes.get(it.id).outline));
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
@@ -474,7 +487,7 @@ function checkItemsWalls(project, items, shapes, geoms, openingsByWall, lid, pus
     const pieces = wallPieces3D(g, ops, h).map((p) => ({ ...p, poly: ccw(hull(p.poly)) }));
     const wb = boxOf(g.poly);
     for (const it of items) {
-      if (SOFT.has(it.type)) continue;
+      if (isSoft(it)) continue;
       const sh = shapes.get(it.id);
       if (!boxesMeet(wb, boxOf(sh.outline))) continue;
       let worst = null;
@@ -532,7 +545,7 @@ function checkItemsWalls(project, items, shapes, geoms, openingsByWall, lid, pus
 /** Предметы на лестнице и над лестничным проёмом с этажа ниже. */
 function checkItemsStairs(items, shapes, stairs, holes, lid, push) {
   for (const it of items) {
-    if (SOFT.has(it.type)) continue;
+    if (isSoft(it)) continue;
     const sh = shapes.get(it.id);
     for (const st of stairs) {
       // под открытым маршем можно поставить шкаф или кладовку — если он ниже ступеней
@@ -673,7 +686,7 @@ function checkDoors(project, level, geoms, rooms, items, shapes, stairs, lid, pu
         const nn = mul(g.n, side);
         const zone = ccw([add(pointOnWall(g, s0), mul(nn, g.half)), add(pointOnWall(g, s1), mul(nn, g.half)), add(pointOnWall(g, s1), mul(nn, g.half + 0.6)), add(pointOnWall(g, s0), mul(nn, g.half + 0.6))]);
         for (const it of pool) {
-          if (SOFT.has(it.type) || it.type === 'plant' || isAttached(it) || guardsArch(it, o, g.wall, level !== ground && !outside)) continue;
+          if (isSoft(it) || it.type === 'plant' || isAttached(it) || guardsArch(it, o, g.wall, level !== ground && !outside)) continue;
           const sh = shapesOf.get(it.id);
           if (sh.y0 > LOW) continue;
           const r = deepest(sh.parts, [zone]);
@@ -933,7 +946,7 @@ function wallGroups(walls) {
 
 /** Объекты участка: в доме, на крыльце, за участком, друг в друге. */
 function checkSite(project, ground, geomsOf, push) {
-  const items = project.items.filter((it) => it.levelId === SITE_LEVEL);
+  const items = project.items.filter((it) => it.levelId === SITE_LEVEL && !isArch(it) && !isSoft(it));
   if (!items.length) return;
   const shapes = new Map(items.map((it) => [it.id, itemShape(it, project)]));
   checkItemPairs(items, shapes, SITE_LEVEL, push);
@@ -957,7 +970,7 @@ function checkSite(project, ground, geomsOf, push) {
   const porches = [...byDoor.values()].map((d) => ({ poly: ccw(hull(d.pts)), n: d.n }));
   const boundary = project.site?.boundary;
   for (const it of items) {
-    if (SOFT.has(it.type)) continue;
+    if (isSoft(it)) continue;
     const sh = shapes.get(it.id);
     const probe = sh.container ? [ccw(sh.outline)] : sh.parts.map(ccw);
     let inHouse = null;
@@ -1002,7 +1015,9 @@ function checkSite(project, ground, geomsOf, push) {
     }
     // ворота и калитка стоят на самой линии забора — это не «за участком»
     const inFence = isFenceGate(it) && boundary?.length >= 3 && distToPolygonEdges(it, boundary) <= NEAR;
-    if (boundary?.length >= 3 && !inFence && !pointInPolygon({ x: it.x, y: it.y }, boundary)) {
+    // улица за забором — это нормально: фонари, скамьи и знаки стоят и там
+    const street = catalogItem(it.type)?.category === 'monument';
+    if (boundary?.length >= 3 && !inFence && !street && !pointInPolygon({ x: it.x, y: it.y }, boundary)) {
       push({
         id: `so:${it.id}`,
         level: 'warn',
@@ -1026,7 +1041,7 @@ function checkCellarEntries(project, ground, push) {
   const gGeoms = ground ? computeWallGeometry(groundWalls) : new Map();
   const base = ground ? levelElevation(project, ground.id) : 0;
   const porch = ground ? porchSteps(project, ground.id, gGeoms, base).map((st) => ccw(st.poly)) : [];
-  const items = project.items.filter((it) => it.levelId === SITE_LEVEL && !SOFT.has(it.type));
+  const items = project.items.filter((it) => it.levelId === SITE_LEVEL && !isSoft(it));
   const geomsByLevel = new Map();
   for (const e of entries) {
     const pit = ccw(e.pit);

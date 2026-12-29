@@ -8,6 +8,9 @@
 import { bboxOf, distToPolygonEdges, isSimplePolygon, pointInPolygon, polygonArea, polygonsOverlap, rectCorners } from '../core/geometry.js';
 import { CITY_KINDS, CITY_LOOKS, MAX_FLOORS } from '../model/city.js';
 import { fillQuarter } from '../model/cityFill.js';
+import { FORM_BODIES, FORM_PLANS, FORM_TOPS, cleanForm, cleanGlass } from '../geometry/cityForms.js';
+import { PART_KINDS, SIDES, cleanParts } from '../geometry/cityPartKinds.js';
+import { CITY_STYLES, facingSide, styleEdit } from '../model/cityStyles.js';
 import { AREA_KINDS, BIG, MIN_QUARTER, QUARTER_STYLES, QUARTER_TALL, ROAD_KINDS } from '../model/cityPlan.js';
 import { requester } from './agent.js';
 import { replayBlocks } from './assistant.js';
@@ -21,6 +24,10 @@ const STEP = 8; // м: шаг, которым ищем улицу у места
 const LAND = Object.keys(AREA_KINDS).filter((k) => k !== 'quarter');
 
 const list = (o) => Object.entries(o).map(([k, v]) => `${k} — ${(v.name || v).toLowerCase()}`).join(', ');
+const names = (o) => Object.entries(o).map(([k, v]) => `${k} — ${v.toLowerCase()}`).join(', ');
+const FACING = { east: 0, south: 90, west: 180, north: 270 };
+/** Поля элементов — одной строкой: вид (поля…). Чего не указали, программа возьмёт обычное. */
+const PARTS = Object.entries(PART_KINDS).map(([k, p]) => `${k} — ${p.name.toLowerCase()} (${[...Object.keys(p.fields), ...Object.keys(p.flags), ...(p.text ? ['text'] : [])].join(', ')})`).join('; ');
 const POINTS = { type: 'array', description: 'Точки [x, y] по порядку', items: { type: 'array', items: { type: 'number' } } };
 
 export const QUARTER_TOOL = {
@@ -45,6 +52,28 @@ export const QUARTER_TOOL = {
             look: { type: 'string', enum: Object.keys(CITY_LOOKS) },
             color: { type: 'string', description: 'Цвет стен #rrggbb, если он важен' },
             name: { type: 'string', description: 'Название, если оно есть' },
+            style: { type: 'string', enum: Object.keys(CITY_STYLES), description: 'Готовый стиль: сам задаёт облик, форму и элементы; form и parts поверх него заменяют его значения' },
+            front: { type: 'string', enum: Object.keys(FACING), description: 'Куда смотрит главный фасад со входом' },
+            form: {
+              type: 'object',
+              description: 'Необычная форма',
+              properties: {
+                plan: { type: 'string', enum: Object.keys(FORM_PLANS) },
+                body: { type: 'string', enum: Object.keys(FORM_BODIES) },
+                top: { type: 'string', enum: Object.keys(FORM_TOPS) },
+                podium: { type: 'integer', description: 'Этажей стилобата' },
+                inset: { type: 'number', description: 'Отступ корпуса от края стилобата, м' },
+                steps: { type: 'array', description: 'Для steps: [после какого этажа, отступ в метрах]', items: { type: 'array', items: { type: 'number' } } },
+                taper: { type: 'number', description: 'Для taper: на какую долю уже к верху, 0.05–0.95' },
+                twist: { type: 'number', description: 'Для twist: градусов на этаж, −8…8' },
+                gap: { type: 'number', description: 'Для twins: метров между башнями' },
+                bridge: { type: 'integer', description: 'Для twins: этаж перехода' },
+                topH: { type: 'number', description: 'Высота завершения, м' },
+                spire: { type: 'number', description: 'Шпиль, м' },
+              },
+            },
+            glass: { type: 'string', description: 'Цвет стекла #rrggbb: весь фасад — навесной витраж' },
+            parts: { type: 'array', description: 'Архитектурные элементы, виды и поля — в правилах', items: { type: 'object', properties: { kind: { type: 'string', enum: Object.keys(PART_KINDS) }, side: { type: 'string', enum: Object.keys(SIDES) } }, required: ['kind'] } },
           },
           required: ['x', 'y', 'w', 'd', 'floors', 'kind'],
         },
@@ -80,6 +109,9 @@ const SYSTEM = `Ты — градостроитель внутри HousePlan: ч
 - Просьбу выполняй буквально: сколько домов и каких этажей просят, столько и ставь. Чего не сказали — додумай разумно: проезды от соседних улиц к домам, парковки, дворы с площадками, зелень.
 - Виды зданий: ${list(CITY_KINDS)}. Облик: ${list(CITY_LOOKS)}. Этажей — до ${MAX_FLOORS}.
 - Обычные размеры, м: частный дом 12×10; панельная девятиэтажка 72×13; кирпичная пятиэтажка 64×12; башня 28×22; школа 70×18; детский сад 40×16; офис 36×20; торговый центр 90×55.
+- Особенному зданию (бизнес-центр, театр, дворец, мечеть, башня) дай style: ${list(CITY_STYLES)}. Рядовым домам он не нужен.
+- Своя форма — form: план (${names(FORM_PLANS)}), корпус (${names(FORM_BODIES)}), завершение (${names(FORM_TOPS)}).
+- Элементы — parts: ${PARTS}. Сторона side — ${names(SIDES)}. w, s, out, h, r — метры, from и to — этажи с 1 (to: 0 — до верха), n — сколько штук, every — через сколько окон или этажей, color — #rrggbb. Хватает 2–6 элементов.
 - Дороги: ${list(ROAD_KINDS)}. Начинай их от соседних улиц: конец дороги — на границе места. Дорожки — между домами и площадками.
 - Участки: ${LAND.map((k) => `${k} — ${AREA_KINDS[k].name.toLowerCase()}`).join(', ')}.
 - zones — для обычной сплошной застройки: частный сектор на десятки домов, большой микрорайон. Программа сама расставит там дома, улицы и дворы, обходя твои здания, дороги и участки. Зона — не меньше ${MIN_QUARTER} м². Маленький или особенный квартал ставь зданиями сам.
@@ -130,7 +162,7 @@ export function quarterContext({ points, roads = [], current = null, fixed = [] 
     `МЕСТО: ${Math.round(o.w)}×${Math.round(o.h)} м, ${Math.round(polygonArea(points))} м². Граница: ${JSON.stringify(points.map(pt))}`,
     `УЛИЦЫ РЯДОМ (уже есть, строить их не нужно; если улица идёт через место, она останется — дома на неё не ставь): ${JSON.stringify(roads.map((r) => ({ cls: r.cls, ...(r.name && { name: r.name }), points: r.points.map(pt) })))}`,
   ];
-  const house = (b) => ({ x: r1(b.x - o.minX), y: r1(b.y - o.minY), w: r1(b.w), d: r1(b.d), angle: r1(b.a), floors: b.floors, kind: b.kind, ...(b.look && { look: b.look }), ...(b.color && { color: b.color }), ...(b.name && { name: b.name }) });
+  const house = (b) => ({ x: r1(b.x - o.minX), y: r1(b.y - o.minY), w: r1(b.w), d: r1(b.d), angle: r1(b.a), floors: b.floors, kind: b.kind, ...(b.look && { look: b.look }), ...(b.color && { color: b.color }), ...(b.name && { name: b.name }), ...(b.front != null && { front: Object.keys(FACING)[facingSide(b.a + b.front * 90, 0)] }), ...(b.form && { form: b.form }), ...(b.glass && { glass: b.glass.tint }), ...(b.parts && { parts: b.parts }) });
   if (fixed.length) lines.push(`ДОМА ЧЕЛОВЕКА (поставил или поправил сам; они останутся как есть — в план их не включай и ничего на них не ставь): ${JSON.stringify(fixed.map(house))}`);
   if (current?.buildings.length || current?.areas.length) {
     lines.push(
@@ -150,6 +182,22 @@ const strips = (r) =>
     const p = r.points[i];
     return rectCorners((p.x + q.x) / 2, (p.y + q.y) / 2, Math.max(0.1, Math.hypot(q.x - p.x, q.y - p.y)), r.width, (Math.atan2(q.y - p.y, q.x - p.x) * 180) / Math.PI);
   });
+
+/** Облик, стиль, форма и элементы из ответа Claude — в запись здания; негодное молча отбрасывается. */
+function dress(rec, b) {
+  if (Object.hasOwn(CITY_STYLES, b.style)) {
+    const look = styleEdit(b.style, { rect: { w: Math.max(rec.w, rec.d), d: Math.min(rec.w, rec.d) }, floors: Number.isFinite(rec.floors) ? rec.floors : 1 });
+    // просили этажи — столько и будет: стиль подстраивается под них, а не наоборот
+    for (const [k, v] of Object.entries(look)) if (v && k !== 'kind' && k !== 'floors') rec[k] = v;
+  }
+  for (const k of ['look', 'color', 'name']) if (b[k]) rec[k] = b[k];
+  const form = cleanForm(b.form);
+  const parts = cleanParts(b.parts);
+  if (form) rec.form = form;
+  if (parts) rec.parts = parts;
+  if (typeof b.glass === 'string') Object.assign(rec, { look: 'glass', glass: cleanGlass({ ...rec.glass, tint: b.glass }) });
+  if (Object.hasOwn(FACING, b.front)) rec.front = facingSide(FACING[b.front], rec.a);
+}
 
 /**
  * Ответ Claude → записи плана города. Лишнее и негодное не ставится, о нём — в problems.
@@ -202,7 +250,7 @@ export function quarterFromTool(input, points, { roads = [], fixed = [] } = {}) 
       return;
     }
     const rec = { x: b.x + o.minX, y: b.y + o.minY, w: b.w, d: b.d, a: Number.isFinite(b.angle) ? b.angle : 0, floors: b.floors, kind: b.kind };
-    for (const k of ['look', 'color', 'name']) if (b[k]) rec[k] = b[k];
+    dress(rec, b);
     const box = rectCorners(rec.x, rec.y, rec.w, rec.d, rec.a);
     const slim = rectCorners(rec.x, rec.y, rec.w - TOUCH, rec.d - TOUCH, rec.a);
     if (!box.every((p) => inside(p, TOUCH)) || points.some((p) => pointInPolygon(p, slim))) problems.push(`${what}: выходит за границу места`);

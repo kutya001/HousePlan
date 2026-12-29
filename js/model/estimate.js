@@ -20,7 +20,7 @@ import { floorGuards, floorShare } from '../geometry/floorHoles.js';
 import { isEscalator } from '../geometry/escalator.js';
 import { isGlassLift, isLift, liftKind } from '../geometry/lift.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
-import { polygonArea, bboxOf } from '../core/geometry.js';
+import { polygonArea, bboxOf, dist } from '../core/geometry.js';
 import { catalogItem, CATALOG } from './catalog.js';
 import { FLOOR_MATERIALS, ZONE_MATERIALS, STAIR_SHAPES, OPENING_STYLES } from './defaults.js';
 import { groundLevel, isAttic, isBasement, isRoofTerrace, levelElevation, levelTop, repeatOf, voidsOf, wallHeight, SITE_LEVEL } from './project.js';
@@ -512,7 +512,7 @@ export function computeEstimate(project) {
   }
   row(rf, 'gutter', 'Водосточные желоба с креплением', gutterLen, 'м');
   row(rf, 'downpipe', 'Водосточные трубы с коленами', pipeLen, 'м');
-  const parapet = project.roofs.filter((r) => r.type === 'flat' && r.parapet > 0.02).reduce((sum, r) => sum + 2 * (r.w + r.d + 4 * (r.overhang ?? 0.5)) * r.parapet, 0);
+  const parapet = project.roofs.filter((r) => r.type === 'flat' && r.parapet > 0.02).reduce((sum, r) => sum + roofOutline(r).reduce((l, a, i, o) => l + dist(a, o[(i + 1) % o.length]), 0) * r.parapet, 0);
   row(rf, 'parapet', 'Парапет плоской кровли', parapet, 'м²');
   // дымоходы — по высоте от пола этажа до верха над кровлей
   const chimneys = project.items.filter((it) => catalogItem(it.type)?.chimney && it.levelId !== SITE_LEVEL);
@@ -602,9 +602,13 @@ export function computeEstimate(project) {
   for (const [k, a] of Object.entries(zones)) row(site, `zone_${k}`, `Покрытие: ${ZONE_MATERIALS[k]?.name.toLowerCase() || k}`, a, 'м²');
 
   // ── Мебель и техника: отдельно от стройки ──
+  const decor = sec('Архитектура и благоустройство'); // колонны, портики, памятники, дороги — это стройка
   const goods = sec('Мебель и техника');
   goods.extra = true;
-  for (const c of CATALOG) if (pricedItem(c.type)) row(goods, `item_${c.type}`, c.name, count(project.items.filter((it) => it.type === c.type && !specialLift(it))), 'шт');
+  const built = (c) => c.category === 'arch' || c.category === 'monument';
+  for (const c of CATALOG) {
+    if (pricedItem(c.type)) row(built(c) ? decor : goods, `item_${c.type}`, c.name, count(project.items.filter((it) => it.type === c.type && !specialLift(it))), 'шт');
+  }
   row(goods, 'lift_glass', 'Лифт панорамный стеклянный', count(project.items.filter(isGlassLift)), 'шт');
   row(goods, 'lift_cargo', 'Лифт грузовой', count(project.items.filter((it) => specialLift(it) && !isGlassLift(it))), 'шт');
 

@@ -6,6 +6,7 @@
  */
 import { bboxOf, clipPolygonHalfPlane, distToPolygonEdges, pointInPolygon, polygonArea, polygonCentroid, polygonsOverlap, rectCorners, rotate } from '../core/geometry.js';
 import { cityHash } from './city.js';
+import { styleEdit } from './cityStyles.js';
 import { ROAD_KINDS } from './cityPlan.js';
 
 /** @returns {{ buildings, roads, areas }} — записи плана без id */
@@ -231,6 +232,13 @@ function downtown(s, tall) {
   }
 }
 
+/** Каждому третьему высокому офису и жилому дому центра — готовый стиль; «случайность» своя, чтобы расстановка от неё не зависела. */
+function dressed(s, spec, w, front) {
+  const style = spec.floors < 9 ? null : { office: 'glass', apartments: 'living' }[spec.kind];
+  if (!style || cityHash(`${s.seed}s${s.buildings.length}`) > 0.36) return spec;
+  return { ...spec, ...styleEdit(style, { rect: { w, d: spec.d }, floors: spec.floors }), front };
+}
+
 /** Дома вплотную к улице вдоль стороны клетки a→b; inner — точка внутри клетки. */
 function frontage(s, a, b, inner, low, high) {
   const L = Math.hypot(b.x - a.x, b.y - a.y);
@@ -239,13 +247,14 @@ function frontage(s, a, b, inner, low, high) {
   const n = { x: -u.y, y: u.x };
   const k = (inner.x - a.x) * n.x + (inner.y - a.y) * n.y > 0 ? 1 : -1;
   const angle = (Math.atan2(u.y, u.x) * 180) / Math.PI;
+  const front = k > 0 ? 3 : 1; // главным фасадом — к улице
   let t = 9;
   while (t < L - 22) {
     const w = Math.min(L - 9 - t, s.between(24, 46));
     const r = s.roll();
     const spec = r < 0.14 ? { kind: 'office', floors: Math.round(s.between(low + 2, high + 4)), d: 18 } : r < 0.26 ? { kind: 'retail', floors: 2, d: 18 } : { kind: 'apartments', floors: Math.round(s.between(low, high)), look: ['brick', 'plaster', 'plaster'][Math.floor(s.roll() * 3)], d: 14 };
     const off = k * (9 + spec.d / 2);
-    const stood = s.put({ ...spec, x: a.x + u.x * (t + w / 2) + n.x * off, y: a.y + u.y * (t + w / 2) + n.y * off, w, a: angle }, { pad: 4, gap: 2.5 });
+    const stood = s.put({ ...dressed(s, spec, w, front), x: a.x + u.x * (t + w / 2) + n.x * off, y: a.y + u.y * (t + w / 2) + n.y * off, w, a: angle }, { pad: 4, gap: 2.5 });
     t += stood ? w + (s.roll() < 0.25 ? 9 : 5.5) : 7;
   }
 }

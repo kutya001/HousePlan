@@ -13,6 +13,7 @@ const LIGHT = {
   wallExt: '#2b3036',
   wallInt: '#68717a',
   wallStroke: '#1b1f23',
+  bearing: '#b5382c', // несущие стены в виде «Выделить несущие»
   accent: '#2456d6',
   accentSoft: 'rgba(36, 86, 214, 0.14)',
   hover: 'rgba(36, 86, 214, 0.45)',
@@ -43,6 +44,7 @@ const DARK = {
   wallExt: '#dfe4e8',
   wallInt: '#97a2ab',
   wallStroke: '#07090b',
+  bearing: '#e0604f',
   accent: '#6b95ff',
   accentSoft: 'rgba(107, 149, 255, 0.18)',
   hover: 'rgba(107, 149, 255, 0.5)',

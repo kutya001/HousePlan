@@ -1,12 +1,14 @@
 /**
  * «Коробка»: протяните прямоугольник (или два клика) — получите 4 стены и пол.
+ * Кроме прямоугольника — круг, многоугольники, Г, П, Т, крест, капля, волна (geometry/shapeOutline.js).
  * Можно сразу на 2–3 этажа и с крышей. Размеры можно набрать: 8x10 и Enter.
  */
 import { WALL_TYPES, WALL_TYPE_GROUPS } from '../../model/wallTypes.js';
 import { Tool } from './Tool.js';
 import { THEME } from '../render/theme.js';
 import { drawSnapIndicator } from '../Snapper.js';
-import { addStackedBox } from '../../model/operations.js';
+import { addStackedShape } from '../../model/shapes.js';
+import { SHAPES, SIDES, shapeOutline } from '../../geometry/shapeOutline.js';
 import { DEFAULTS, ROOF_TYPES } from '../../model/defaults.js';
 import { dist } from '../../core/geometry.js';
 import { fmtLen } from '../../core/format.js';
@@ -19,17 +21,24 @@ export class BoxTool extends Tool {
     this.name = 'Коробка';
     this.cursor = 'crosshair';
     this.hint =
-      'Протяните прямоугольник или кликните в двух углах. Размеры можно набрать с клавиатуры: 8x10 и Enter. Этажность и крышу выберите сверху.';
-    this.settings = { floors: '1', roof: 'none', type: 'aerated', thickness: DEFAULTS.wall.exterior.thickness };
-    this.options = [
+      'Протяните прямоугольник или кликните в двух углах. Размеры можно набрать с клавиатуры: 8x10 и Enter. Форму, этажность и крышу выберите сверху.';
+    this.settings = { shape: 'rect', sides: SIDES.def, floors: '1', roof: 'none', type: 'aerated', thickness: DEFAULTS.wall.exterior.thickness };
+    this.options = this._options();
+    this.start = null;
+    this.end = null;
+    this.input = '';
+  }
+
+  /** Поля сверху: число граней — только у круглых форм. */
+  _options() {
+    return [
+      { key: 'shape', label: 'Форма', type: 'select', options: Object.fromEntries(Object.entries(SHAPES).map(([k, s]) => [k, s.name])) },
+      { key: 'sides', label: 'Граней', type: 'number', min: SIDES.min, max: SIDES.max, step: 2 },
       { key: 'type', label: 'Стены', type: 'select', options: Object.fromEntries(WALL_TYPE_GROUPS[0].ids.map((id) => [id, WALL_TYPES[id].name])) },
       { key: 'floors', label: 'Этажей', type: 'segmented', options: { 1: '1', 2: '2', 3: '3' } },
       { key: 'roof', label: 'Крыша', type: 'select', options: { none: 'Без крыши', ...ROOF_TYPES } },
       { key: 'thickness', label: 'Толщина', type: 'number', min: 0.05, max: 1.5, step: 0.01, unit: 'м' },
-    ];
-    this.start = null;
-    this.end = null;
-    this.input = '';
+    ].filter((o) => o.key !== 'sides' || SHAPES[this.settings.shape]?.sides);
   }
 
   onOptionChange(key, value) {
@@ -37,6 +46,10 @@ export class BoxTool extends Tool {
     // тип стены задаёт толщину по умолчанию
     if (key === 'type' && WALL_TYPES[value]) {
       this.settings.thickness = WALL_TYPES[value].thickness;
+      this.app.bus.emit('tool:options-refresh');
+    }
+    if (key === 'shape') {
+      this.options = this._options();
       this.app.bus.emit('tool:options-refresh');
     }
     this.render();
@@ -47,9 +60,9 @@ export class BoxTool extends Tool {
   }
 
   get summary() {
-    const { type, floors, roof } = this.settings;
+    const { type, floors, roof, shape } = this.settings;
     const n = Number(floors);
-    return `${WALL_TYPES[type].name} · ${n} этаж${n > 1 ? 'а' : ''}${roof === 'none' ? '' : ' и крыша'}`;
+    return `${shape === 'rect' ? '' : `${SHAPES[shape].name} · `}${WALL_TYPES[type].name} · ${n} этаж${n > 1 ? 'а' : ''}${roof === 'none' ? '' : ' и крыша'}`;
   }
 
   undoStep() {
@@ -161,7 +174,9 @@ export class BoxTool extends Tool {
     const floors = Number(this.settings.floors) || 1;
     const startIdx = levelIndex(this.project, this.levelId);
     this.store.commit((p) =>
-      addStackedBox(p, this.levelId, x, y, w, d, {
+      addStackedShape(p, this.levelId, x, y, w, d, {
+        shape: this.settings.shape,
+        sides: this.settings.sides,
         floors,
         roof: this.settings.roof,
         type: this.settings.type,
@@ -169,7 +184,7 @@ export class BoxTool extends Tool {
       }),
     );
     const extra = floors > 1 ? `, этажи ${startIdx + 1}–${startIdx + floors}` : '';
-    this.toast(`Коробка ${fmtLen(w)} × ${fmtLen(d)}${extra}`);
+    this.toast(`${this.settings.shape === 'rect' ? 'Коробка' : SHAPES[this.settings.shape].name} ${fmtLen(w)} × ${fmtLen(d)}${extra}`);
     this.cancel();
   }
 
@@ -217,10 +232,18 @@ export class BoxTool extends Tool {
     ctx.save();
     // наружный и внутренний контуры будущих стен
     ctx.fillStyle = 'rgba(43, 48, 54, 0.5)';
-    ctx.beginPath();
-    ctx.rect(x0 - t / 2, y0 - t / 2, w + t, d + t);
-    if (w > t && d > t) ctx.rect(x0 + w - t / 2, y0 + t / 2, -(w - t), d - t);
-    ctx.fill('evenodd');
+    const { shape, sides } = this.settings;
+    if (shape === 'rect') {
+      ctx.beginPath();
+      ctx.rect(x0 - t / 2, y0 - t / 2, w + t, d + t);
+      if (w > t && d > t) ctx.rect(x0 + w - t / 2, y0 + t / 2, -(w - t), d - t);
+      ctx.fill('evenodd');
+    } else if (w >= 0.5 && d >= 0.5) {
+      r.path(ctx, shapeOutline(shape, w, d, sides).map((p) => ({ x: p.x + x0 + w / 2, y: p.y + y0 + d / 2 })));
+      ctx.strokeStyle = 'rgba(43, 48, 54, 0.5)';
+      ctx.lineWidth = t;
+      ctx.stroke();
+    }
     ctx.strokeStyle = THEME.accent;
     ctx.lineWidth = r.px(1.5);
     ctx.setLineDash([r.px(5), r.px(4)]);

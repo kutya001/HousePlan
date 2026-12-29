@@ -23,7 +23,8 @@ import { FACADE_DECORS } from './finishes.js';
 import { normalizeMaterials } from './ownMaterials.js';
 import { uid } from '../core/ids.js';
 import { DEFAULTS, COLORS } from './defaults.js';
-import { roofPeak } from '../geometry/roofGeometry.js';
+import { cleanItemProps } from './itemProps.js';
+import { roofPeak, cleanContour } from '../geometry/roofGeometry.js';
 
 export const SCHEMA_VERSION = 1;
 export const SITE_LEVEL = 'site';
@@ -125,6 +126,12 @@ export function normalizeProject(raw) {
   p.voids = p.voids.filter((v) => Array.isArray(v?.points) && v.points.length >= 3).map((v) => ({ ...v, through: Math.max(1, Math.round(Number(v.through) || 1)), railing: v.railing === 'none' ? 'none' : 'auto', railStyle: v.railStyle || 'glass' }));
   for (const key of ['rooms', 'stairs', 'roofs', 'voids']) p[key] = p[key].filter((e) => levelIds.has(e.levelId));
   p.items = p.items.filter((e) => e.levelId === SITE_LEVEL || levelIds.has(e.levelId));
+  for (const r of p.roofs) {
+    const contour = r.contour && cleanContour(r.contour);
+    if (contour) r.contour = contour;
+    else delete r.contour;
+  }
+  for (const it of p.items) cleanItemProps(it);
   if (!FACADE_DECORS[p.facadeDecor]) p.facadeDecor = 'none';
   p.materials = normalizeMaterials(p.materials);
   return p;

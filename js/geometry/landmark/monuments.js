@@ -1,6 +1,6 @@
 /** Памятники и площади целиком: постаменты, фигуры, флагшток, фонтаны. Земля под ними — ground(x, y). */
 import { beam, blob, box, circle, drum, frame, jet, kyrgyzFlag, lathe, person, quad, rider, ring, rod, sweep } from './shapes.js';
-import { spread } from './kit.js';
+import { extrude, spread } from './kit.js';
 
 const BRONZE = '#5d5a49';
 const GRANITE = '#8a5a50';
@@ -23,16 +23,30 @@ function plinth(ctx, F, sizes, color, { round = false } = {}) {
   return y;
 }
 
-/** Манас на площади Ала-Тоо (2025): высокий гранитный пьедестал, конь на дыбах, в руке знамя. */
+/** Манас на площади Ала-Тоо (август 2026): белый каменный клин поднимается вперёд уступами, на нём — всадник в прыжке со знаменем. */
 function manasSquare(ctx) {
   const F = home(ctx);
-  const y = plinth(ctx, F, [
-    [20, 22, 0.32], [17.5, 19.5, 0.32], [15, 17, 0.32], [8.4, 12.4, 1.3], [5.6, 9.4, 7.6], [6.3, 10.1, 0.5],
-  ], ['#b9b2a9', '#b9b2a9', '#b9b2a9', '#77534b', GRANITE, '#77534b']);
-  // тонкий пояс с орнаментом под карнизом
-  box(ctx.t, F, 0, 0, 5.74, 9.54, y - 1.5, y - 1.1, '#c8a45a');
-  box(ctx.t, F, 0, 0, 2.6, 7.6, y - 0.02, y + 0.35, BRONZE);
-  rider(ctx.t, F.move(0, -0.4), y + 0.35, 2.9, BRONZE, { rear: 32, banner: true });
+  const { t } = ctx;
+  const white = '#e4e6e6';
+  const y = plinth(ctx, F, [[26, 34, 0.32], [24, 32, 0.32], [22, 30, 0.32], [20, 28, 0.32], [10.5, 24, 2]], ['#c9cccd', '#d3d5d6', '#c9cccd', '#d3d5d6', '#dadddd']);
+  // клин: сзади пологий скат, впереди стена нависает; слои камня чуть выступают друг над другом
+  const layers = [[3.9, -10.4, 7.6], [3.4, -8, 8.4], [2.9, -5.2, 9.4], [2.4, -2, 10.6]];
+  const H = [0, 5.4, 10.8, 16];
+  const top = 19.6;
+  const front = (h) => 7 + (h / top) * 4.4;
+  const back = (h) => -10.8 + (h / top) * 16.6;
+  layers.forEach(([half], i) => {
+    const [h0, h1] = [H[i], H[i + 1] ?? top];
+    extrude(t, F, 0, half * 2, [[back(h0) - 0.3, y + h0 - 0.02], [front(h0) + 0.35, y + h0 - 0.02], [front(h1) + 0.35, y + h1], [back(h1) - 0.3, y + h1]], i % 2 ? '#dcdfdf' : white);
+    ctx.solid(F.rect(-half, half, back(h0), front(h1)), y - 8, y + h1);
+  });
+  for (const k of [-1, 1]) box(t, F, k * 5.26, 0, 0.06, 22, y - 1.5, y - 0.5, '#8d8f8c');
+  // тамга на лицевой стороне
+  ring(t, F.p(0, front(13) + 0.45, y + 13), F.v(1, 0, 0), [0, 1, 0], 0.7, 0.08, '#4d4a40', 12);
+  rod(t, F.p(0, front(12.3) + 0.45, y + 12.3), F.p(0, front(11) + 0.45, y + 11), 0.08, '#4d4a40', 4);
+  const S = F.move(0, 8.6);
+  box(t, S, 0, -0.4, 2.4, 3.4, y + top - 0.02, y + top + 0.9, '#4a4238');
+  rider(t, S, y + top + 0.86, 2.3, BRONZE, { rear: 14, banner: true });
 }
 
 /** Государственный флагшток: стальная конусная мачта с флагом. */

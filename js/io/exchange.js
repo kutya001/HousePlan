@@ -8,6 +8,7 @@
  * Текст может прийти прямо из чата: JSON ищется в блоке ```json, лишние
  * запятые и комментарии убираются, мелкие неточности геометрии чинятся.
  */
+import { ITEM_PROP_KEYS, hasProp, ownProps, setItemProp } from '../model/itemProps.js';
 import { roofSurfaceAt, slopeRotation } from '../geometry/roofSurface.js';
 import { isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
 import { createEmptyProject, createLevel, normalizeProject, renumberLevels, repeatOf, MAX_REPEAT, SITE_LEVEL, getLevel } from '../model/project.js';
@@ -226,6 +227,7 @@ function roofOut(r) {
     ...(r.type === 'halfhip' ? { hipPart: r3(r.hipPart ?? HALF_HIP) } : {}),
     overhang: r3(r.overhang),
     ...(r.parapet > 0 ? { parapet: r3(r.parapet) } : {}),
+    ...(r.contour ? { contour: r.contour } : {}),
     ...(r.cover ? { cover: r.cover } : {}),
     // водостоки есть по умолчанию — в JSON только их отсутствие
     ...(r.gutters || r.type === 'flat' ? {} : { gutters: false }),
@@ -240,7 +242,8 @@ function itemOut(it) {
   if (!c || Math.abs(c.w - it.w) > 1e-3) o.w = r3(it.w);
   if (!c || Math.abs(c.d - it.d) > 1e-3) o.d = r3(it.d);
   if (!c || Math.abs(c.h - it.h) > 1e-3) o.h = r3(it.h);
-  if (it.elevation && Math.abs((c?.elevation ?? 0) - it.elevation) > 1e-3) o.elevation = r3(it.elevation);
+  if (Math.abs((c?.elevation ?? 0) - (it.elevation || 0)) > 1e-3) o.elevation = r3(it.elevation || 0);
+  Object.assign(o, ownProps(it));
   if (isColor(it.color) && it.color.toLowerCase() !== String(c?.color || '').toLowerCase()) o.color = it.color;
   if (c?.heightMark) o.ground = r3(+it.ground || 0);
   Object.assign(o, beltOut(it), it.type === 'lift' && liftKind(it) !== 'passenger' ? { liftKind: it.liftKind } : {}, PODIUM_EDGES[it.edge] && it.edge !== 'steps' ? { edge: it.edge } : {});
@@ -606,6 +609,7 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
       type,
       rotation: num(r.rotation, 0),
       gutters: r.gutters !== false,
+      contour: r.contour,
       ...(ROOF_COVERS[r.cover] ? { cover: r.cover } : {}),
       ...(isColor(r.color) ? { color: r.color } : {}),
     });
@@ -633,8 +637,10 @@ function addItem(project, levelId, it, k, warnings) {
   const item = createItem(levelId, c ? c.type : 'box', x, y, { rotation: num(it.rotation, 0), onLevel: levelId !== SITE_LEVEL });
   if (it.w) item.w = clamp(num(it.w, item.w) * k, 0.05, 30);
   if (it.d) item.d = clamp(num(it.d, item.d) * k, 0.05, 60);
-  if (it.h) item.h = clamp(num(it.h, item.h) * k, 0.01, 15);
-  if (it.elevation) item.elevation = num(it.elevation, 0) * k;
+  if (it.h) item.h = clamp(num(it.h, item.h) * k, 0.01, 20);
+  if (it.elevation !== undefined) item.elevation = num(it.elevation, item.elevation / k) * k;
+  // материал сначала: он даёт цвет, а свой цвет — поверх
+  for (const key of ITEM_PROP_KEYS) if (it[key] !== undefined && hasProp(item.type, key)) setItemProp(item, key, it[key]);
   if (isColor(it.color)) item.color = it.color;
   if (item.type === 'lift' && LIFT_KINDS[it.liftKind]) item.liftKind = it.liftKind;
   if (isMovingWalk(item)) {

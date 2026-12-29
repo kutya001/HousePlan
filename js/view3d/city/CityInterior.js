@@ -19,6 +19,8 @@ import { entranceSpawn } from '../character/spawn.js';
 import { CollisionWorld } from '../character/CollisionWorld.js';
 import { buildingDetails, buildingLevels, buildingShell } from '../../geometry/cityBuilding.js';
 import { landmarkParts } from '../../geometry/landmarkParts.js';
+import { userParts } from '../../geometry/cityParts.js';
+import { innerView } from '../../geometry/cityFacade.js';
 import { housePlacement } from '../../model/city.js';
 import { interiorProject, moveProject } from '../../model/cityInterior.js';
 import { catalogItem } from '../../model/catalog.js';
@@ -206,10 +208,11 @@ export class CityInterior {
     root.updateMatrixWorld(true);
   }
 
-  /** Обычное здание: планировка по контуру. */
+  /** Обычное здание: планировка по контуру; у необычной формы — только нижние этажи с одинаковым контуром. */
   _plain(b) {
-    const { low, top } = buildingLevels(b, this.city.ground);
-    return { b, house: false, outline: b.points, low, top, ...interiorProject(b, this.city.ground, this.city.entries.of(b).front) };
+    const inner = innerView(b, this.city.ground);
+    const { low, top } = buildingLevels(inner, this.city.ground);
+    return { b, house: false, outline: b.points, low, top, ...interiorProject(inner, this.city.ground, this.city.entries.of(b).front) };
   }
 
   /** Проект дома, который стоит на месте здания: повёрнут и сдвинут туда же, где его рисует город. */
@@ -228,15 +231,22 @@ export class CityInterior {
   /** Снаружи: цоколь, крыша, крыльцо и балконы — как у коробки, но без нарисованных стен. */
   _outside(b, group) {
     const { city } = this;
-    const add = (tris) => {
+    const add = (tris, material = city.materials.plain) => {
       if (!tris.pos.length) return null;
-      const m = new THREE.Mesh(city.geometryOf([tris]), city.materials.plain);
+      const m = new THREE.Mesh(city.geometryOf([tris]), material);
       m.castShadow = m.receiveShadow = true;
       m.userData.building = b.id;
       group.add(m);
       return m;
     };
-    const parts = [add(buildingShell(b, city.ground, { open: true }).plain), add(city.detailsOf(b, true)), b.mark && add(landmarkParts(b.mark, b, city.ground))].filter(Boolean);
+    const shell = buildingShell(b, city.ground, { open: true });
+    const parts = [
+      add(shell.plain),
+      shell.wall.pos.length && add(shell.wall, city.materials.wall(b.glass ? 'curtain' : b.look)), // верхние ярусы необычной формы: внутрь них не попасть
+      add(city.detailsOf(b, true)),
+      b.mark && add(landmarkParts(b.mark, b, city.ground)),
+      b.parts && add(userParts(b, city.ground).t),
+    ].filter(Boolean);
     // клик по стене выбирает здание: луч попадает в невидимую коробку
     const box = new THREE.Mesh(city.geometryOf([buildingShell(b, city.ground, { simple: true }).wall]), city.materials.plain);
     box.visible = false;
