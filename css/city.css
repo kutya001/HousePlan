@@ -422,3 +422,16 @@
     display: none;
   }
 }
+/* Квартал по описанию */
+.city-words {
+  display: grid;
+  gap: 10px;
+}
+.city-words p {
+  margin: 0;
+}
+.city-about {
+  max-height: 6em;
+  overflow: auto;
+  white-space: pre-line;
+}

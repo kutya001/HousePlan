@@ -58,7 +58,7 @@ export function createToaster(root) {
  * @param app — для флага modalOpen (горячие клавиши отключаются)
  * @returns {{ close: Function, body: HTMLElement }}
  */
-export function openModal(app, { title, content, actions = [], wide = false, onClose }) {
+export function openModal(app, { title, content, actions = [], wide = false, onClose, keep }) {
   const root = document.getElementById('modal-root');
   const prevFocus = document.activeElement;
   const body = h('div', { class: 'modal-body' });
@@ -96,7 +96,7 @@ export function openModal(app, { title, content, actions = [], wide = false, onC
     body,
     footer,
   );
-  const overlay = h('div', { class: 'modal-overlay', onmousedown: (e) => e.target === overlay && close() }, dialog);
+  const overlay = h('div', { class: 'modal-overlay', onmousedown: (e) => e.target === overlay && !keep?.() && close() }, dialog);
   const onKey = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault(); // иначе браузер этим же Escape закроет и шторку под окном

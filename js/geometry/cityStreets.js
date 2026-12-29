@@ -10,8 +10,7 @@ import { bboxOf, pointInPolygon, polygonArea, polygonCentroid, rectCorners, toWo
 import { cityHash, minRect } from '../model/city.js';
 import { cityTrees } from './cityBuilding.js';
 import { atEdge, buildingEdges } from './cityFacade.js';
-import { boundsOf } from './landmark/shapes.js';
-import { landmarkParts } from './landmarkParts.js';
+import { landmarkBoxes } from './landmarkParts.js';
 import { panelPoly, planFences, FENCE_H } from './cityFences.js';
 import { StreetPath, StreetSpace } from './streetSpace.js';
 
@@ -87,8 +86,7 @@ export function* cityStreetsSteps(doc, tile, part, entries, ground, { lite = fal
   }
   const marks = [...tiles.flatMap((t) => doc.marks(t.key)).map((m) => [m, null]), ...buildings.filter((b) => b.mark).map((b) => [b.mark, b])];
   for (const [m, b] of marks) {
-    const o = boundsOf(landmarkParts(m, b, ground));
-    if (o && Number.isFinite(o.minX)) space.add('own', rectCorners((o.minX + o.maxX) / 2, (o.minY + o.maxY) / 2, o.maxX - o.minX + 2, o.maxY - o.minY + 2, 0));
+    for (const o of landmarkBoxes(m, b, ground)) space.add('own', rectCorners((o.minX + o.maxX) / 2, (o.minY + o.maxY) / 2, o.maxX - o.minX + 2, o.maxY - o.minY + 2, 0));
   }
   const areas = tile.areas.map((a) => ({ ...a, bb: bboxOf(a.points) })).filter((a) => a.bb.maxX > box.x0 && a.bb.minX < box.x1 && a.bb.maxY > box.y0 && a.bb.minY < box.y1);
   for (const a of areas) {

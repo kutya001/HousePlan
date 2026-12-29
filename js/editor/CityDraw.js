@@ -6,7 +6,7 @@
 import { bboxOf, isSimplePolygon, projectOnSegment, rectCorners, toLocal } from '../core/geometry.js';
 import { uid } from '../core/ids.js';
 import { fillQuarter } from '../model/cityFill.js';
-import { BUILDING_PRESETS, MAX_POINTS, ROAD_KINDS, findInPlan, pickInPlan, quarterProblem, rebuildQuarter } from '../model/cityPlan.js';
+import { BUILDING_PRESETS, MAX_POINTS, ROAD_KINDS, findInPlan, pickInPlan, quarterProblem, rebuildQuarter, trimQuarter } from '../model/cityPlan.js';
 
 const SNAP = 12; // точек экрана: ближе — прилипаем
 const GRAB = matchMedia('(pointer: coarse)').matches ? 22 : 11; // точек: на таком расстоянии узел берётся
@@ -22,7 +22,7 @@ export class CityDraw {
     this.doc = doc;
     this.on = on;
     this.mode = 'select'; // 'select' | 'road' | 'area' | 'building'
-    this.opts = {}; // road: { cls }; area: { kind, fill }; building: { kind, floors, w, d, … }
+    this.opts = {}; // road: { cls }; area: { kind, fill, describe(points) — вместо застройки по fill }; building: { kind, floors, w, d, … }
     this.points = [];
     this.cursor = null;
     this._acted = -Infinity; // когда рисование последний раз приняло нажатие
@@ -161,6 +161,11 @@ export class CityDraw {
       if (!isSimplePolygon(points)) return this.on.warn('Граница пересекает сама себя: уберите лишнюю точку');
       const problem = opts.kind === 'quarter' && quarterProblem(points);
       if (problem) return this.on.warn(problem);
+      if (opts.describe) {
+        // застройку опишут словами: квартал появится вместе с ней
+        this.use('select');
+        return opts.describe(points);
+      }
       Object.assign(rec, { kind: opts.kind });
       if (opts.kind === 'quarter') rec.fill = { ...opts.fill, seed: Math.floor(Math.random() * 1e6) };
     }
@@ -248,7 +253,7 @@ export class CityDraw {
     }
     const { rec, type } = held;
     if (type === 'areas' && !isSimplePolygon(rec.points)) this.on.warn('Так граница пересечёт сама себя');
-    else if (rec.fill && quarterProblem(rec.points)) this.on.warn(quarterProblem(rec.points));
+    else if (rec.kind === 'quarter' && quarterProblem(rec.points)) this.on.warn(quarterProblem(rec.points));
     else if (type === 'buildings' && !this.doc.covers(rec)) this.on.warn('Это уже за краем карты');
     else {
       this.doc.changePlan((p) => {
@@ -256,6 +261,7 @@ export class CityDraw {
         const { q, ...own } = rec;
         p[type][p[type].findIndex((r) => r.id === rec.id)] = type === 'buildings' ? own : { ...own, ...(q && { q }) };
         if (rec.fill) rebuildQuarter(p, rec.id, fillQuarter);
+        else if (rec.kind === 'quarter') trimQuarter(p, rec);
       });
     }
     this.map.draw();

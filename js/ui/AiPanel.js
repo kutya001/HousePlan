@@ -85,7 +85,7 @@ function statsText(project) {
 }
 
 /** Фото → JPEG не больше MAX_SIDE по длинной стороне, base64. */
-async function readImage(file) {
+export async function readImage(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {

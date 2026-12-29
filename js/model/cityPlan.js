@@ -5,6 +5,7 @@
  * - здание: { id, x, y, w, d, a — поворот, градусы; дальше как у правок здания: kind, floors, look, color, name, house, turn };
  * - дорога: { id, cls, width, name, points };
  * - участок: { id, kind, points, fill } — fill { style, seed, tall } только у квартала (quarter): по нему он застраивается;
+ *   about — описание словами, если квартал построил ИИ-помощник (тогда fill нет);
  * - q у здания, дороги и участка — id квартала, который их построил: с ним они и исчезают.
  *
  * Что мешает своему, скрывается само (composeTile) и возвращается, когда своё убрали.
@@ -50,7 +51,8 @@ export const BUILDING_PRESETS = {
 };
 
 /** Большие улицы карты под своими участками не пропадают: квартал встаёт вокруг них. */
-const BIG = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
+/** Большие улицы карты: их свой участок не закрывает. */
+export const BIG = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary']);
 export const LIMIT = { buildings: 6000, roads: 2000, areas: 2000 };
 export const MAX_POINTS = 200; // узлов у дороги или участка
 const FAR = 200000; // м: дальше от центра города ничего не бывает
@@ -102,6 +104,7 @@ export function normalizePlan(raw, cleanLook) {
     const pts = points(r.points, 3);
     if (!pts || pts.length < 3 || !Object.hasOwn(AREA_KINDS, r.kind) || !isSimplePolygon(pts) || polygonArea(pts) < 4) return null;
     const v = { kind: r.kind, points: pts };
+    if (r.kind === 'quarter' && typeof r.about === 'string' && r.about.trim()) v.about = r.about.trim().slice(0, 2000);
     if (r.kind === 'quarter' && Object.hasOwn(QUARTER_STYLES, r.fill?.style)) v.fill = { style: r.fill.style, seed: num(r.fill.seed, 0, 1e6) || 0, tall: [0, 1, 2].includes(r.fill.tall) ? r.fill.tall : 1 };
     return v;
   });
@@ -245,11 +248,23 @@ export function pickInPlan(plan, p, slack = 0) {
 export function rebuildQuarter(plan, id, generate) {
   const area = plan.areas.find((a) => a.id === id);
   if (!area?.fill) return;
+  placeQuarter(plan, area, generate(area.points, area.fill));
+}
+
+/** Заменить построенное кварталом: made = { buildings, roads, areas } — записи без id. */
+export function placeQuarter(plan, area, made) {
+  const { id } = area;
   for (const key of Object.keys(plan)) plan[key] = plan[key].filter((r) => r.q !== id);
-  const made = generate(area.points, area.fill);
   const own = (list) => list.map((r) => ({ ...r, id: uid('q'), q: id }));
   plan.buildings.push(...own(made.buildings));
   plan.roads.push(...own(made.roads));
   // площадки и парковки — сразу за кварталом: нарисованное поверх него остаётся сверху
   plan.areas.splice(plan.areas.indexOf(area) + 1, 0, ...own(made.areas));
+}
+
+/** Квартал по описанию сузили: построенное за новой границей убрать — заново его расставил бы только Claude. */
+export function trimQuarter(plan, area) {
+  const inside = (p) => pointInPolygon(p, area.points) || distToPolygonEdges(p, area.points) < 6;
+  const body = (r) => (r.points ? r.points : rectCorners(r.x, r.y, r.w, r.d, r.a));
+  for (const key of Object.keys(plan)) plan[key] = plan[key].filter((r) => r.q !== area.id || body(r).every(inside));
 }

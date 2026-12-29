@@ -16,6 +16,7 @@
  */
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
 import { cityFacts } from './cityCenters.js';
+import { marketFacts } from './cityMarkets.js';
 import { LANDMARKS } from './landmarks.js';
 import { MARGIN, boxesMeet, composeTile, findInPlan, indexPlan, normalizePlan, planDiff, planFits } from './cityPlan.js';
 
@@ -217,7 +218,7 @@ export function markBuildings(buildings, cityId) {
   const marks = LANDMARKS[cityId];
   if (!marks) return buildings;
   const by = new Map(marks.filter((m) => m.building).map((m) => [m.building, m]));
-  const facts = cityFacts(cityId);
+  const facts = new Map([...cityFacts(cityId), ...marketFacts(cityId)]);
   const hide = new Set(marks.flatMap((m) => m.hide || []));
   for (const b of buildings) {
     const mark = by.get(b.id);
@@ -317,6 +318,9 @@ export function townMeta({ id, name }) {
   return { version: CITY_VERSION, id, name, own: true, lat: 42.87, lon: 74.6, tile: 1000, box: [-TOWN, -TOWN, TOWN, TOWN], base: 760, tiles, places: [], heights: { near, far }, source: { text: 'Свой городок', release: '' } };
 }
 
+/** Габарит большого места вокруг его середины. */
+const around = (m) => ({ minX: m.x - m.r, minY: m.y - m.r, maxX: m.x + m.r, maxY: m.y + m.r });
+
 /** Открытый город: загруженные квадраты, правки и их отмена. */
 export class CityDoc {
   /** onChange(ids правок, квадраты, ids своего) — после каждой правки */
@@ -338,6 +342,8 @@ export class CityDoc {
     tile.buildings = markBuildings(tile.buildings, this.meta.id);
     completeBuildings(tile.buildings, this.meta);
     tile.map = { buildings: tile.buildings, roads: tile.roads, areas: tile.areas, trees: tile.trees };
+    // ряды рынка могут заходить и в соседние квадраты
+    tile.markets = this.marks().filter((m) => m.parts === 'rows' && tileDistance(this.meta, key, m.x, m.y) < m.r + 10).map((m) => m.params);
     this.tiles.set(key, tile);
     this._compose(tile);
     return tile;
@@ -351,7 +357,21 @@ export class CityDoc {
   /** Памятники и другие узнаваемые места без своего здания; key — только в этом квадрате. */
   marks(key = null) {
     const { tile } = this.meta;
-    return this.landmarks.filter((m) => !m.building && (!key || `${Math.floor(m.x / tile)}_${Math.floor(m.y / tile)}` === key));
+    return this._placed().filter((m) => !m.building && (!key || `${Math.floor(m.x / tile)}_${Math.floor(m.y / tile)}` === key));
+  }
+
+  /** Узнаваемые места с учётом своего плана: под своими участками и домами рядов рынка нет. */
+  _placed() {
+    if (this._places?.own !== this._own) {
+      const mine = [...this._own.areas, ...this._own.buildings];
+      const list = this.landmarks.map((m) => {
+        if (m.parts !== 'rows') return m;
+        const skip = mine.filter((a) => boxesMeet(a.bb, around(m))).map((a) => a.points);
+        return skip.length ? { ...m, params: { ...m.params, skip } } : m;
+      });
+      this._places = { own: this._own, list };
+    }
+    return this._places.list;
   }
 
   /** Все узнаваемые места города — для поиска. */
@@ -468,6 +488,11 @@ export class CityDoc {
       // с тем же запасом, с каким квадрат складывается: дом соседнего квадрата может выступать сюда
       const box = { minX: t.x - MARGIN, minY: t.y - MARGIN, maxX: t.x + t.size + MARGIN, maxY: t.y + t.size + MARGIN };
       if (boxes.some((b) => boxesMeet(b, box))) tiles.add(t);
+    }
+    // рынок рисует квадрат, где его середина, а ряды тянутся дальше
+    for (const m of this.landmarks) {
+      const t = m.r && this.tiles.get(`${Math.floor(m.x / this.meta.tile)}_${Math.floor(m.y / this.meta.tile)}`);
+      if (t && boxes.some((b) => boxesMeet(b, around(m)))) tiles.add(t);
     }
     for (const t of tiles) this._compose(t);
     this.onChange(ids, [...tiles].map((t) => t.key), own);

@@ -5,6 +5,7 @@
  * Мини-карта в 3D — она же с { mini: true }: следует за меткой, нажатие — перелёт в это место.
  */
 import { pointInPolygon } from '../core/geometry.js';
+import { marketPlan } from '../geometry/landmark/market.js';
 import { cityBounds, tileDistance } from '../model/city.js';
 import { drawCityGround, GROUND } from './render/cityGround.js';
 
@@ -165,6 +166,7 @@ export class CityMap2D {
         for (const tile of list) drawCityGround(ctx, tile, px);
         for (const tile of list) paintBuildings(ctx, doc.views(tile.key).filter((b) => seen(b.rect.x, b.rect.y, b.rect.w)), px, cam.k > 1.5);
       } else this._tiles(list, k);
+      for (const m of doc.marks()) if (m.parts === 'rows' && seen(m.x, m.y, m.r)) paintRows(ctx, m, px);
     } else this._plan(px);
     const sel = this.selected && doc.view(this.selected);
     if (sel) {
@@ -433,6 +435,20 @@ function paintBuildings(ctx, list, px, dashed) {
     ctx.stroke();
   }
   ctx.setLineDash([]);
+}
+
+/** Ряды рынка: их нет среди домов карты. */
+const plans = new WeakMap();
+function paintRows(ctx, mark, px) {
+  if (!plans.has(mark)) plans.set(mark, marketPlan(mark.params));
+  ctx.strokeStyle = 'rgba(40,30,25,0.5)';
+  ctx.lineWidth = 0.5 * px;
+  for (const { poly, color } of plans.get(mark)) {
+    trace(ctx, poly);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 const crosses = (points, t) => points.some((p) => p.x < t.x || p.y < t.y || p.x > t.x + t.size || p.y > t.y + t.size);

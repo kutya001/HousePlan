@@ -229,7 +229,7 @@ export class CityScreen {
     let index = null;
     const fill = (text) => {
       clear(list);
-      const found = findPlaces(text, { places: this.doc.meta.places, marks: [...this.doc.landmarks, ...cityOffices(this.doc.meta.id)], index, from: this.map.cam });
+      const found = findPlaces(text, { places: this.doc.meta.places, marks: [...this.doc.landmarks.filter((m) => !m.part), ...cityOffices(this.doc.meta.id)], index, from: this.map.cam });
       list.append(
         ...found.map((p) =>
           h(

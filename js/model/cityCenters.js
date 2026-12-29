@@ -6,13 +6,13 @@
  */
 
 /** Центр, чей фасад мы не видели: вывеска на уличной стороне, остальное — обычное. */
-const signed = ({ sign, sides = null, h = 2, color = '#f4f4f1', plate = '#2f4a63', note = '', ...m }) => ({
+const signed = ({ sign, sides = null, h = 2, color = '#f4f4f1', plate = '#2f4a63', note = '', params, ...m }) => ({
   angle: 0,
   parts: 'slabs',
   ...m,
-  about: `${note ? `${note} ` : ''}Облик условный: фотографий фасада в открытых источниках не нашлось.`,
+  about: m.about || `${note ? `${note} ` : ''}Облик условный: фотографий фасада в открытых источниках не нашлось.`,
   patch: { name: m.name, look: 'glass', ...m.patch },
-  params: { signs: (sides || [m.front]).map((dir) => ({ dir, text: sign, h, color, plate })), cornice: { out: 0.4, h: 0.7, color: '#dfe2e2' } },
+  params: { signs: (sides || [m.front]).map((dir) => ({ dir, text: sign, h, color, plate })), cornice: { out: 0.4, h: 0.7, color: '#dfe2e2' }, ...params },
 });
 
 const STONE = '#ded4c3';
@@ -396,8 +396,12 @@ export const BISHKEK_CENTERS = [
   }),
 
   signed({
-    key: 'alamedinGrand', name: 'Торговый центр «Аламедин Гранд»', sign: 'АЛАМЕДИН ГРАНД', h: 2.4, note: 'Три этажа у Аламединского рынка.',
-    building: '7faf4c43f1e7', x: 2688, y: -1189.2, front: 'W', patch: { floors: 3, height: 13, kind: 'retail' },
+    key: 'alamedinGrand', name: 'Торговый центр «Аламедин Гранд»', sign: 'АЛАМЕДИН ГРАНД', h: 2.4, about: 'Три этажа у Аламединского рынка. Синие пилоны и купол — по снимку с воздуха, их места приблизительные.',
+    building: '7faf4c43f1e7', x: 2688, y: -1189.2, front: 'W', patch: { floors: 3, height: 13, kind: 'retail', color: '#c9ced0' },
+    params: {
+      boxes: [-46, -22, 22, 46].map((s) => ({ dir: 'W', s, o: 0.6, w: 3.4, d: 1.4, y0: 4, y1: 14.5, color: '#0a4fa8' })),
+      tops: [{ dir: 'W', s: 38, o: -12, w: 13, h: 5.5, y: 1.6, color: '#186fc1' }],
+    },
   }),
 
   signed({

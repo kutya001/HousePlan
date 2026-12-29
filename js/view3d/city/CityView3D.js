@@ -7,8 +7,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../geometry/cityBuilding.js';
-import { boundsOf } from '../../geometry/landmark/shapes.js';
-import { landmarkParts } from '../../geometry/landmarkParts.js';
+import { landmarkBoxes, landmarkParts } from '../../geometry/landmarkParts.js';
 import { cityBounds, cityGround, housePlacement, minRect, tileDistance } from '../../model/city.js';
 import { drawCityGround } from '../../editor/render/cityGround.js';
 import { groundLevel, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
@@ -385,8 +384,9 @@ export class CityView3D {
   *_treesJob(t, q) {
     const { rev } = q.tile;
     // на месте памятника или пристройки узнаваемого здания деревьям не расти
-    const marks = [...this.doc.marks(q.tile.key).map((m) => [m, null]), ...q.tile.buildings.filter((b) => b.mark).map((b) => [b.mark, this.doc.view(b.id)])];
-    const busy = marks.map(([m, b]) => boundsOf(landmarkParts(m, b, this.ground)));
+    const mid = q.tile.size / 2;
+    const marks = [...this.doc.marks().filter((m) => Math.max(Math.abs(m.x - q.tile.x - mid), Math.abs(m.y - q.tile.y - mid)) < mid + (m.r || 70)).map((m) => [m, null]), ...q.tile.buildings.filter((b) => b.mark).map((b) => [b.mark, this.doc.view(b.id)])];
+    const busy = marks.flatMap(([m, b]) => landmarkBoxes(m, b, this.ground));
     const list = cityTrees(q.tile, this.low ? 150 : this.coarse ? 400 : 900, q).filter((p) => !busy.some((b) => p.x > b.minX - 2 && p.x < b.maxX + 2 && p.y > b.minY - 2 && p.y < b.maxY + 2));
     yield;
     this._dropTrees(t, q);

@@ -68,6 +68,35 @@ function withCachePoints(messages, volatile) {
 }
 
 /**
+ * Запросы одного хода к модели: ask({ system, tools, messages }) → сообщение.
+ * Запрос, который модель не принимает из-за необязательных параметров, повторяется без них:
+ * у прежних моделей меньше предел ответа и нет настройки усилия.
+ * @param opts { key, workspace, model, effort, signal, onProgress, fetchImpl, retryDelays, onTry() — перед каждым запросом }
+ */
+export function requester({ model, effort = '', onTry, ...opts }) {
+  let maxTokens = modelLimit.get(model) || MAX_TOKENS;
+  let useEffort = !!EFFORTS[effort];
+  return async (body) => {
+    for (let fix = 0; ; fix++) {
+      try {
+        onTry?.();
+        return await streamMessage({ ...opts, body: { model, max_tokens: maxTokens, ...body, ...(useEffort ? { output_config: { effort } } : {}) } });
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 400 || fix >= 2) throw err;
+        if (/max_tokens/i.test(err.message) && maxTokens > 8192) {
+          // «max_tokens: 128000 > 64000, which is the maximum…» — берём предел модели из текста ошибки
+          const limits = (err.message.match(/\d{4,6}/g) || []).map(Number).filter((n) => n < maxTokens);
+          maxTokens = Math.max(4096, limits.length ? Math.min(...limits) : 8192);
+          modelLimit.set(model, maxTokens);
+        } else if (useEffort && /effort|output_config/i.test(err.message)) {
+          useEffort = false;
+        } else throw err;
+      }
+    }
+  };
+}
+
+/**
  * @param opts {
  *   key, workspace, model, effort, history, text, images,
  *   snapshot — snapshotProject(): { exchange, context, scope? },
@@ -92,39 +121,8 @@ export async function runTurn({ key, workspace = '', model, effort = '', history
   let errors = 0;
   let requests = 0;
   let volatile = -1; // сообщение с актуальным JSON шага
-  let maxTokens = modelLimit.get(model) || MAX_TOKENS;
-  let useEffort = !!EFFORTS[effort];
-
-  const send = () =>
-    streamMessage({
-      key,
-      workspace,
-      body: { model, max_tokens: maxTokens, system, tools: TOOLS, messages: withCachePoints(messages, volatile), ...(useEffort ? { output_config: { effort } } : {}) },
-      signal,
-      onProgress,
-      fetchImpl,
-      retryDelays,
-    });
-  // Запрос, который модель не принимает из-за необязательных параметров, повторяем без них:
-  // у прежних моделей меньше предел ответа и нет настройки усилия.
-  const request = async () => {
-    for (let fix = 0; ; fix++) {
-      try {
-        requests++;
-        return await send();
-      } catch (err) {
-        if (!(err instanceof ApiError) || err.status !== 400 || fix >= 2) throw err;
-        if (/max_tokens/i.test(err.message) && maxTokens > 8192) {
-          // «max_tokens: 128000 > 64000, which is the maximum…» — берём предел модели из текста ошибки
-          const limits = (err.message.match(/\d{4,6}/g) || []).map(Number).filter((n) => n < maxTokens);
-          maxTokens = Math.max(4096, limits.length ? Math.min(...limits) : 8192);
-          modelLimit.set(model, maxTokens);
-        } else if (useEffort && /effort|output_config/i.test(err.message)) {
-          useEffort = false;
-        } else throw err;
-      }
-    }
-  };
+  const ask = requester({ key, workspace, model, effort, signal, onProgress, fetchImpl, retryDelays, onTry: () => requests++ });
+  const request = () => ask({ system, tools: TOOLS, messages: withCachePoints(messages, volatile) });
   const info = (e) => Object.assign(e, { usage, text: e.text ?? texts.join('\n\n'), steps });
   const fail = (message) => info(new Error(message));
   const done = (extra = {}) => ({ text: texts.join('\n\n'), steps, usage, requests, ...(project ? { project } : {}), ...(target ? { target } : {}), ...extra });

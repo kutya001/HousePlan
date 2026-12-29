@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openApp } from '../support/browser.mjs';
+import { sseStream } from '../sse.mjs';
 
 let app;
 let page;
@@ -184,6 +185,55 @@ test('городок переживает закрытие, открываетс
   await page.waitForFunction((old) => houseplan.city?.build && houseplan.city.doc.meta.id !== old, id);
   assert.deepEqual(await plan(), now);
   assert.equal(await page.textContent('.city-title'), 'Ак-Жол');
+});
+
+test('квартал по описанию (API подменён): место, слова, план, правка словами и отмена', async () => {
+  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  const asked = [];
+  const replies = [];
+  await page.route('https://api.anthropic.com/**', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-methods': 'GET,POST' } });
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: replies.shift() });
+  });
+  await ev(() => localStorage.setItem('houseplan.ai.key.v1', `sk-ant-api03-${'t'.repeat(40)}`));
+  const nine = (x, y) => ({ x, y, w: 72, d: 13, floors: 9, kind: 'apartments' });
+  const pond = { kind: 'water', points: [[110, 70], [180, 70], [180, 130], [110, 130]] };
+  const road = { cls: 'service', points: [[0, 60], [200, 60]] };
+  replies.push(sseStream({ tool: 'build_quarter', input: { summary: 'Два дома и пруд', buildings: [nine(50, 20), nine(50, 60)], roads: [road], areas: [pond] }, id: 't1' }), sseStream({ tool: 'build_quarter', input: { summary: 'Два дома и пруд', buildings: [nine(50, 20), nine(50, 100)], roads: [road], areas: [pond] }, id: 't2' }));
+  const was = await plan();
+  await ev(() => houseplan.city.select(null));
+  if (!(await page.isVisible('.city-tools'))) await page.click('.city-build-btn');
+  await ev(() => houseplan.city.map.center(1100, 1100, 1.5));
+  await page.click('[data-tool="words"]');
+  for (const p of [[1000, 1000], [1200, 1000], [1200, 1160], [1000, 1160]]) await click(...p);
+  await page.click('[data-key="done"]');
+  // закрыли окно — обведённое место осталось, обводить заново не нужно
+  await page.waitForSelector('.city-words');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.city-words', { state: 'detached' });
+  await page.click('[data-key="done"]');
+  await page.fill('.city-words textarea', 'Две девятиэтажки и пруд');
+  await page.click('[data-key="make"]');
+  await page.waitForSelector('.city-words', { state: 'detached' });
+  assert.equal(asked.length, 2, 'замечания ушли обратно');
+  let p = await plan();
+  const id = await ev(() => houseplan.city.selected);
+  assert.equal(p.buildings.filter((b) => b.q === id).length, 2);
+  assert.equal(await page.textContent('.city-about'), 'Две девятиэтажки и пруд');
+  replies.push(sseStream({ tool: 'build_quarter', input: { summary: 'Остался один дом', buildings: [nine(50, 20)], roads: [road], areas: [pond] } }));
+  await page.click('[data-field="words"]');
+  await page.fill('.city-words textarea', 'Убери южный дом');
+  await page.click('[data-key="make"]');
+  await page.waitForSelector('.city-words', { state: 'detached' });
+  assert.match(asked[2].messages[0].content[0].text, /СЕЙЧАС В КВАРТАЛЕ.*"floors":9/);
+  p = await plan();
+  assert.equal(p.buildings.filter((b) => b.q === id).length, 1);
+  await ev(() => houseplan.city.doc.undo());
+  await ev(() => houseplan.city.doc.undo());
+  assert.deepEqual(await plan(), was, 'каждая просьба — один шаг отмены');
+  await page.unroute('https://api.anthropic.com/**');
+  await ev(() => localStorage.removeItem('houseplan.ai.key.v1'));
 });
 
 test('в настоящем городе: здание сносится и возвращается, парк скрывает дома; городок удаляется', async () => {

@@ -75,7 +75,7 @@ export class CityWorld extends CollisionWorld {
         this._addBuilding(this.doc.view(b.id));
       }
     }
-    for (const m of this.doc.marks()) if (Math.hypot(m.x - x, m.y - z) < REACH * 2) this._addMark(m, null);
+    for (const m of this.doc.marks()) if (Math.hypot(m.x - x, m.y - z) < REACH + (m.r || REACH)) this._addMark(m, null);
     for (const s of this.streets(x, z, REACH)) this.solids.push({ poly: s.poly, holes: null, y0: s.y0, y1: s.y1, bb: bboxOf(s.poly), ref: null, drape: null, noSide: false, kind: s.kind });
     return true;
   }

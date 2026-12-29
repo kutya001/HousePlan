@@ -5,6 +5,7 @@
 import { h, icon, clear } from './dom.js';
 import { confirmDialog, openModal } from './feedback.js';
 import { CityDraw } from '../editor/CityDraw.js';
+import { openQuarterDialog } from './CityQuarterDialog.js';
 import { fillQuarter } from '../model/cityFill.js';
 import { AREA_KINDS, BUILDING_PRESETS, QUARTER_STYLES, QUARTER_TALL, ROAD_KINDS, rebuildQuarter, removeFromPlan } from '../model/cityPlan.js';
 import { bboxOf, polygonArea } from '../core/geometry.js';
@@ -18,6 +19,7 @@ const names = (o) => Object.entries(o).map(([k, v]) => [k, v.name || v]);
 /** Инструменты панели: что рисуем и что подсказать. */
 const TOOLS = [
   { id: 'quarter', icon: 'grid', label: 'Квартал', hint: 'Обведите место точками — дома, улицы и дворы появятся сами' },
+  { id: 'words', icon: 'spark', label: 'По описанию', hint: 'Обведите место точками и опишите словами, что построить' },
   { id: 'road', icon: 'road', label: 'Дорога', hint: 'Ставьте точки; у других дорог конец прилипает к ним' },
   { id: 'area', icon: 'tree', label: 'Участок', hint: 'Обведите место точками: парк, парковка, двор, пруд' },
   { id: 'building', icon: 'city', label: 'Здание', hint: 'Нажмите на карту — здание встанет вдоль ближайшей дороги' },
@@ -72,6 +74,15 @@ export class CityBuild {
     return false;
   }
 
+  /** Окно закрыли, ничего не построив: обведённое место остаётся на карте. */
+  _again(points) {
+    if (this.screen.disposed || !this.open || this.tool || this.screen.selected) return;
+    this.pick('words');
+    this.draw.points = points;
+    this.draw.map.draw();
+    this.render();
+  }
+
   async pick(id) {
     const { last } = this;
     if (this.tool === id) return this.stop();
@@ -79,6 +90,7 @@ export class CityBuild {
     this.tool = id;
     if (id === 'road') this.draw.use('road', { cls: last.road });
     else if (id === 'quarter') this.draw.use('area', { kind: 'quarter', fill: { style: last.style, tall: last.tall } });
+    else if (id === 'words') this.draw.use('area', { kind: 'quarter', describe: (points) => openQuarterDialog(this, { points, cancelled: () => this._again(points) }) });
     else if (id === 'area') this.draw.use('area', { kind: last.area });
     else if (id === 'building') this.draw.use('building', { preset: last.building });
     else if (id === 'mine') {
@@ -225,22 +237,25 @@ export class CityBuild {
     }
     const built = this.doc.plan.buildings.filter((b) => b.q === id).length;
     const refill = (patch) => change((r, p) => {
+      delete r.about;
       r.fill = { style: 'private', seed: 0, tall: 1, ...r.fill, ...patch };
       rebuildQuarter(p, id, fillQuarter);
     });
     return [
       head('Квартал'),
       h('p', { class: 'muted small' }, `${size} · построек: ${built} · углы на карте можно тянуть`),
+      rec.about ? h('p', { class: 'small city-about' }, rec.about) : null,
       h(
         'div',
         { class: 'form' },
-        row('Застройка', list('style', names(QUARTER_STYLES), rec.fill?.style, (style) => refill({ style }))),
-        row('Этажность', list('tall', QUARTER_TALL.map((n, i) => [i, n]), rec.fill?.tall ?? 1, (tall) => refill({ tall: Number(tall) }))),
+        row('Застройка', list('style', [...(rec.fill ? [] : [['', 'По описанию']]), ...names(QUARTER_STYLES)], rec.fill?.style || '', (style) => style && refill({ style }))),
+        rec.fill && row('Этажность', list('tall', QUARTER_TALL.map((n, i) => [i, n]), rec.fill?.tall ?? 1, (tall) => refill({ tall: Number(tall) }))),
       ),
       h(
         'div',
         { class: 'city-actions' },
-        h('button', { class: 'btn btn-primary', dataset: { field: 'again' }, onclick: () => refill({ seed: Math.floor(Math.random() * 1e6) }) }, icon('swap', 18), 'Другой вариант'),
+        h('button', { class: 'btn', dataset: { field: 'words' }, onclick: () => openQuarterDialog(this, { id, points: rec.points, about: rec.about }) }, icon('spark', 18), 'Изменить словами'),
+        rec.fill && h('button', { class: 'btn btn-primary', dataset: { field: 'again' }, onclick: () => refill({ seed: Math.floor(Math.random() * 1e6) }) }, icon('swap', 18), 'Другой вариант'),
         h('p', { class: 'muted small' }, 'Любой дом квартала можно выбрать, сдвинуть и изменить. После этого он останется таким, даже если квартал построить заново или удалить.'),
         del('Удалить квартал'),
       ),

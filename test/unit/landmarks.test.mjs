@@ -6,6 +6,8 @@ import { CITY_KINDS, CITY_LOOKS, CityDoc, cityGround, unpackHeights } from '../.
 import { CityEntries } from '../../js/model/cityEntries.js';
 import { LANDMARKS, freeLandmarks, landmarkOf } from '../../js/model/landmarks.js';
 import { LANDMARK_MODELS, landmarkParts, landmarkSolids } from '../../js/geometry/landmarkParts.js';
+import { marketPlan } from '../../js/geometry/landmark/market.js';
+import { pointInPolygon, polygonsOverlap } from '../../js/core/geometry.js';
 import { buildingEdges, buildingLevels } from '../../js/geometry/cityFacade.js';
 
 const MAX_TRIS = 7000;
@@ -75,7 +77,7 @@ test('модели: числа конечные, нормали единичны
       assert.ok(list.every(Number.isFinite), `${m.key}: не число`);
     }
     for (let i = 0; i < t.nor.length; i += 3) assert.ok(Math.abs(Math.hypot(t.nor[i], t.nor[i + 1], t.nor[i + 2]) - 1) < 1e-3, `${m.key}: нормаль`);
-    const reach = m.building ? Math.hypot(c.view(m).rect.w, c.view(m).rect.d) / 2 + 30 : 130;
+    const reach = m.building ? Math.hypot(c.view(m).rect.w, c.view(m).rect.d) / 2 + 30 : Math.max(130, (m.r || 0) + 5);
     for (let i = 0; i < t.pos.length; i += 3) assert.ok(Math.hypot(t.pos[i] - m.x, t.pos[i + 2] - m.y) < reach, `${m.key}: далеко от места`);
   });
 });
@@ -128,4 +130,45 @@ test('совпадающих треугольников нет: грани не 
       seen.add(key);
     }
   });
+});
+
+test('рынки: ряды не заходят друг на друга и на дома, проходы свободны, в поиске каждый рынок один раз', () => {
+  const { marks, raw } = cities.find((c) => c.cityId === 'bishkek');
+  const all = [...raw.values()];
+  const rows = marks.filter((m) => m.parts === 'rows');
+  assert.ok(rows.length > 10);
+  // чуть сжатый контур: соседние куски одного ряда соприкасаются
+  const slim = (poly) => poly.map((p, i) => ({ x: p.x + (poly[(i + 2) % 4].x - p.x) * 0.02, y: p.y + (poly[(i + 2) % 4].y - p.y) * 0.02 }));
+  const plans = rows.flatMap((m) => marketPlan(m.params).map((r) => ({ key: m.key, x: r.poly[0].x, y: r.poly[0].y, poly: slim(r.poly) })));
+  plans.forEach((a, i) => {
+    for (let j = 0; j < i; j++) if (Math.hypot(a.x - plans[j].x, a.y - plans[j].y) < 160) assert.ok(!polygonsOverlap(a.poly, plans[j].poly), `${a.key} и ${plans[j].key}: ряды друг на друге`);
+    for (const b of all) if (Math.hypot(b.x - a.x, b.y - a.y) < 160) assert.ok(!polygonsOverlap(a.poly, b.points), `${a.key}: ряд в доме ${b.id}`);
+  });
+  // у навеса план — вся крыша, проход под ней
+  for (const m of rows.filter((r) => r.params.tiers)) for (const [x0, y0, x1, y1] of m.params.aisles) for (const k of [0.1, 0.5, 0.9]) {
+    const p = { x: x0 + (x1 - x0) * k, y: y0 + (y1 - y0) * k };
+    assert.ok(!plans.some((r) => pointInPolygon(p, r.poly)), `${m.key}: проход загорожен`);
+  }
+  const shown = marks.filter((m) => !m.part).map((m) => m.name);
+  assert.equal(new Set(shown).size, shown.length);
+  assert.ok(shown.includes('Рынок «Дордой»'));
+});
+
+test('свой квартал поверх рынка: рядов под ним нет, отмена их возвращает, соседний квадрат перерисован', () => {
+  const dir = new URL('../../cities/bishkek/', import.meta.url);
+  const meta = JSON.parse(readFileSync(new URL('city.json', dir), 'utf8'));
+  const doc = new CityDoc(meta);
+  for (const key of ['1_-7', '1_-8']) doc.addTile(key, JSON.parse(readFileSync(new URL(`${key}.json`, dir), 'utf8')));
+  const points = [[1400, -7060], [1500, -7060], [1500, -6950], [1400, -6950]].map(([x, y]) => ({ x, y }));
+  const rows = () => doc.marks().filter((m) => m.parts === 'rows').flatMap((m) => marketPlan(m.params));
+  const before = rows().length;
+  const touched = [];
+  doc.onChange = (ids, tiles) => touched.push(...tiles);
+  doc.changePlan((p) => p.areas.push({ id: 'mine', kind: 'park', points }));
+  assert.ok(touched.includes('1_-7') && touched.includes('1_-8'));
+  assert.ok(rows().length < before);
+  assert.ok(!rows().some((r) => polygonsOverlap(r.poly, points)));
+  for (const m of doc.marks()) if (m.key === 'dordoy') assert.ok(!landmarkSolids(m, null, () => 0).some((s) => polygonsOverlap(s.poly, points)));
+  doc.undo();
+  assert.equal(rows().length, before);
 });

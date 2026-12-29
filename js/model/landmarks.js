@@ -1,14 +1,16 @@
 /**
  * Узнаваемые места городов: какие здания карты уточнить и какими частями украсить, какие памятники поставить.
- * Бизнес- и торговые центры — в cityCenters.js. Сами модели — в geometry/landmark/, сборка — в geometry/landmarkParts.js. Без DOM и без three.
+ * Бизнес- и торговые центры — в cityCenters.js, рынки — в cityMarkets.js. Сами модели — в geometry/landmark/, сборка — в geometry/landmarkParts.js. Без DOM и без three.
  *
  * building — id здания карты, patch — что у него уточнить; null — памятник целиком, стоит в точке x, y (метры карты, y — на юг).
  * angle — куда смотрит памятник, градусы: 0 — восток, 90 — юг. front — сторона здания с главным входом: N, E, S, W или такой же угол.
+ * part — кусок большого места: в поиске показываем только место целиком. r — радиус, если место больше 70 м.
  * hide — здания карты, которые модель заменяет собой (постамент, купола, сектора трибун): их не рисуют и не обходят.
  * Высоты, которых нет в источниках, приблизительные: по числу этажей и снимкам.
  */
 
 import { BISHKEK_CENTERS, KARAKOL_CENTERS } from './cityCenters.js';
+import { BISHKEK_MARKETS } from './cityMarkets.js';
 
 /** Цвета секторов стадиона: так они названы на карте. */
 const RED = '#b5483f';
@@ -529,6 +531,7 @@ const BISHKEK = [
     params: { fins: { step: 5, w: 0.5, out: 0.4, color: '#5c86a5' }, cornice: { out: 0.7, h: 1, color: '#5c86a5' } },
   },
   ...BISHKEK_CENTERS,
+  ...BISHKEK_MARKETS,
 ];
 
 const KARAKOL = [

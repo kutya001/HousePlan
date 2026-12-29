@@ -4,13 +4,16 @@
  */
 import { Tris } from './cityTris.js';
 import { buildingEdges, buildingLevels } from './cityFacade.js';
+import { bboxOf } from '../core/geometry.js';
 import { looks } from './landmark/kit.js';
+import { boundsOf } from './landmark/shapes.js';
 import { MONUMENTS } from './landmark/monuments.js';
 import { HALLS } from './landmark/halls.js';
 import { TEMPLES } from './landmark/temples.js';
+import { MARKETS, marketPlan } from './landmark/market.js';
 import { TOWERS } from './landmark/towers.js';
 
-export const LANDMARK_MODELS = { ...HALLS, ...TEMPLES, ...TOWERS, ...MONUMENTS };
+export const LANDMARK_MODELS = { ...HALLS, ...TEMPLES, ...TOWERS, ...MARKETS, ...MONUMENTS };
 
 /**
  * Дорожки к возможным дверям. Вход — на самой длинной свободной стене (cityFacade.buildingFront) или на стороне главного фасада,
@@ -31,6 +34,9 @@ export function onDoorway(poly, ways) {
     return a[0] < 1.5 && a[1] > -1.5 && o[0] < 8 && o[1] > 0.02;
   });
 }
+
+/** Посчитанное по модели: тела и габарит нужны на каждом шагу прогулки, а строить её ради них долго. Ключ — здание или место. */
+const known = new WeakMap();
 
 /** Построить модель один раз: и рисунок, и тела собираются вместе, поэтому не расходятся. */
 function build(mark, b, groundAt) {
@@ -54,6 +60,7 @@ function build(mark, b, groundAt) {
     solid: (poly, y0, y1) => solids.push({ poly, y0, y1 }),
   };
   model(ctx);
+  known.set(b || mark, { mark, groundAt, solids, box: boundsOf(t) });
   return { t, solids };
 }
 
@@ -61,4 +68,21 @@ function build(mark, b, groundAt) {
 export const landmarkParts = (mark, b, groundAt) => build(mark, b, groundAt).t;
 
 /** Тела для столкновений: колонны, постаменты, минареты. @returns [{ poly: [{x,y}], y0, y1 }] */
-export const landmarkSolids = (mark, b, groundAt) => build(mark, b, groundAt).solids;
+export const landmarkSolids = (mark, b, groundAt) => facts(mark, b, groundAt).solids;
+
+function facts(mark, b, groundAt) {
+  const had = known.get(b || mark);
+  if (had?.mark === mark && had.groundAt === groundAt) return had;
+  const { solids } = build(mark, b, groundAt);
+  return known.get(b || mark) || { solids, box: null };
+}
+
+/** Занятые места — габаритами: там не растут деревья и не стоят фонари. У рынка — по кускам рядов вместе с проходом. */
+export function landmarkBoxes(mark, b, groundAt) {
+  if (mark.parts === 'rows') {
+    const k = (mark.params.half ?? 2.85) * 2;
+    return marketPlan(mark.params).map((r) => bboxOf(r.poly)).map((o) => ({ minX: o.minX - k, minY: o.minY - k, maxX: o.maxX + k, maxY: o.maxY + k }));
+  }
+  const { box } = facts(mark, b, groundAt);
+  return box && Number.isFinite(box.minX) ? [box] : [];
+}

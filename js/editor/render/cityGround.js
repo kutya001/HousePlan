@@ -54,6 +54,34 @@ function bays(ctx, points) {
   ctx.restore();
 }
 
+/** Рынок: асфальт вокруг рядов, в проходах — серая плитка с рыжей. */
+function market(ctx, { aisles, half = 2.85, cuts = [] }, pixel) {
+  const all = [...aisles, ...cuts];
+  const stroke = (color, width, list = all) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const [x0, y0, x1, y1] of list) {
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+    }
+    ctx.stroke();
+  };
+  ctx.lineCap = 'square';
+  stroke('#a3a19a', (half + 6) * 2, aisles);
+  ctx.lineCap = 'butt';
+  stroke('#b9b7ac', half * 2);
+  if (pixel < 0.2) {
+    ctx.setLineDash([0.5, 1]);
+    for (const w of [half * 2 - 0.4, half * 1.3, half * 0.5]) {
+      // рамка из двух линий: так плитка идёт рядами, а не сплошной полосой
+      stroke('#b5746a', w);
+      stroke('#b9b7ac', w - 0.8);
+    }
+    ctx.setLineDash([]);
+  }
+}
+
 /**
  * @param pixel — метров в точке экрана: тонкое не рисуем, когда его всё равно не видно
  * @param part { x, y, size } — нужный кусок квадрата; без него — весь
@@ -65,7 +93,12 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
   ctx.clip();
   ctx.fillStyle = GROUND;
   ctx.fillRect(part.x, part.y, part.size, part.size);
-  for (const a of tile.areas) {
+  // асфальт рынка — над землёй карты, но под своими участками
+  for (const a of [...tile.areas.filter((v) => !v.own), null, ...tile.areas.filter((v) => v.own)]) {
+    if (!a) {
+      for (const m of tile.markets || []) market(ctx, m, pixel);
+      continue;
+    }
     ctx.fillStyle = AREA[a.kind] || GROUND;
     trace(ctx, a.points, true);
     ctx.fill();
