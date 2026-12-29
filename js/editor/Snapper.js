@@ -9,7 +9,7 @@
  * Alt временно отключает привязки.
  */
 import { DEG, sub, add, mul, dot, len, dist, projectOnSegment, lineIntersect, snapValue } from '../core/geometry.js';
-import { SITE_LEVEL } from '../model/project.js';
+import { SITE_LEVEL, voidsOf } from '../model/project.js';
 import { wallMidpoints, clearCenterAt, roomAt } from './smartSnap.js';
 
 export class Snapper {
@@ -81,6 +81,7 @@ export class Snapper {
     for (const w of walls) anchors.push({ x: w.x1, y: w.y1, src: 'wall' }, { x: w.x2, y: w.y2, src: 'wall' });
     for (const p of opts.extraPoints || []) anchors.push({ ...p, src: 'extra' });
     if (opts.roomPoints) for (const r of project.rooms) if (r.levelId === levelId) for (const p of r.points) anchors.push({ ...p, src: 'room' });
+    if (opts.roomPoints) for (const v of voidsOf(project, levelId)) if (!exclude.has(v.id)) for (const p of v.points) anchors.push({ ...p, src: 'room' });
     if (opts.sitePoints) {
       for (const p of project.site.boundary) anchors.push({ ...p, src: 'site' });
       for (const z of project.zones) for (const p of z.points) anchors.push({ ...p, src: 'zone' });

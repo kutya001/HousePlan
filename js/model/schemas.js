@@ -5,7 +5,7 @@
 import { roomSunText, SUN_DAYS } from '../geometry/roomSun.js';
 import { polygonArea } from '../core/geometry.js';
 import { fmtArea, fmtSotki, fmtElev } from '../core/format.js';
-import { LEVEL_KINDS, MAX_REPEAT, canRepeat, kneeWall, isBasement, levelElevation, levelTop, renumberLevels, repeatOf } from './project.js';
+import { LEVEL_KINDS, MAX_REPEAT, getLevel, levelWallHeight, canRepeat, kneeWall, isBasement, levelElevation, levelTop, renumberLevels, repeatOf } from './project.js';
 import {
   COLORS,
   FLOOR_MATERIALS,
@@ -27,7 +27,11 @@ import { setRoofType } from './factories.js';
 import { foundationOf, FOUNDATION_TYPES, FOUNDATION_NAMES, PLINTH_NAMES } from './foundation.js';
 import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, WINDOW_DRESSINGS, doorLeaf, isGate, openingLook, canArchDoor, setDoorArch } from './openings.js';
 import { FENCE_NAMES, fenceOf, setFenceSide, setFenceType } from './fence.js';
-import { RAIL_STYLE_NAMES, railLook } from './railings.js';
+import { floorShare } from '../geometry/floorHoles.js';
+import { PODIUM_EDGES, isPodium, podiumEdge } from '../geometry/podium.js';
+import { RAIL_STYLE_NAMES, VOID_RAIL, railLook } from './railings.js';
+import { ESCALATOR_DIRS, escalatorAngle, escalatorLength, isEscalator, isMovingWalk } from '../geometry/escalator.js';
+import { LIFT_KINDS, isLift, liftKind } from '../geometry/lift.js';
 import { roofSurfaceAt, slopeAngle } from '../geometry/roofSurface.js';
 import { roomNetArea } from '../geometry/roomDetect.js';
 import { DESCENTS, canHaveDescent } from '../geometry/cellarEntry.js';
@@ -41,6 +45,13 @@ import { wallSides, sideLabel } from '../geometry/wallSides.js';
 
 const isMark = (i) => !!catalogItem(i.type)?.heightMark;
 const notMark = (i) => !isMark(i);
+
+const plainStair = (s) => !isEscalator(s);
+/** Подъём лестницы — до пола этажа выше. */
+const riseOf = (p, s) => {
+  const lvl = p && getLevel(p, s.levelId);
+  return lvl ? levelWallHeight(lvl) : 3.05;
+};
 
 const num = (key, label, opts = {}) => ({
   type: 'number',
@@ -209,6 +220,9 @@ export const SCHEMAS = {
       },
       rebuild: true,
     }),
+    { type: 'select', label: 'Направление', hint: 'У парного направо идёт это полотно, налево — встречное', options: ESCALATOR_DIRS, get: (s) => s.dir || 'up', set: (s, v) => (s.dir = v), visible: isEscalator, bulk: true },
+    { type: 'checkbox', label: 'Парный: вверх и вниз', get: (s) => !!s.pair, set: (s, v) => ((s.pair = v), (s.width = v ? 3.2 : 1.6)), visible: isEscalator, rebuild: true },
+    { ...readonly('Наклон', (s, p) => `${Math.round(escalatorAngle(s, riseOf(p, s)))}°`), visible: isEscalator },
     {
       type: 'select',
       label: 'Конструкция',
@@ -253,7 +267,7 @@ export const SCHEMAS = {
     { type: 'text', label: 'Название', list: ROOM_NAMES, get: (r) => r.name, set: (r, v) => (r.name = v) },
     select('floor', 'Пол', Object.fromEntries(Object.entries(FLOOR_MATERIALS).map(([k, m]) => [k, m.name]))),
     check('heatedFloor', 'Тёплый пол'),
-    readonly('Площадь (чистая)', (r, p) => fmtArea(roomNetArea(r, p.walls.filter((w) => w.levelId === r.levelId)))),
+    readonly('Площадь (чистая)', (r, p) => fmtArea(roomNetArea(r, p.walls.filter((w) => w.levelId === r.levelId)) * floorShare(p, r))),
     readonly('Площадь по осям', (r) => fmtArea(polygonArea(r.points))),
     readonly('Окна выходят на', (r, p) => roomWindowDirections(p, r).join(', ') || 'окон нет'),
     readonly('Солнце зимой', (r, p) => roomSunText(p, r, SUN_DAYS.winter)),
@@ -261,10 +275,12 @@ export const SCHEMAS = {
   ],
   stair: [
     select('shape', 'Форма', STAIR_SHAPES, {
-      set: (s, v) => {
+      set: (s, v, p) => {
         s.shape = v;
-        const dims = { straight: [1.0, 4.8], L: [3.2, 3.4], U: [2.3, 3.3], spiral: [1.8, 1.8] }[v];
+        const belt = isEscalator(s);
+        const dims = belt ? [s.pair ? 3.2 : 1.6, escalatorLength(v, riseOf(p, s))] : { straight: [1.0, 4.8], L: [3.2, 3.4], U: [2.3, 3.3], spiral: [1.8, 1.8] }[v];
         [s.width, s.length] = dims;
+        if (belt) s.dir ||= 'up';
       },
       rebuild: true,
     }),
@@ -274,7 +290,7 @@ export const SCHEMAS = {
       options: STAIR_STYLES,
       get: (s) => stairStyle(s),
       set: (s, v) => (s.style = v),
-      visible: (s) => s.shape !== 'spiral',
+      visible: (s) => s.shape !== 'spiral' && plainStair(s),
     },
     {
       type: 'select',
@@ -282,19 +298,20 @@ export const SCHEMAS = {
       options: RAILINGS,
       get: (s) => (RAILINGS[s.railing] ? s.railing : 'auto'),
       set: (s, v) => (s.railing = v),
+      visible: plainStair,
       rebuild: true,
       bulk: true,
     },
-    { type: 'select', label: 'Стиль перил', options: RAIL_STYLE_NAMES, get: (s) => railLook(s).style, set: (s, v) => (s.railStyle = v), visible: (s) => s.railing !== 'none', bulk: true },
-    num('railHeight', 'Высота перил', { min: 0.5, max: 1.5, step: 0.05, get: (s) => railLook(s).height, visible: (s) => s.railing !== 'none', bulk: true }),
-    color('railColor', 'Цвет перил', { get: (s) => railLook(s).rail, allowReset: true, visible: (s) => s.railing !== 'none', bulk: true }),
+    { type: 'select', label: 'Стиль перил', options: RAIL_STYLE_NAMES, get: (s) => railLook(s).style, set: (s, v) => (s.railStyle = v), visible: (s) => plainStair(s) && s.railing !== 'none', bulk: true },
+    num('railHeight', 'Высота перил', { min: 0.5, max: 1.5, step: 0.05, get: (s) => railLook(s).height, visible: (s) => plainStair(s) && s.railing !== 'none', bulk: true }),
+    color('railColor', 'Цвет перил', { get: (s) => railLook(s).rail, allowReset: true, visible: (s) => plainStair(s) && s.railing !== 'none', bulk: true }),
     num('width', 'Ширина', { min: 0.6, max: 6 }),
-    num('length', 'Длина', { min: 0.6, max: 10, visible: (s) => s.shape !== 'spiral' }),
+    num('length', 'Длина', { min: 0.6, max: 60, visible: (s) => s.shape !== 'spiral' }),
     num('flight', 'Ширина марша', { min: 0.6, max: 2, visible: (s) => s.shape === 'L' || s.shape === 'U' }),
     rotation,
     posX,
     posY,
-    check('flip', 'Зеркально'),
+    { ...check('flip', 'Зеркально'), visible: plainStair },
     color('color', 'Цвет'),
   ],
   item: [
@@ -317,6 +334,10 @@ export const SCHEMAS = {
       rebuild: true,
       bulk: true,
     },
+    { type: 'select', label: 'Вид лифта', options: LIFT_KINDS, get: (i) => liftKind(i), set: (i, v) => (i.liftKind = v), visible: isLift, rebuild: true, bulk: true },
+    { type: 'select', label: 'Направление', options: ESCALATOR_DIRS, get: (i) => i.dir || 'up', set: (i, v) => (i.dir = v), visible: isMovingWalk, bulk: true },
+    { type: 'checkbox', label: 'Парный: туда и обратно', get: (i) => !!i.pair, set: (i, v) => ((i.pair = v), (i.w = v ? 3.2 : 1.6)), visible: isMovingWalk, rebuild: true },
+    { type: 'select', label: 'Подъём на подиум', options: PODIUM_EDGES, get: (i) => podiumEdge(i), set: (i, v) => (i.edge = v), visible: isPodium, bulk: true },
     num('ground', 'Высота земли', {
       min: -10,
       max: 10,
@@ -326,7 +347,7 @@ export const SCHEMAS = {
       visible: isMark,
     }),
     num('w', 'Ширина', { min: 0.05, max: 30, visible: notMark }),
-    num('d', 'Глубина', { min: 0.05, max: 30, visible: notMark }),
+    num('d', 'Глубина', { min: 0.05, max: 60, visible: notMark }),
     num('h', 'Высота', { min: 0.01, max: 20, visible: notMark }),
     { ...rotation, visible: notMark },
     posX,
@@ -370,6 +391,14 @@ export const SCHEMAS = {
     posY,
     color('color', 'Цвет кровли', { bulk: true }),
     readonly('Высота конька', (r) => `${roofPeak(r).toFixed(2).replace('.', ',')} м`),
+  ],
+  void: [
+    num('through', 'Сквозь этажи', { min: 1, max: 40, step: 1, unit: '', hint: 'Сколько этажей списка подряд без перекрытия, считая вверх от этого. Типовой этаж — один, проём есть на всех его повторах', set: (v, n) => (v.through = Math.max(1, Math.round(n))) }),
+    { type: 'select', label: 'Ограждение', options: { auto: 'По свободному краю', none: 'Без ограждения' }, get: (v) => (v.railing === 'none' ? 'none' : 'auto'), set: (v, x) => (v.railing = x), rebuild: true, bulk: true },
+    { type: 'select', label: 'Вид ограждения', options: RAIL_STYLE_NAMES, get: (v) => railLook({ railStyle: 'glass', ...v }).style, set: (v, x) => (v.railStyle = x), visible: (v) => v.railing !== 'none', bulk: true },
+    num('railHeight', 'Высота ограждения', { min: 0.8, max: 1.5, step: 0.05, get: (v) => v.railHeight || VOID_RAIL, visible: (v) => v.railing !== 'none', bulk: true }),
+    color('railColor', 'Цвет ограждения', { get: (v) => railLook({ railStyle: 'glass', ...v }).rail, allowReset: true, visible: (v) => v.railing !== 'none', bulk: true }),
+    readonly('Площадь', (v) => fmtArea(polygonArea(v.points))),
   ],
   zone: [
     select('material', 'Покрытие', Object.fromEntries(Object.entries(ZONE_MATERIALS).map(([k, m]) => [k, m.name]))),

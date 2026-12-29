@@ -12,13 +12,18 @@ export function stairsUnder(project, levelId) {
   const below = levelBelow(project, levelId);
   const of = (l) => project.stairs.filter((s) => s.levelId === l.id).map((stair) => {
     const lay = stairLayout(stair, levelWallHeight(l));
-    return { stair, lay, outline: lay.outline };
+    return { stair, lay, outline: lay.hole || lay.outline };
   });
   const own = level && repeatOf(project, level) > 1 ? of(level) : [];
   const out = [...own];
   for (const u of below ? of(below) : []) {
+    // проёмы эскалаторов вырезаются по отдельности: общий прямоугольник захватил бы лишний пол
+    if (u.lay.hole) {
+      out.push(u);
+      continue;
+    }
     // лестница нижнего этажа обычно стоит там же: проём один — общий для обеих
-    const same = own.find((o) => o.outline.some((p) => pointInPolygon(p, u.outline)) || u.outline.some((p) => pointInPolygon(p, o.outline)) || near(o.outline, u.outline));
+    const same = own.find((o) => !o.lay.hole && (o.outline.some((p) => pointInPolygon(p, u.outline)) || u.outline.some((p) => pointInPolygon(p, o.outline)) || near(o.outline, u.outline)));
     if (!same) out.push(u);
     else if (!near(same.outline, u.outline)) {
       const b = bboxOf([...same.outline, ...u.outline]);

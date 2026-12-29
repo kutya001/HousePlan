@@ -607,6 +607,7 @@ export class View3D {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this._last) / 1000);
     this._last = now;
+    this.doors.motion.live = this.walking;
     const doorsMoving = this.doors.update(dt);
     if (this.walking) {
       // в прогулке камера у самых стен — ближняя плоскость маленькая

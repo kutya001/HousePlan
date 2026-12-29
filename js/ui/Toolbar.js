@@ -12,6 +12,7 @@ export const TOOL_META = {
   wall: { icon: 'wall', label: 'Стена', key: 'W', desc: 'Цепочкой по точкам' },
   box: { icon: 'box', label: 'Коробка', key: 'B', desc: '4 стены и пол, 1–3 этажа' },
   room: { icon: 'room', label: 'Комната', key: 'P', desc: 'Пол и площадь' },
+  void: { icon: 'void', label: 'Атриум', key: 'H', desc: 'Проём в полу, второй свет' },
   door: { icon: 'door', label: 'Дверь', key: 'D', desc: 'В любую стену' },
   window: { icon: 'window', label: 'Окно', key: 'O', desc: 'С подоконником' },
   arch: { icon: 'arch', label: 'Проём', key: 'A', desc: 'Без двери' },
@@ -23,7 +24,7 @@ export const TOOL_META = {
   measure: { icon: 'measure', label: 'Рулетка', key: 'M', desc: 'Измерить расстояние' },
 };
 
-const RAIL_GROUPS = [['select'], ['wall', 'box', 'room'], ['door', 'window', 'arch'], ['stair', 'roof', 'item'], ['site', 'zone'], ['measure']];
+const RAIL_GROUPS = [['select'], ['wall', 'box', 'room', 'void'], ['door', 'window', 'arch'], ['stair', 'roof', 'item'], ['site', 'zone'], ['measure']];
 
 function activateTool(app, id) {
   if (id === 'item') {
@@ -78,7 +79,7 @@ export class Toolbar {
 /** Нижняя панель телефона на плане: группы инструментов с лотком выбора. */
 const BOTTOM_GROUPS = [
   { id: 'select', label: 'Выбор', tools: ['select'] },
-  { id: 'walls', label: 'Стены', tools: ['wall', 'box', 'room'] },
+  { id: 'walls', label: 'Стены', tools: ['wall', 'box', 'room', 'void'] },
   { id: 'openings', label: 'Проёмы', tools: ['door', 'window', 'arch'] },
   { id: 'objects', label: 'Объекты', tools: ['item', 'stair', 'roof'] },
   { id: 'site', label: 'Участок', tools: ['site', 'zone', 'measure'] },

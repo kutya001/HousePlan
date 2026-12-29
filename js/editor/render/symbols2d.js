@@ -1094,7 +1094,7 @@ export function drawItemSymbol(ctx, item, lineWidth, { alpha = 1, px = null } = 
   ctx.strokeStyle = THEME.itemStroke;
   // у видов одного предмета (навесы, козырьки, ограждения, ворота) значок общий
   const fn = SYMBOLS[item.type] || SYMBOLS[catalogItem(item.type)?.family] || SYMBOLS.box;
-  fn(ctx, item.w, item.d, item.color || '#8dbb6e');
+  fn(ctx, item.w, item.d, item.color || '#8dbb6e', item);
   ctx.restore();
 }
 

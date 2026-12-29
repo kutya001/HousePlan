@@ -115,7 +115,7 @@ ${JSON.stringify(EXAMPLE)}`;
   return [{ type: 'text', text: guide, cache_control: { type: 'ephemeral' } }];
 }
 
-const KIND_RU = { wall: 'стена', opening: 'проём', room: 'комната', stair: 'лестница', item: 'предмет', roof: 'крыша', zone: 'зона участка' };
+const KIND_RU = { wall: 'стена', opening: 'проём', room: 'комната', stair: 'лестница', item: 'предмет', roof: 'крыша', zone: 'зона участка', void: 'проём в перекрытии' };
 
 const LEVEL_WORD = { error: 'ошибка', warn: 'замечание' };
 

@@ -1,9 +1,11 @@
 /**
  * Геометрия лестниц: ступени, контур (для проёма в перекрытии) и линия хода.
  * Локальная система: X — поперёк, Y — вдоль; подъём идёт от +Y к −Y.
- * Формы: straight (прямая), L (Г-образная), U (П-образная), spiral (винтовая).
+ * Формы: straight (прямая), L (Г-образная), U (П-образная), spiral (винтовая);
+ * эскалатор и траволатор — в escalator.js.
  */
 import { toWorld, circlePolygon } from '../core/geometry.js';
+import { isEscalator, escalatorLayout } from './escalator.js';
 
 const RISER = 0.175; // комфортная высота ступени, м
 
@@ -21,9 +23,11 @@ const rect = (x0, y0, x1, y1) => [
 /**
  * @param stair — объект лестницы
  * @param rise  — полная высота подъёма (до пола следующего этажа)
- * @returns {{ steps: Array<{poly, top, landing?}>, outline, path, risers, riser }}
+ * @returns {{ steps: Array<{poly, top, landing?, th?}>, outline, hole?, path, risers, riser }}
+ *   hole — проём в перекрытии, если он меньше контура (эскалатор); th — своя толщина ступени
  */
 export function stairLayout(stair, rise) {
+  if (isEscalator(stair)) return escalatorLayout(stair, rise);
   const n = stepCount(rise);
   const r = rise / n;
   const W = Math.max(0.5, stair.width);

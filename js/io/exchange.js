@@ -11,7 +11,7 @@
 import { roofSurfaceAt, slopeRotation } from '../geometry/roofSurface.js';
 import { isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
 import { createEmptyProject, createLevel, normalizeProject, renumberLevels, repeatOf, MAX_REPEAT, SITE_LEVEL, getLevel } from '../model/project.js';
-import { createWall, createOpening, createRoom, createStair, createItem, createRoof, createZone } from '../model/factories.js';
+import { createWall, createOpening, createRoom, createStair, createItem, createRoof, createVoid, createZone } from '../model/factories.js';
 import { CATALOG, catalogItem } from '../model/catalog.js';
 import { DESCENTS } from '../geometry/cellarEntry.js';
 import { FACADE_DECORS, FACADE_FINISHES, ROOF_COVERS } from '../model/finishes.js';
@@ -22,6 +22,9 @@ import { foundationOf, FOUNDATION_TYPES, PLINTH_FINISHES, BLIND_AREA } from '../
 import { DOOR_LEAVES, SIDELIGHTS, WINDOW_DRESSINGS, isGate, canArchDoor } from '../model/openings.js';
 import { FENCE_TYPES } from '../model/fence.js';
 import { RAIL_STYLES } from '../model/railings.js';
+import { ESCALATOR_DIRS, isEscalator, isMovingWalk } from '../geometry/escalator.js';
+import { LIFT_KINDS, liftKind } from '../geometry/lift.js';
+import { PODIUM_EDGES } from '../geometry/podium.js';
 import { findFaces } from '../geometry/roomDetect.js';
 import { computeWallGeometry, canPlaceOpening } from '../geometry/wallGeometry.js';
 import { projectOnSegment, dist } from '../core/geometry.js';
@@ -132,7 +135,7 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
         .map((r) => tag('r', { name: r.name, floor: r.floor, ...(r.heatedFloor ? { heatedFloor: true } : {}), ...(r.floorPhoto ? { floorPhoto: r.floorPhoto } : {}), ...(r.wallPhoto ? { wallPhoto: r.wallPhoto } : {}), points: r.points.map(pt) }, r, li)),
       stairs: project.stairs
         .filter((s) => s.levelId === level.id)
-        .map((s) => tag('s', { shape: s.shape, x: r3(s.x), y: r3(s.y), rotation: r3(s.rotation || 0), width: r3(s.width), length: r3(s.length), ...(s.shape === 'L' || s.shape === 'U' || Math.abs((s.flight ?? DEFAULTS.stair.flight) - DEFAULTS.stair.flight) > 1e-3 ? { flight: r3(s.flight ?? DEFAULTS.stair.flight) } : {}), ...(s.flip ? { flip: true } : {}), ...(isColor(s.color) && s.color.toLowerCase() !== COLORS.stair.toLowerCase() ? { color: s.color } : {}), ...(s.shape !== 'spiral' ? { style: stairStyle(s) } : {}), ...(s.railing && s.railing !== 'auto' ? { railing: s.railing } : {}), ...(RAIL_STYLES[s.railStyle] && s.railStyle !== 'bars' ? { railStyle: s.railStyle } : {}), ...(s.railHeight ? { railHeight: r3(s.railHeight) } : {}), ...(isColor(s.railColor) ? { railColor: s.railColor } : {}) }, s, li)),
+        .map((s) => tag('s', { shape: s.shape, x: r3(s.x), y: r3(s.y), rotation: r3(s.rotation || 0), width: r3(s.width), length: r3(s.length), ...beltOut(s), ...(s.shape === 'L' || s.shape === 'U' || Math.abs((s.flight ?? DEFAULTS.stair.flight) - DEFAULTS.stair.flight) > 1e-3 ? { flight: r3(s.flight ?? DEFAULTS.stair.flight) } : {}), ...(s.flip ? { flip: true } : {}), ...(isColor(s.color) && s.color.toLowerCase() !== (isEscalator(s) ? BELT_COLOR : COLORS.stair).toLowerCase() ? { color: s.color } : {}), ...(s.shape !== 'spiral' && !isEscalator(s) ? { style: stairStyle(s) } : {}), ...(s.railing && s.railing !== 'auto' ? { railing: s.railing } : {}), ...(RAIL_STYLES[s.railStyle] && s.railStyle !== 'bars' ? { railStyle: s.railStyle } : {}), ...(s.railHeight ? { railHeight: r3(s.railHeight) } : {}), ...(isColor(s.railColor) ? { railColor: s.railColor } : {}) }, s, li)),
       furniture: project.items.filter((it) => it.levelId === level.id).map((it) => tag('f', itemOut(it), it, li)),
       roofs: project.roofs
         .filter((r) => r.levelId === level.id)
@@ -154,11 +157,31 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
         ...lookOut(o),
       }, o, li));
     }
+    const voids = (project.voids || []).filter((v) => v.levelId === level.id);
+    if (voids.length) lv.voids = voids.map((v) => tag('v', voidOut(v), v, li));
     out.levels.push(lv);
   });
   out.outdoor = project.items.filter((it) => it.levelId === SITE_LEVEL).map((it) => tag('g', itemOut(it), it, 'site'));
   out.zones = project.zones.map((z) => tag('z', { material: z.material, points: z.points.map(pt) }, z, 'site'));
   return out;
+}
+
+/** Обычный цвет щёк эскалатора — в обмене не пишется. */
+const BELT_COLOR = '#b9c0c6';
+
+/** Направление и парность эскалатора или траволатора — если отличаются от умолчаний. */
+const beltOut = (o) => (isEscalator(o) || isMovingWalk(o) ? { ...(ESCALATOR_DIRS[o.dir] && o.dir !== 'up' ? { dir: o.dir } : {}), ...(o.pair ? { pair: true } : {}) } : {});
+
+/** Проём в перекрытии. */
+function voidOut(v) {
+  return {
+    points: v.points.map(pt),
+    ...(v.through > 1 ? { through: v.through } : {}),
+    ...(v.railing === 'none' ? { railing: 'none' } : {}),
+    ...(RAIL_STYLES[v.railStyle] && v.railStyle !== 'glass' ? { railStyle: v.railStyle } : {}),
+    ...(v.railHeight ? { railHeight: r3(v.railHeight) } : {}),
+    ...(isColor(v.railColor) ? { railColor: v.railColor } : {}),
+  };
 }
 
 /** Внешний вид проёма (полотно, цвета, фрамуга, остекление, раскладка, арка) — только заданное. */
@@ -202,7 +225,7 @@ function roofOut(r) {
     ...(mansard ? { pitch2: r3(r.pitch2 ?? MANSARD.pitch2), breakHeight: r3(r.breakH ?? MANSARD.breakH) } : {}),
     ...(r.type === 'halfhip' ? { hipPart: r3(r.hipPart ?? HALF_HIP) } : {}),
     overhang: r3(r.overhang),
-    ...(r.type === 'flat' && r.parapet > 0 ? { parapet: r3(r.parapet) } : {}),
+    ...(r.parapet > 0 ? { parapet: r3(r.parapet) } : {}),
     ...(r.cover ? { cover: r.cover } : {}),
     // водостоки есть по умолчанию — в JSON только их отсутствие
     ...(r.gutters || r.type === 'flat' ? {} : { gutters: false }),
@@ -220,6 +243,7 @@ function itemOut(it) {
   if (it.elevation && Math.abs((c?.elevation ?? 0) - it.elevation) > 1e-3) o.elevation = r3(it.elevation);
   if (isColor(it.color) && it.color.toLowerCase() !== String(c?.color || '').toLowerCase()) o.color = it.color;
   if (c?.heightMark) o.ground = r3(+it.ground || 0);
+  Object.assign(o, beltOut(it), it.type === 'lift' && liftKind(it) !== 'passenger' ? { liftKind: it.liftKind } : {}, PODIUM_EDGES[it.edge] && it.edge !== 'steps' ? { edge: it.edge } : {});
   // своя 3D-модель: ссылка на файл в хранилище браузера и её название
   if (it.model) {
     o.model = it.model;
@@ -553,9 +577,9 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
 
   for (const s of l.stairs || []) {
     const shape = STAIR_SHAPES[s.shape] ? s.shape : 'straight';
-    const st = createStair(lvl.id, num(s.x, 0) * k, num(s.y, 0) * k, { shape, rotation: num(s.rotation, 0) });
-    if (s.width) st.width = clamp(num(s.width, 1) * k, 0.5, 4);
-    if (s.length) st.length = clamp(num(s.length, 3.6) * k, 0.5, 10);
+    const st = createStair(lvl.id, num(s.x, 0) * k, num(s.y, 0) * k, { shape, rotation: num(s.rotation, 0), rise: lvl.height + lvl.slab, pair: s.pair === true, dir: ESCALATOR_DIRS[s.dir] ? s.dir : 'up' });
+    if (s.width) st.width = clamp(num(s.width, 1) * k, 0.5, 6);
+    if (s.length) st.length = clamp(num(s.length, 3.6) * k, 0.5, isEscalator(st) ? 60 : 10);
     if (s.flight) st.flight = clamp(num(s.flight, 1) * k, 0.5, 2);
     st.flip = !!s.flip;
     if (STAIR_STYLES[s.style]) st.style = s.style;
@@ -565,6 +589,14 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
     if (isColor(s.railColor)) st.railColor = s.railColor;
     if (isColor(s.color)) st.color = s.color;
     project.stairs.push(mark(st, s));
+  }
+  for (const v of l.voids || []) {
+    const pts = points(v?.points, k);
+    if (pts.length < 3) continue;
+    const e = createVoid(lvl.id, pts, { through: clamp(num(v.through, 1), 1, 60), railing: v.railing, ...(RAIL_STYLES[v.railStyle] ? { railStyle: v.railStyle } : {}) });
+    if (num(v.railHeight, 0) > 0) e.railHeight = clamp(num(v.railHeight, 1.05) * k, 0.8, 1.5);
+    if (isColor(v.railColor)) e.railColor = v.railColor;
+    project.voids.push(mark(e, v));
   }
   for (const it of l.furniture || l.items || []) mark(addItem(project, it?.outdoor ? SITE_LEVEL : lvl.id, it, k, warnings), it);
   for (const r of l.roofs || (l.roof ? [l.roof] : [])) {
@@ -586,7 +618,7 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
       if (bh !== undefined) roof.breakH = lim(bh, 0.3, 8, k);
     }
     if (type === 'halfhip' && r.hipPart !== undefined) roof.hipPart = lim(r.hipPart, 0.1, 0.9);
-    if (type === 'flat' && r.parapet !== undefined) roof.parapet = lim(r.parapet, 0, 1.5, k);
+    if (r.parapet !== undefined) roof.parapet = lim(r.parapet, 0, 1.5, k);
     project.roofs.push(mark(roof, r));
   }
 }
@@ -600,10 +632,17 @@ function addItem(project, levelId, it, k, warnings) {
   // в furniture этажа предмет остаётся на этаже (беседка на крыше-террасе), в outdoor — на участке
   const item = createItem(levelId, c ? c.type : 'box', x, y, { rotation: num(it.rotation, 0), onLevel: levelId !== SITE_LEVEL });
   if (it.w) item.w = clamp(num(it.w, item.w) * k, 0.05, 30);
-  if (it.d) item.d = clamp(num(it.d, item.d) * k, 0.05, 30);
+  if (it.d) item.d = clamp(num(it.d, item.d) * k, 0.05, 60);
   if (it.h) item.h = clamp(num(it.h, item.h) * k, 0.01, 15);
   if (it.elevation) item.elevation = num(it.elevation, 0) * k;
   if (isColor(it.color)) item.color = it.color;
+  if (item.type === 'lift' && LIFT_KINDS[it.liftKind]) item.liftKind = it.liftKind;
+  if (isMovingWalk(item)) {
+    if (ESCALATOR_DIRS[it.dir]) item.dir = it.dir;
+    if (it.pair === true) item.pair = true;
+    if (item.pair && !it.w) item.w = 3.2;
+  }
+  if (item.type === 'podium' && PODIUM_EDGES[it.edge]) item.edge = it.edge;
   if (c?.heightMark) item.ground = clamp(num(it.ground, 0) * k, -20, 20);
   if (it.model && typeof it.model === 'string') {
     item.model = it.model;
@@ -696,6 +735,7 @@ export function summarize(project) {
         stairs: by('stairs', l.id),
         items: by('items', l.id),
         roofs: by('roofs', l.id),
+        voids: by('voids', l.id),
       };
     }),
     outdoor: project.items.filter((i) => i.levelId === SITE_LEVEL).length,

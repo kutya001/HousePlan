@@ -50,8 +50,10 @@ for (const preset of HOUSE_PRESETS) {
     diffList('roofs', p.roofs, q.roofs, (x) => `${r(x.x)},${r(x.y)},${r(x.w)}`, lost);
     diffList('zones', p.zones, q.zones, (x) => `${x.material}:${r(x.points[0].x)}`, lost);
     diffList('levels', p.levels, q.levels, (x) => x.name, lost);
+    const vd = (P) => P.voids.map((v) => ({ ...v, _k: `${lv(P, v.levelId)}:${r(v.points[0].x)},${r(v.points[0].y)}` }));
+    diffList('voids', vd(p), vd(q), (x) => x._k, lost);
     const top = (P) => {
-      const { walls, openings, rooms, stairs, items, roofs, zones, levels, site, ...rest } = P;
+      const { walls, openings, rooms, stairs, items, roofs, zones, levels, site, voids, ...rest } = P; // eslint-disable-line no-unused-vars
       return rest;
     };
     diffList('project', [top(p)], [top(q)], () => 1, lost);

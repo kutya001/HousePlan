@@ -1,13 +1,15 @@
-/** Инструменты площадей: комната (пол), граница участка, зона ландшафта. */
+/** Инструменты площадей: комната (пол), проём в перекрытии, граница участка, зона ландшафта. */
 import { PolygonTool } from './PolygonTool.js';
-import { createRoom, createZone } from '../../model/factories.js';
+import { createRoom, createVoid, createZone } from '../../model/factories.js';
 import { FLOOR_MATERIALS, ZONE_MATERIALS, ROOM_NAMES } from '../../model/defaults.js';
 import { detectRoomAt } from '../../geometry/roomDetect.js';
 import { dist, pointInPolygon, polygonLabelPoint, polygonArea, bboxOf } from '../../core/geometry.js';
 import { fmtArea, fmtSotki } from '../../core/format.js';
+import { RAIL_STYLE_NAMES } from '../../model/railings.js';
 import { SITE_PRESETS, siteRect } from '../../model/presets.js';
 import { withAlpha } from '../render/theme.js';
-import { groundLevel } from '../../model/project.js';
+import { canCut } from '../../geometry/floorHoles.js';
+import { groundLevel, levelIndex } from '../../model/project.js';
 
 const names = (dict) => Object.fromEntries(Object.entries(dict).map(([k, v]) => [k, v.name]));
 
@@ -165,5 +167,41 @@ export class ZoneTool extends PolygonTool {
       p.zones.push(z);
     });
     this.state.select({ kind: 'zone', id });
+  }
+}
+
+export class VoidTool extends PolygonTool {
+  constructor(editor) {
+    super(editor);
+    this.id = 'void';
+    this.name = 'Проём в полу';
+    this.hint = 'Обведите место без перекрытия — «второй свет» или атриум: в полу этого этажа и в потолке этажа ниже будет вырез с ограждением. Рисуйте на верхнем из двух этажей.';
+    this.settings = { through: 1, railStyle: 'glass' };
+    this.options = [
+      { key: 'through', label: 'Сквозь этажи', type: 'segmented', options: { 1: 'Один', 2: 'Два', 3: 'Три', 99: 'До верха' } },
+      { key: 'railStyle', label: 'Ограждение', type: 'select', options: RAIL_STYLE_NAMES },
+    ];
+    this.snapOpts = { roomPoints: true };
+    this.fill = 'rgba(90, 110, 130, 0.25)';
+  }
+
+  get summary() {
+    return RAIL_STYLE_NAMES[this.settings.railStyle] || '';
+  }
+
+  complete(pts) {
+    if (!canCut(this.project, this.levelId)) {
+      this.toast('Под полом нижнего этажа — земля: перейдите на этаж выше и обведите проём там', 'warn');
+      return;
+    }
+    const left = this.project.levels.length - levelIndex(this.project, this.levelId);
+    let id;
+    this.store.commit((p) => {
+      const v = createVoid(this.levelId, pts, { through: Math.min(left, Number(this.settings.through) || 1), railStyle: this.settings.railStyle });
+      id = v.id;
+      p.voids.push(v);
+    });
+    this.state.select({ kind: 'void', id });
+    this.toast(`Проём ${fmtArea(polygonArea(pts))}: вырезан в полу, по краю — ограждение`);
   }
 }

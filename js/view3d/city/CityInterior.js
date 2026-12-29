@@ -303,6 +303,7 @@ export class CityInterior {
     const a = this.active;
     if (!a) return;
     a.eye.position.copy(this.city.camera.position).sub(a.root.position);
+    a.doors.motion.live = true;
     if (a.doors.update(dt)) this.city.redraw();
     a.batcher.sync();
     a.storeys.sync();

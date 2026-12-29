@@ -3,6 +3,8 @@
  * а не в проекте: это действие «жильца», а не правка плана. Сцена
  * пересобирается целиком — после пересборки створки возвращаются в своё положение.
  */
+import { Motion } from './motion.js';
+
 const SPEED = 2.2; // доля полного хода в секунду
 
 export class DoorAnimator {
@@ -11,6 +13,7 @@ export class DoorAnimator {
     this.nodes = new Map(); // id → parts[]
     this.place = new Map(); // дверь типового этажа → на каком повторе она сейчас
     this.saved = new Map(); // «дверь@повтор» → её состояние там
+    this.motion = new Motion(); // эскалаторы и кабины панорамных лифтов
     this.onStir = () => {}; // (узлы, открыто ли) — створку окна пора вынуть из общей сетки или вернуть
   }
 
@@ -21,6 +24,7 @@ export class DoorAnimator {
       const d = o.userData.door;
       if (d) this.nodes.set(d.id, d.parts);
     });
+    this.motion.attach(root);
     for (const id of this.nodes.keys()) this._apply(id);
   }
 
@@ -90,14 +94,36 @@ export class DoorAnimator {
   /** @returns {boolean} что-то двигалось (нужна перерисовка) */
   update(dt) {
     let moved = false;
+    for (const car of this.motion.cars.values()) car.busy = car.ridden;
     for (const [id, s] of this.state) {
-      if (Math.abs(s.amount - s.target) < 1e-4) continue;
+      const target = this._target(id, s);
+      if (Math.abs(s.amount - target) < 1e-4) continue;
       const step = SPEED * dt;
-      s.amount = s.amount < s.target ? Math.min(s.target, s.amount + step) : Math.max(s.target, s.amount - step);
+      s.amount = s.amount < target ? Math.min(target, s.amount + step) : Math.max(target, s.amount - step);
       this._apply(id);
       moved = true;
     }
-    return moved;
+    return this.motion.update(dt) || moved;
+  }
+
+  /** Куда идёт створка. Дверь панорамного лифта ждёт кабину: сначала она приедет, потом откроется. */
+  _target(id, s) {
+    if (!this.motion.cars.size || !(s.target || s.amount)) return s.target;
+    const lift = this.motion.stop(id, this.place.get(id) || 0);
+    if (!lift) return s.target;
+    const { car, y } = lift;
+    car.busy = true;
+    if (!s.target || this.motion.at(car, y)) return s.target;
+    // двери на других этажах — закрыть: с открытой кабина не поедет
+    let shut = s.amount < 1e-3;
+    for (const stop of car.stops) {
+      const o = stop.id !== id && this.state.get(stop.id);
+      if (!o || !(o.amount || o.target)) continue;
+      o.target = 0;
+      if (o.amount > 1e-3) shut = false;
+    }
+    if (shut) this.motion.send(car, y);
+    return 0;
   }
 
   _apply(id) {

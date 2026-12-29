@@ -1,4 +1,5 @@
 /** Полы комнат и подписи (название + чистая площадь). */
+import { floorShare } from '../../geometry/floorHoles.js';
 import { roomMaterial } from '../../model/ownMaterials.js';
 import { THEME, floorFill } from './theme.js';
 import { FLOOR_MATERIALS } from '../../model/defaults.js';
@@ -81,7 +82,7 @@ export function drawRoomLabels(ctx, r) {
     const big = sizePx > 90;
     const off = r.px(big ? 8 : 7);
     r.label(ctx, { x: p.x, y: p.y - off }, room.name, { size: big ? 13 : 11, weight: 600, color: THEME.text });
-    r.label(ctx, { x: p.x, y: p.y + off }, fmtArea(roomNetArea(room, walls)), {
+    r.label(ctx, { x: p.x, y: p.y + off }, fmtArea(roomNetArea(room, walls) * floorShare(r.project, room)), {
       size: big ? 12 : 10,
       weight: 500,
       color: THEME.muted,

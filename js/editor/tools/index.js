@@ -2,7 +2,7 @@
 import { SelectTool } from './SelectTool.js';
 import { WallTool } from './WallTool.js';
 import { BoxTool } from './BoxTool.js';
-import { RoomTool, SiteTool, ZoneTool } from './AreaTools.js';
+import { RoomTool, SiteTool, VoidTool, ZoneTool } from './AreaTools.js';
 import { OpeningTool } from './OpeningTool.js';
 import { PlaceTool } from './PlaceTool.js';
 import { RoofTool } from './RoofTool.js';
@@ -14,6 +14,7 @@ export function createTools(editor) {
     wall: new WallTool(editor),
     box: new BoxTool(editor),
     room: new RoomTool(editor),
+    void: new VoidTool(editor),
     door: new OpeningTool(editor, 'door'),
     window: new OpeningTool(editor, 'window'),
     arch: new OpeningTool(editor, 'arch'),

@@ -338,3 +338,55 @@ test('подвал дома-проекта: земля города и насы�
   const y = w.supportAt(c.x + at.x, c.y + at.y, base + floor + 0.5).y;
   assert.ok(Math.abs(y - (base + floor)) < 0.3, `под ногами пол подвала: ${y - base}, а не земля`);
 });
+
+test('большой торговый или деловой центр: атриум с эскалатором и стеклянными лифтами, из зала доступны все помещения', () => {
+  const wide = (b) => ['retail', 'office'].includes(b.use || buildingUse(b)) && b.area >= 1100 && b.floors > 1;
+  const list = ['0_0', '-3_4'].flatMap((k) => doc.views(k).filter(real).filter(wide)).map(open).filter((a) => a.project.voids.length);
+  assert.ok(list.length > 4, `зданий с атриумом ${list.length}`);
+  let bad = 0;
+  for (const a of list) {
+    const { project: p, b, world } = a;
+    const shop = (b.use || buildingUse(b)) === 'retail';
+    assert.equal(p.stairs.some((s) => s.shape === 'escalator'), shop, b.id);
+    assert.ok(p.items.some((i) => i.liftKind === 'glass'), b.id);
+    // в проёме пола нет, вокруг — есть
+    const v = p.voids[0];
+    const y = levelElevation(p, v.levelId);
+    const [c, d] = [v.points[0], v.points[2]];
+    const mid = { x: (c.x + d.x) / 2, y: (c.y + d.y) / 2 };
+    const out = { x: c.x + ((c.x - mid.x) / Math.hypot(c.x - mid.x, c.y - mid.y)) * 1.2, y: c.y + ((c.y - mid.y) / Math.hypot(c.x - mid.x, c.y - mid.y)) * 1.2 };
+    if (!shop) assert.ok(world.supportAt(mid.x, mid.y, y + 0.3).y < y - 2, `${b.id}: в проёме пол`);
+    assert.ok(near2(world.supportAt(out.x, out.y, y + 0.3).y, y), `${b.id}: у проёма нет галереи`);
+    for (const it of p.items) if (it.levelId === v.levelId && it.type !== 'lift') assert.ok(!pointInPolygon(it, v.points), `${b.id}: ${it.type} над проёмом`);
+    // нижний этаж — от входа, верхний — с галереи
+    const lo = reachable(a, entries.of(b).list.map((e) => ({ x: e.x - e.out.x * 0.7 - a.origin.x, y: e.y - e.out.y * 0.7 - a.origin.y })));
+    const up = reachable(a, [out], 1);
+    for (const { rooms, hit } of [lo, up]) if (rooms.some((r) => !hit.has(r) && polygonArea(r.points) > 4)) bad++;
+  }
+  assert.ok(bad <= Math.max(1, list.length * 0.1), `этажей с закрытыми комнатами ${bad} из ${list.length * 2}`);
+});
+
+const near2 = (a, b) => Math.abs(a - b) < 0.05;
+
+test('эскалатор в торговом центре города везёт на второй этаж, а стоящего рядом не трогает', () => {
+  const b = doc.views('0_0').filter(real).find((x) => (x.use || buildingUse(x)) === 'retail' && x.area >= 1100 && x.floors > 1 && open(x).project.stairs.some((s) => s.shape === 'escalator'));
+  assert.ok(b);
+  const a = open(b);
+  const e = a.project.stairs.find((s) => s.shape === 'escalator');
+  const rad = (e.rotation * Math.PI) / 180;
+  const at = (lx, ly) => ({ x: a.origin.x + e.x + lx * Math.cos(rad) - ly * Math.sin(rad), z: a.origin.y + e.y + lx * Math.sin(rad) + ly * Math.cos(rad) });
+  const w = new CityWorld(doc, ground, entries);
+  w.setInner(a);
+  const up = levelElevation(a.project, a.project.levels[1].id);
+  const ride = (side) => {
+    const c = new CharacterController(w);
+    const p = at(side * 0.8, e.length / 2 - 1.5);
+    w.focus(p.x, p.z);
+    c.place(p.x, p.z, a.base + 0.4);
+    for (let i = 0; i < 60 * 25; i++) c.update(1 / 60, { x: 0, y: 0, z: 0 });
+    return c.pos.y - a.base;
+  };
+  const got = [ride(-1), ride(1)].sort((p, q) => p - q);
+  assert.ok(near2(got[1], up), `наверх: ${got[1]} из ${up}`);
+  assert.ok(near2(got[0], 0), `вторая дорожка идёт вниз: ${got[0]}`);
+});

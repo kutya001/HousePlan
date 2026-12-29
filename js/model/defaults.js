@@ -66,6 +66,8 @@ export const STAIR_SHAPES = {
   L: 'Г-образная',
   U: 'П-образная',
   spiral: 'Винтовая',
+  escalator: 'Эскалатор',
+  travelator: 'Траволатор (пандус)',
 };
 
 /** Конструкция лестницы: как выглядит марш и что под ним. */
@@ -78,6 +80,7 @@ export const STAIR_STYLES = {
 /** Конструкция лестницы (у старых проектов поля нет — открытая на косоурах). */
 export function stairStyle(s) {
   if (s?.shape === 'spiral') return 'floating';
+  if (s?.shape === 'escalator' || s?.shape === 'travelator') return 'stringer';
   return STAIR_STYLES[s?.style] ? s.style : 'stringer';
 }
 

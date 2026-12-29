@@ -10,7 +10,7 @@ export function customize(p) {
   Object.assign(p, { foundationType: 'piles', plinthFinish: 'tile', plinthColor: '#556677', blindArea: 1.1 });
   p.levels[0].slab = 0.3;
   p.levels[0].height = 3.1;
-  for (const s of p.stairs) Object.assign(s, { railing: 'left', railStyle: 'glass', railHeight: 1.05, railColor: '#101010', color: '#445566', flip: true, flight: 1.2, ...(s.shape !== 'spiral' ? { style: 'solid' } : {}) });
+  for (const s of p.stairs) Object.assign(s, { railing: 'left', railStyle: 'glass', railHeight: 1.05, railColor: '#101010', color: '#445566', flip: true, flight: 1.2, ...(!['spiral', 'escalator', 'travelator'].includes(s.shape) ? { style: 'solid' } : {}) });
   if (p.walls[0]) Object.assign(p.walls[0], { height: 2.2, color: '#aabbcc' });
   if (p.walls[1]) Object.assign(p.walls[1], { type: 'brick', thickness: 0.51, finishA: 'stone', colorA: '#998877', finishB: 'tile', colorB: '#ddeeff' });
   const inner = p.walls.find((w) => w.kind === 'interior');

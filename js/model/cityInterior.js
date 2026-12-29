@@ -5,7 +5,7 @@
  */
 import { insetPolygon, isSimplePolygon, pointInPolygon, polygonArea, polygonSignedArea, rotate } from '../core/geometry.js';
 import { buildingBalconies, buildingEdges, buildingEntries, buildingFront, buildingLevels } from '../geometry/cityFacade.js';
-import { createItem, createOpening, createRoom, createStair, createWall } from './factories.js';
+import { createItem, createOpening, createRoom, createStair, createVoid, createWall } from './factories.js';
 import { createEmptyProject, createLevel, renumberLevels } from './project.js';
 import { detachTopStorey } from './operations.js';
 import { buildingUse, layoutFloor, planDoors, sharedWalls } from './cityRooms.js';
@@ -62,7 +62,8 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
   });
   const plan = layoutFloor(axis, entry.map((d) => d.s), y0, { use, floors: n, floorH, area: b.area, piers });
   const { cells } = plan;
-  const { walls, pairs } = sharedWalls(cells, axis);
+  const { walls: runs, pairs } = sharedWalls(cells, axis);
+  const walls = runs.flatMap((w) => glassParts(w, cells.filter((c) => c.kind === 'atrium')));
   // отсчёт — от вестибюля: помещение сразу за входной дверью
   const behind = (x) => cells.find((c) => pointInPolygon({ x, y: y0 + 0.4 }, c.poly)) || cells[0];
   const starts = entry.map((d) => behind(d.s).id);
@@ -74,7 +75,7 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
     // перегородки, двери и проёмы в них
     for (const w of walls) {
       const [a, z] = w.axis === 'x' ? [{ x: w.at, y: w.a }, { x: w.at, y: w.b }] : [{ x: w.a, y: w.at }, { x: w.b, y: w.at }];
-      const wall = createWall(level.id, a, z, { type: 'part_block', thickness: PART });
+      const wall = createWall(level.id, a, z, w.glass ? { type: 'glass', thickness: 0.06 } : { type: 'part_block', thickness: PART });
       project.walls.push(wall);
       const on = (at, v) => w.axis === (at.axis ?? w.axis) && Math.abs(at.at - w.at) < 0.03 && v > w.a && v < w.b;
       for (const arch of plan.arches) {
@@ -101,14 +102,21 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
     // лестницы и лифты
     if (n > 1) {
       for (const s of plan.stairs) {
-        project.stairs.push(createStair(level.id, s.x, s.y, { shape: s.shape, rotation: s.rotation, width: s.width, length: s.length }));
+        project.stairs.push(createStair(level.id, s.x, s.y, { shape: s.shape, rotation: s.rotation, width: s.width, length: s.length, pair: s.pair }));
         const [hw, hl] = s.rotation % 180 ? [s.length / 2, s.width / 2] : [s.width / 2, s.length / 2];
         keep.push({ minX: s.x - hw - 0.7, maxX: s.x + hw + 0.7, minY: s.y - hl - 0.7, maxY: s.y + hl + 0.7 });
       }
       for (const l of plan.lifts) {
-        project.items.push(createItem(level.id, 'lift', l.x, l.y, { rotation: 0, h: level.height }));
+        project.items.push(createItem(level.id, 'lift', l.x, l.y, { rotation: 0, h: level.height, ...(l.liftKind ? { w: l.w, d: l.d, liftKind: l.liftKind, color: '#8fa3ad' } : {}) }));
         keep.push({ minX: l.x - 1, maxX: l.x + 1, minY: l.y - 1, maxY: l.y + 2.2 });
       }
+    }
+    // атриум: на первом этаже — открытый зал, выше — проём в полу с галереями вокруг
+    for (const points of f ? plan.voids : []) {
+      project.voids.push(createVoid(level.id, points));
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      keep.push({ minX: Math.min(...xs) - 0.2, maxX: Math.max(...xs) + 0.2, minY: Math.min(...ys) - 0.2, maxY: Math.max(...ys) + 0.2 });
     }
     // наружные стены с окнами
     const balconies = f ? buildingBalconies(b, front) : [];
@@ -164,7 +172,7 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
     });
     // помещения и мебель
     for (const c of cells) {
-      const kind = c.kind === 'lobby' && f ? 'corridor' : c.kind;
+      const kind = f ? { lobby: 'corridor', atrium: 'gallery' }[c.kind] || c.kind : c.kind;
       project.rooms.push(createRoom(level.id, c.poly, { name: roomName(kind), floor: roomFloor(kind) }));
       for (const { type, x, y, ...opts } of furnishRoom({ ...c, kind }, keep, glass, `${b.id}${c.id}${f}`, cells.length)) project.items.push(createItem(level.id, type, x, y, { ...opts, onLevel: true }));
     }
@@ -177,6 +185,29 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
   const origin = { x: b.rect.x, y: b.rect.y };
   moveProject(project, (angle * 180) / Math.PI, { x: e0.p.x - origin.x, y: e0.p.y - origin.y });
   return { project, origin, base: floor, use };
+}
+
+/** Перегородка вдоль атриума — стеклянная: магазины и офисы видны с галереи. */
+function glassParts(w, halls) {
+  const o = w.axis === 'x' ? 'y' : 'x';
+  const cuts = [];
+  for (const { poly } of halls) {
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length];
+      if (Math.abs(p[w.axis] - w.at) > 0.03 || Math.abs(q[w.axis] - w.at) > 0.03) return;
+      const [a, b] = [Math.max(w.a, Math.min(p[o], q[o])), Math.min(w.b, Math.max(p[o], q[o]))];
+      if (b - a > 0.5) cuts.push([a, b]);
+    });
+  }
+  const out = [];
+  let at = w.a;
+  for (const [a, b] of cuts.sort((p, q) => p[0] - q[0])) {
+    if (a - at > 0.05) out.push({ ...w, a: at, b: a });
+    out.push({ ...w, a, b, glass: true });
+    at = b;
+  }
+  if (w.b - at > 0.05) out.push({ ...w, a: at });
+  return out;
 }
 
 /** Оси наружных стен: контур, сдвинутый внутрь на половину стены. У контура с мелкими уступами — сам контур. */
@@ -243,7 +274,7 @@ export function moveProject(project, angle, by) {
     const [p, q] = [go({ x: w.x1, y: w.y1 }), go({ x: w.x2, y: w.y2 })];
     Object.assign(w, { x1: p.x, y1: p.y, x2: q.x, y2: q.y });
   }
-  for (const r of [...project.rooms, ...project.zones]) r.points = r.points.map(go);
+  for (const r of [...project.rooms, ...project.zones, ...(project.voids || [])]) r.points = r.points.map(go);
   for (const o of [...project.stairs, ...project.items, ...project.roofs]) Object.assign(o, go(o), { rotation: ((((o.rotation || 0) + angle) % 360) + 360) % 360 });
   if (project.site?.boundary) project.site.boundary = project.site.boundary.map(go);
   return project;

@@ -1,10 +1,11 @@
 /**
  * Пункты контекстного меню для объекта под курсором (ПКМ или долгое нажатие).
  */
-import { getEntity, KIND_LABEL, openingsOfWall, SITE_LEVEL } from '../model/project.js';
+import { getEntity, KIND_LABEL, openingsOfWall, levelAbove, SITE_LEVEL } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
 import { OPENING_KINDS } from '../model/defaults.js';
 import { addOpeningAt, splitWall } from '../model/operations.js';
+import { isLift } from '../geometry/lift.js';
 import { canPlaceOpening } from '../geometry/wallGeometry.js';
 import { clearSegmentAt } from '../geometry/alignment.js';
 import { projectOnSegment, dot, sub } from '../core/geometry.js';
@@ -21,7 +22,7 @@ export function contextTitle(app, ref) {
   return KIND_LABEL[ref.kind] || 'Объект';
 }
 
-const AI_WHAT = { room: 'по этой комнате', wall: 'по этой стене', opening: 'по этому проёму', item: 'по этому предмету', stair: 'по этой лестнице', roof: 'по этой крыше', zone: 'по этой зоне', site: 'по участку' };
+const AI_WHAT = { room: 'по этой комнате', wall: 'по этой стене', opening: 'по этому проёму', item: 'по этому предмету', stair: 'по этой лестнице', roof: 'по этой крыше', zone: 'по этой зоне', void: 'по этому проёму', site: 'по участку' };
 
 /**
  * «Запрос ИИ…»: открыть помощника с областью задания — он изменит только её.
@@ -124,10 +125,12 @@ export function buildContextItems(app, { hit, world }) {
         sep,
         del,
       ];
+    case 'void':
+      return [props, ai, sep, { label: 'Перекинуть мостик здесь', icon: 'arch', onClick: () => c.bridge(hit.id, world) }, dup, del];
     case 'item':
     case 'stair':
     case 'roof':
-      return [props, ai, sep, dup, rot, { label: 'Повернуть на 15°', icon: 'rotate', kbd: 'E', onClick: () => c.rotateSelection(15) }, sep, del];
+      return [props, ai, sep, dup, rot, { label: 'Повернуть на 15°', icon: 'rotate', kbd: 'E', onClick: () => c.rotateSelection(15) }, isLift(getEntity(app.project, hit.kind, hit.id)) ? { label: 'Второй лифт рядом (на всех этажах)', icon: 'copy', onClick: () => c.twinLift(hit.id) } : null, sep, del];
     case 'room':
       return [
         { ...props, label: 'Переименовать и пол' },
@@ -139,6 +142,7 @@ export function buildContextItems(app, { hit, world }) {
         { label: 'Пополам вертикальной стеной', icon: 'wall', onClick: () => c.splitRoom(hit.id, 'vertical') },
         { label: 'Пополам горизонтальной стеной', icon: 'wall', onClick: () => c.splitRoom(hit.id, 'horizontal') },
         sep,
+        levelAbove(app.project, getEntity(app.project, 'room', hit.id)?.levelId) ? { label: 'Второй свет над комнатой', icon: 'void', onClick: () => c.voidOverRoom(hit.id) } : null,
         { ...del, label: 'Удалить пол комнаты' },
       ];
     case 'zone':

@@ -15,6 +15,7 @@ import { wallSideFinish } from '../../model/wallTypes.js';
 import { roofCover } from '../../model/finishes.js';
 import { insetPolygon, distToPolygonEdges, subtractConvex, pointInPolygon } from '../../core/geometry.js';
 import { buriedOverhang, storeysAbove } from '../../geometry/roofClip.js';
+import { skylightHoles } from '../../geometry/floorHoles.js';
 import { levelTop, getLevel, isAttic } from '../../model/project.js';
 
 export const ROOF_T = 0.2; // толщина кровли со стропилами
@@ -116,7 +117,7 @@ export function buildRoof(project, roof) {
   const soffit = [];
   // этаж поуже (башенка, второй этаж над частью дома) проходит сквозь крышу нижнего
   const upper = [...storeysAbove(project, roof), ...buriedOverhang(project, roof)];
-  if (flat) flatRoof({ geo, H, roof, walls, trims, add, surfMat, uv: cover !== 'plain' });
+  if (flat) flatRoof({ holes: skylightHoles(project, roof.levelId).filter((q) => q.every((p) => pointInPolygon(p, geo.plan.outline))), geo, H, roof, walls, trims, add, surfMat, uv: cover !== 'plain' });
   else {
     const outline = geo.plan.outline;
     const tops = [];
@@ -261,7 +262,7 @@ function cutLine([a, b], holes) {
 }
 
 /** Плоская крыша: фасад без перерыва доходит до верха парапета, кровля внутри, по краям — отливы. */
-function flatRoof({ geo, H, roof, walls, trims, add, surfMat, uv }) {
+function flatRoof({ holes, geo, H, roof, walls, trims, add, surfMat, uv }) {
   const outer = geo.plan.outline;
   const ring = (d) => insetPolygon(outer, outer.map(() => d));
   const top = H + geo.surfaces[0].thickness;
@@ -269,18 +270,20 @@ function flatRoof({ geo, H, roof, walls, trims, add, surfMat, uv }) {
   const hasParapet = roof.parapet > 0.02;
   if (hasParapet) {
     const crown = top + roof.parapet;
-    walls.push(extrudePolygon(outer, y0, crown, [ring(PARAPET_T)]), extrudePolygon(ring(PARAPET_T), y0, top - 0.012));
+    walls.push(extrudePolygon(outer, y0, crown, [ring(PARAPET_T)]), extrudePolygon(ring(PARAPET_T), y0, top - 0.012, holes));
     // крышка парапета с загнутыми вниз кромками
     trims.push(extrudePolygon(ring(-0.03), crown - 0.002, crown + 0.022, [ring(PARAPET_T + 0.03)]));
     trims.push(extrudePolygon(ring(-0.03), crown - 0.055, crown, [ring(-0.02)]), extrudePolygon(ring(PARAPET_T + 0.02), crown - 0.055, crown, [ring(PARAPET_T + 0.03)]));
   } else {
-    walls.push(extrudePolygon(outer, y0, top - 0.012));
+    walls.push(extrudePolygon(outer, y0, top - 0.012, holes));
     // без парапета — капельник по краю кровли
     trims.push(extrudePolygon(ring(-0.015), top - 0.09, top + 0.012, [ring(0.1)]));
   }
   // тонкий капельник по низу свеса: вода не затекает на стену
   trims.push(extrudePolygon(ring(-0.012), y0 - 0.006, y0 + 0.028, [ring(0.03)]));
-  add([extrudePolygon(ring(hasParapet ? PARAPET_T - 0.01 : 0.05), top - 0.02, top)], surfMat, { uv });
+  // край покрытия у светового фонаря — на 6 мм дальше края плиты: иначе их торцы мерцают
+  const seen = holes.map((h) => insetPolygon(h, h.map(() => -0.006)));
+  add([extrudePolygon(ring(hasParapet ? PARAPET_T - 0.01 : 0.05), top - 0.02, top, seen)], surfMat, { uv });
 }
 
 /** Лист по плоскому многоугольнику, сдвинутый по высоте на dy. */

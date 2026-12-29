@@ -159,6 +159,7 @@ export function glassMat() {
 
 /** Подсвеченная копия материала для выделенного объекта. */
 export function highlighted(material) {
+  if (!material.emissive) return material; // табло и экраны светятся сами: подсвечивать нечем
   if (!highlightCache.has(material.uuid)) {
     const m = material.clone();
     m.emissive = new THREE.Color('#2456d6');

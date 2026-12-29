@@ -4,6 +4,7 @@ import { DEFAULTS, COLORS } from './defaults.js';
 import { catalogItem } from './catalog.js';
 import { WALL_TYPES } from './wallTypes.js';
 import { SITE_LEVEL } from './project.js';
+import { escalatorLength } from '../geometry/escalator.js';
 import { MANSARD, HALF_HIP, isMansardRoof } from '../geometry/roofGeometry.js';
 
 /**
@@ -57,6 +58,24 @@ export function createRoom(levelId, points, opts = {}) {
   };
 }
 
+/**
+ * Проём в перекрытии: в этом месте на этаже нет пола («второй свет», атриум).
+ * @param opts { through — сквозь сколько этажей списка вверх, railing: auto | none, railStyle, railHeight, railColor }
+ */
+export function createVoid(levelId, points, opts = {}) {
+  return {
+    id: uid('void'),
+    levelId,
+    points: points.map((p) => ({ x: p.x, y: p.y })),
+    through: Math.max(1, Math.round(opts.through || 1)),
+    railing: opts.railing === 'none' ? 'none' : 'auto',
+    railStyle: opts.railStyle ?? 'glass',
+    ...(opts.railHeight ? { railHeight: opts.railHeight } : {}),
+    ...(opts.railColor ? { railColor: opts.railColor } : {}),
+  };
+}
+
+/** @param opts.rise — высота подъёма до следующего этажа: по ней эскалатор получает нужную длину */
 export function createStair(levelId, x, y, opts = {}) {
   const shape = opts.shape || 'straight';
   const presets = {
@@ -65,7 +84,10 @@ export function createStair(levelId, x, y, opts = {}) {
     L: { width: 3.2, length: 3.4 },
     U: { width: 2.3, length: 3.3 },
     spiral: { width: 1.8, length: 1.8 },
+    escalator: { width: opts.pair ? 3.2 : 1.6, length: escalatorLength('escalator', opts.rise || 3.05) },
+    travelator: { width: opts.pair ? 3.2 : 1.6, length: escalatorLength('travelator', opts.rise || 3.05) },
   };
+  const belt = shape === 'escalator' || shape === 'travelator';
   const p = presets[shape] || presets.straight;
   return {
     id: uid('stair'),
@@ -79,7 +101,8 @@ export function createStair(levelId, x, y, opts = {}) {
     flight: opts.flight ?? DEFAULTS.stair.flight,
     flip: !!opts.flip,
     style: opts.style ?? 'stringer',
-    color: opts.color ?? COLORS.stair,
+    color: opts.color ?? (belt ? '#b9c0c6' : COLORS.stair),
+    ...(belt ? { dir: opts.dir ?? 'up', pair: !!opts.pair } : {}),
   };
 }
 
@@ -98,6 +121,8 @@ export function createItem(levelId, type, x, y, opts = {}) {
     h: opts.h ?? c.h,
     elevation: opts.elevation ?? c.elevation ?? 0,
     color: opts.color ?? c.color,
+    // вид лифта, ход траволатора, подъезд подиума — только заданные
+    ...Object.fromEntries(['liftKind', 'dir', 'pair', 'edge'].filter((k) => opts[k]).map((k) => [k, opts[k]])),
     // отметка высоты земли: на сколько земля здесь выше (+) или ниже (−) земли у дома, м
     ...(c.heightMark ? { ground: opts.ground ?? 0.5 } : {}),
   };

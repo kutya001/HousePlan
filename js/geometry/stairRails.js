@@ -17,6 +17,7 @@ import { pointInPolygon } from '../core/geometry.js';
 import { stairLayout } from './stairGeometry.js';
 import { levelElevation, getLevel, levelWallHeight, repeatOf } from '../model/project.js';
 import { stairStyle, TREAD } from '../model/defaults.js';
+import { isEscalator } from './escalator.js';
 
 export const RAILINGS = { auto: 'Со свободных сторон', both: 'С обеих сторон', left: 'Только слева (по ходу вверх)', right: 'Только справа (по ходу вверх)', none: 'Без перил' };
 export const RAIL_HEIGHT = 0.9; // поручень над ступенью
@@ -32,7 +33,8 @@ const EPS = 0.02; // допуск высотного пересечения
  * @param layout — stairLayout()
  * @param wallPolys — многоугольники стен этажа лестницы
  * @param upperWallPolys — стены этажа выше (для ограждения проёма); null — проём не ограждаем
- * @param opts — { blocked: Array<{poly, y0, y1} | Array<{x,y}>> } — занятые области
+ * @param opts — { floorAt } — (точка) => есть ли там пол: лестнице внутри атриума ограда не нужна;
+ *   { blocked: Array<{poly, y0, y1} | Array<{x,y}>> } — занятые области
  *   (ступени других лестниц). y0/y1 — над полом лестницы (для sides) или над полом
  *   этажа с проёмом (для guards). Старый формат — просто полигон — занят на любой высоте.
  * @returns {{ sides: Array<Array<{x,y,h}>>, guards: Array<Array<{x,y}>> }}
@@ -40,7 +42,8 @@ const EPS = 0.02; // допуск высотного пересечения
 export function stairRails(stair, layout, wallPolys, upperWallPolys, opts = {}) {
   const mode = RAILINGS[stair.railing] ? stair.railing : 'auto';
   const out = { sides: [], guards: [] };
-  if (mode === 'none') return out;
+  // у эскалатора свои балюстрады, а его проём ограждает floorHoles.js
+  if (mode === 'none' || isEscalator(stair)) return out;
   const blocked = (opts.blocked || [])
     .map((b) => (Array.isArray(b) ? { poly: b, y0: -Infinity, y1: Infinity } : b))
     .filter((b) => b && b.poly && b.poly.length >= 3);
@@ -142,6 +145,7 @@ export function stairRails(stair, layout, wallPolys, upperWallPolys, opts = {}) 
       const along = (t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
       const test = (s) => {
         const p = along(s / L);
+        if (opts.floorAt && !opts.floorAt({ x: p.x + n.x * 0.12, y: p.y + n.y * 0.12 })) return false;
         // здесь выходит верхняя ступень — проход
         const q = { x: p.x - n.x * 0.08, y: p.y - n.y * 0.08 };
         if (pointInPolygon(q, top.poly)) return false;
@@ -172,6 +176,7 @@ const riseOf = (project, stair) => {
 
 /** Вертикальный габарит ступени над её полом: верх и низ конструкции под ней. */
 function stepSpan(st, style) {
+  if (st.th) return { y0: st.top - st.th, y1: st.top };
   if (style === 'solid') return { y0: 0, y1: st.top }; // монолит — масса до самого пола
   const th = st.thin ? 0.05 : st.landing ? TREAD.landing : TREAD[style];
   const extra = style === 'stringer' && !st.landing && !st.thin ? STRINGER_D : 0; // косоур под проступью
@@ -237,7 +242,7 @@ export function stairFootprintsOverOpening(project, levelId, outline) {
 // ── Вспомогательное ─────────────────────────────────────────────────────────
 
 /** Отрезки [a, b] на [lo, hi], где ok(середина куска) истинно; короткие отбрасываем. */
-function freeSpans(lo, hi, ok) {
+export function freeSpans(lo, hi, ok) {
   const L = hi - lo;
   if (L <= 0.05) return [];
   const n = Math.max(1, Math.ceil(L / PIECE));
@@ -256,12 +261,12 @@ function freeSpans(lo, hi, ok) {
   return spans.filter(([a, b]) => b - a > 0.2);
 }
 
-function edgesOf(poly) {
+export function edgesOf(poly) {
   return poly.map((p, i) => [p, poly[(i + 1) % poly.length]]);
 }
 
 /** Единичная нормаль ребра ab, смотрящая наружу многоугольника. */
-function outward(poly, a, b) {
+export function outward(poly, a, b) {
   const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
   let n = { x: (b.y - a.y) / L, y: -(b.x - a.x) / L };
   const m = { x: (a.x + b.x) / 2 + n.x * 0.01, y: (a.y + b.y) / 2 + n.y * 0.01 };

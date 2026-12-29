@@ -3,7 +3,7 @@
  * Локальная система модели: X — ширина, Y — вверх, Z — глубина; «спинка» на −Z.
  */
 import * as THREE from 'three';
-import { box as plainBox, cylinder, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
+import { box as plainBox, cylinder, mergeGeometries, mesh, planarUV, prism3D, toGeometry } from '../meshUtils.js';
 import { isDugPool, poolDepth, poolSteps, POOL_RIM, POOL_FREEBOARD } from '../../geometry/pool.js';
 import { WOOD, DARK, WHITE, METAL, LINEN, STONE, setSoft, fine, box, sphere, cone, zcyl, xcyl, lathe, tube, place, ring, card, relief, slabFront, puff, lighten, darken } from './itemParts.js';
 import { accent, towel } from './itemsDecor.js';
@@ -21,6 +21,8 @@ import { HOME, HOME_KIND } from './itemsHome.js';
 import { YARD, YARD_KIND } from './itemsYard.js';
 import { buildGate } from './buildGates.js';
 import { buildLift } from './buildLift.js';
+import { podiumParts } from '../../geometry/podium.js';
+import { buildMovingWalk } from './buildEscalator.js';
 
 /**
  * Материалы мебели. Деталь получает вид по подсказке kind, по своему цвету
@@ -384,6 +386,50 @@ const B = {
       add(box(0.05, 0.7, 0.05, x, -0.6, -d / 2 + 0.03), RAIL);
     }
   },
+  podium(add, w, d, h, c, item) {
+    const { deck, steps, ramp } = podiumParts(item);
+    const slab = (y0, y1, top, bottom = 0) => plainBox(w, top - bottom, y1 - y0, 0, bottom, (y0 + y1) / 2);
+    add(slab(deck[0], deck[1], h - 0.03), '#6f675d');
+    add(slab(deck[0], deck[1] + 0.02, h, h - 0.03), c, { kind: 'wood' });
+    for (const s of steps) {
+      add(slab(s.y0, s.y1, s.top - 0.03), '#6f675d');
+      add(slab(s.y0 + 0.004, s.y1 + 0.02, s.top, s.top - 0.03), c, { kind: 'wood' });
+    }
+    if (ramp) {
+      const x = w / 2;
+      const tri = (sx) => [{ x: sx, y: 0, z: ramp[0] }, { x: sx, y: h - 0.004, z: ramp[0] }, { x: sx, y: 0.004, z: ramp[1] }, { x: sx, y: 0, z: ramp[1] }];
+      add(prism3D(tri(-x), { x: w, y: 0, z: 0 }), c, { kind: 'wood' });
+    }
+  },
+  atrium_roof(add, w, d, h, c) {
+    // борт на кровле, стальные рамы двускатного фонаря и стекло; конёк — вдоль длинной стороны
+    const long = w >= d;
+    const [L, S] = long ? [w, d] : [d, w];
+    const P = (u, y, v) => (long ? { x: u, y, z: v } : { x: v, y, z: u });
+    const curb = Math.min(0.55, h * 0.4);
+    const bx = (a, b2, t, y0, u, v) => (long ? plainBox(a, t, b2, u, y0, v) : plainBox(b2, t, a, v, y0, u));
+    for (const s of [-1, 1]) {
+      add(bx(L, 0.14, curb, 0, 0, s * (S / 2 - 0.07)), c, { kind: 'metal' });
+      add(bx(0.14, S - 0.28, curb, 0, s * (L / 2 - 0.07), 0), c, { kind: 'metal' });
+    }
+    const top = h - 0.05;
+    const n = Math.max(2, Math.round(L / 1.25));
+    const half = S / 2 - 0.09;
+    for (let i = 0; i <= n; i++) {
+      const u = -L / 2 + 0.07 + ((L - 0.14) * i) / n;
+      for (const s of [-1, 1]) add(beam(P(u, curb, s * half), P(u, top, 0), 0.055, i % 3 ? 0.06 : 0.11), c, { kind: 'metal' });
+      if (i % 3 === 0) add(beam(P(u, curb + 0.02, -half), P(u, curb + 0.02, half), 0.05, 0.05), c, { kind: 'metal' });
+    }
+    add(beam(P(-L / 2 + 0.07, top, 0), P(L / 2 - 0.07, top, 0), 0.09, 0.1), c, { kind: 'metal' });
+    for (const s of [-1, 1]) {
+      add(beam(P(-L / 2 + 0.07, (curb + top) / 2, (s * half) / 2), P(L / 2 - 0.07, (curb + top) / 2, (s * half) / 2), 0.045, 0.045), c, { kind: 'metal' });
+      const q = [P(-L / 2 + 0.07, curb + 0.045, s * half), P(L / 2 - 0.07, curb + 0.045, s * half), P(L / 2 - 0.07, top + 0.045, 0), P(-L / 2 + 0.07, top + 0.045, 0)];
+      const v = (p) => [p.x, p.y, p.z];
+      add(toGeometry([...v(q[0]), ...v(q[1]), ...v(q[2]), ...v(q[0]), ...v(q[2]), ...v(q[3])]), c, { glass: true });
+      const e = [P(s * (L / 2 - 0.08), curb, -half), P(s * (L / 2 - 0.08), curb, half), P(s * (L / 2 - 0.08), top, 0)];
+      add(toGeometry(e.flatMap(v)), c, { glass: true });
+    }
+  },
   loggia(add, w, d, h, c) {
     // плита, глухой парапет, остекление с трёх сторон и крыша (у нижних её закрывает плита соседа сверху)
     add(plainBox(w, 0.16, d, 0, -0.16, 0), c);
@@ -674,6 +720,7 @@ function paintVertices(g, tints) {
 
 export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = null) {
   if (item.type === 'custom') return buildCustom(item, baseY, elevation);
+  if (item.type === 'moving_walk') return buildMovingWalk(item, baseY + elevation);
   if (item.type === 'lift') return buildLift(item, baseY + elevation);
   if (catalogItem(item.type)?.fenceGate) return buildGate(item, baseY + elevation);
   setSoft(getQuality() !== 'low');

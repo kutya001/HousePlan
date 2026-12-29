@@ -18,7 +18,8 @@ import { findSpot } from './seats.js';
 import { entranceSpawn, insideSpawn, customSpawn } from './spawn.js';
 import { computeWallGeometry, pointOnWall } from '../../geometry/wallGeometry.js';
 import { SITE_LEVEL, getLevel, groundLevel, repeatOf, storeyNumber } from '../../model/project.js';
-import { inCabin, isLift, liftStops } from '../../geometry/lift.js';
+import { inCabin, isGlassLift, isLift, liftStops, shaftKey } from '../../geometry/lift.js';
+import { setLiftSign } from '../liftSign.js';
 import { TOOL_KEYS } from '../../app/shortcuts.js';
 import { HIDE_GROUPS } from '../HiddenObjects.js';
 import { onBack } from '../../ui/dismiss.js';
@@ -786,11 +787,54 @@ export class CharacterMode {
     this.ctrl.vel = { x: 0, z: 0 };
     // до пятого этажа — пара секунд, до пятидесятого — не дольше семи
     this._ride = { item, stop, from, to, t: 0, time: Math.min(7, 1.2 + Math.abs(to - from) * 0.35) };
+    // в прозрачной кабине едут по-настоящему: этажи проплывают мимо
+    const lift = isGlassLift(item) && this.view.doors.motion.stop(item.id, this.storey);
+    if (lift) Object.assign(this._ride, { car: lift.car, at: stop.y });
+  }
+
+  /** Поездка в панорамной кабине: манекен поднимается вместе с ней, а не переставляется в конце. */
+  _glassRide(r) {
+    const c = this.ctrl;
+    const { motion } = this.view.doors;
+    // план поправили на ходу — кабина в новой сцене другая, а едет туда же
+    const car = motion.cars.get(r.car.key);
+    if (!car) return void (this._ride = null);
+    if (!r.started) r.dy = c.pos.y - car.y;
+    r.started = true;
+    r.car = car;
+    car.ridden = true;
+    motion.send(car, r.at);
+    c.carried = r.car.y + r.dy;
+    const here = storeyNumber(this.project, this.levelId, this.storey);
+    this.hud.tip(`${r.to > r.from ? '▲' : '▼'} ${here} этаж`.replace('-', '−'), 900);
+    if (!motion.at(r.car, r.at)) return;
+    r.car.ridden = false;
+    c.carried = null;
+    c.pos.y = c.visualY = r.at + r.dy;
+    c.safe = { ...c.pos };
+    c.grounded = true;
+    c.support = null;
+    this._arrive(r);
+  }
+
+  /** Приехали: этаж под ногами, его двери — открыть. */
+  _arrive(r) {
+    this._ride = null;
+    this.levelId = r.stop.levelId;
+    this._lvlHold = null;
+    this._near = null;
+    this._syncStorey();
+    this._levelChanged();
+    this.view.doors.set(r.stop.item.id, true);
+    setLiftSign(shaftKey(r.item), r.stop.label);
+    this.hud.tip(`${this._floorName()} — приехали`, 1800);
+    this._emitPosition(true);
   }
 
   _rideStep(dt) {
     const r = this._ride;
-    if (this.view.doors.amount(r.item.id) > 0.02) return;
+    if (!r.started && this.view.doors.amount(r.item.id) > 0.02) return;
+    if (r.car) return this._glassRide(r);
     r.t += dt;
     const k = Math.min(1, r.t / r.time);
     const n = Math.round(r.from + (r.to - r.from) * k * k * (3 - 2 * k));
@@ -799,7 +843,6 @@ export class CharacterMode {
     // кабины на всех этажах одинаковые: переставляем манекена на то же место в другой
     const c = this.ctrl;
     const y = r.stop.y - this.view.floorOf(this.levelId);
-    this._ride = null;
     c.pos.x += r.stop.item.x - r.item.x;
     c.pos.z += r.stop.item.y - r.item.y;
     c.pos.y += y;
@@ -808,14 +851,7 @@ export class CharacterMode {
     c.vy = 0;
     this.cam.pivot.y += y;
     this.view.camera.position.y += y;
-    this.levelId = r.stop.levelId;
-    this._lvlHold = null;
-    this._near = null;
-    this._syncStorey();
-    this._levelChanged();
-    this.view.doors.set(r.stop.item.id, true);
-    this.hud.tip(`${this._floorName()} — приехали`, 1800);
-    this._emitPosition(true);
+    this._arrive(r);
   }
 
   /** Повтор типового этажа, на котором стоит манекен, — настоящий: с дверями и мебелью. */
@@ -880,6 +916,7 @@ export class CharacterMode {
     if (!this.active) return;
     const c = this.ctrl;
     if (this._ride) this._rideStep(dt);
+    if (!this._ride) c.carried = null;
     const input = this._input();
     const ev = c.update(dt, this._ride ? { ...input, x: 0, y: 0, z: 0, jump: false } : input);
     if (ev.doorBump) {
@@ -952,7 +989,7 @@ export class CharacterMode {
     this.hud.setPrompt(n);
     const name = this._floorName();
     const place = c.flying ? (this._indoors ? name : `Высота ${Math.max(0, c.pos.y).toFixed(1).replace('.', ',')} м`) : c.grounded && this.world.outsideAt(c.pos.x, c.pos.z, c.pos.y) ? 'Участок' : this.levelId ? name : 'Участок';
-    const what = { stand: 'стоит', walk: 'идёт', run: 'бежит', climb: 'шагает по ступеням', air: 'в прыжке', fly: 'летит', mantle: 'залезает', sit: 'сидит', sitFloor: 'сидит на полу', lie: 'лежит', lieFloor: 'лежит на полу' }[st.mode] || '';
+    const what = { stand: c.support?.belt ? 'едет' : 'стоит', walk: 'идёт', run: 'бежит', climb: 'шагает по ступеням', air: 'в прыжке', fly: 'летит', mantle: 'залезает', sit: 'сидит', sitFloor: 'сидит на полу', lie: 'лежит', lieFloor: 'лежит на полу' }[st.mode] || '';
     this.hud.setStatus(this.keyFocus || this.app.state.coarse ? `${place} · ${what}` : 'Клавиши у плана · клик по 3D — идти');
   }
 

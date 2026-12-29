@@ -3,7 +3,7 @@
  * по номеру этажа и координатам.
  */
 import { createEmptyProject, rectPoints, SITE_LEVEL } from './project.js';
-import { createWall, createRoom, createItem, createStair, createRoof, createZone } from './factories.js';
+import { createWall, createRoom, createItem, createStair, createRoof, createVoid, createZone } from './factories.js';
 import { ensureLevel, addOpeningAt } from './operations.js';
 
 /** Прямоугольник по двум углам. */
@@ -62,6 +62,10 @@ export class B {
   }
   roof(i, type, x, y, w, d, rotation = 0, opts = {}) {
     this.p.roofs.push(createRoof(this.lv(i), x, y, w, d, { type, rotation, ...opts }));
+  }
+  /** Проём в полу этажа i. */
+  void(i, pts, opts = {}) {
+    this.p.voids.push(createVoid(this.lv(i), pts, opts));
   }
   zone(material, pts) {
     this.p.zones.push(createZone(pts, material));

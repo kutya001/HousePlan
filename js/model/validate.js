@@ -17,8 +17,10 @@ import { porchSteps, outsideSide } from '../geometry/porch.js';
 import { cellarEntries } from '../geometry/cellarEntry.js';
 import { rectCorners, circlePolygon, pointInPolygon, polygonArea, polygonSignedArea, clipPolygonHalfPlane, bboxOf, dist, add, mul, segmentIntersect, projectOnSegment, polygonLabelPoint, distToPolygonEdges } from '../core/geometry.js';
 import { catalogItem } from './catalog.js';
-import { stairStyle, TREAD } from './defaults.js';
-import { SITE_LEVEL, groundLevel, getLevel, levelIndex, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic, repeatOf } from './project.js';
+import { itemElevation } from './layers.js';
+import { MAX_ANGLE, escalatorAngle, escalatorLength, isEscalator } from '../geometry/escalator.js';
+import { STAIR_SHAPES, stairStyle, TREAD } from './defaults.js';
+import { SITE_LEVEL, groundLevel, getLevel, levelIndex, levelElevation, levelWallHeight, levelBelow, levelAbove, wallHeight, isBasement, isAttic, repeatOf, voidsOf } from './project.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
 import { isGate } from './openings.js';
@@ -134,8 +136,8 @@ const boxOf = (poly) => bboxOf(poly);
 const boxesMeet = (a, b, pad = 0) => a.minX - pad < b.maxX && b.minX - pad < a.maxX && a.minY - pad < b.maxY && b.minY - pad < a.maxY;
 
 /** Форма предмета в плане для проверки столкновений. */
-function itemShape(it) {
-  const y0 = it.elevation || 0;
+function itemShape(it, project) {
+  const y0 = itemElevation(project, it);
   const y1 = y0 + (it.h || 0);
   if (TRUNK.has(it.type)) {
     const poly = circlePolygon(it.x, it.y, Math.max(0.12, Math.min(it.w, it.d) * 0.06), 8);
@@ -228,10 +230,10 @@ export function checkProject(project) {
         const style = stairStyle(s);
         // высоты низа и верха каждой ступени: у открытой лестницы под маршем пусто
         const spans = lay.steps.map((st) => {
-          const th = style === 'solid' ? st.top : st.thin ? 0.05 : st.landing ? TREAD.landing : TREAD[style];
+          const th = st.th ? st.th : style === 'solid' ? st.top : st.thin ? 0.05 : st.landing ? TREAD.landing : TREAD[style];
           return { poly: ccw(st.poly), y0: st.top - th, y1: st.top };
         });
-        return { s, steps: spans.map((x) => x.poly), spans, outline: lay.outline };
+        return { s, steps: spans.map((x) => x.poly), spans, outline: lay.outline, hole: isEscalator(s) ? [ccw(lay.hole)] : null };
       });
 
   for (const level of project.levels) {
@@ -244,12 +246,13 @@ export function checkProject(project) {
     const stairs = stairsOf(lid);
     const below = levelBelow(project, lid);
     const holes = below ? stairsOf(below.id) : [];
-    const shapes = new Map(items.map((it) => [it.id, itemShape(it)]));
+    const shapes = new Map(items.map((it) => [it.id, itemShape(it, project)]));
 
     checkItemPairs(items, shapes, lid, push);
     checkAttached(items, geoms, lid, push);
     checkItemsWalls(project, items, shapes, geoms, openingsByWall, lid, push);
     checkItemsStairs(items, shapes, stairs, holes, lid, push);
+    checkItemsVoids(project, items, lid, push);
     checkStairs(stairs, geoms, openingsByWall, project, lid, push);
     checkDoors(project, level, geoms, rooms, items, shapes, stairs, lid, push, ground);
     checkOpenings(project, geoms, openingsByWall, lid, push);
@@ -277,6 +280,7 @@ export function checkProject(project) {
         const sh = shapes.get(it.id);
         const c = { x: it.x, y: it.y };
         if (rooms.some((r) => pointInPolygon(c, r.points))) continue;
+        if (catalogItem(it.type)?.skylight) continue; // фонарь — на кровле
         if (isAttached(it)) continue; // балкон и козырёк и должны быть снаружи
         if (stairs.some((st) => pointInPolygon(c, st.outline))) continue;
         const outdoor = !!catalogItem(it.type)?.outdoor;
@@ -376,7 +380,7 @@ function checkTypicalStairs(project, push) {
         at: { x: s.x, y: s.y },
       });
     }
-    if (!own.length && under.length) {
+    if (!own.length && under.some((u) => !isEscalator(u))) {
       push({
         id: `ts:${level.id}`,
         level: 'warn',
@@ -550,7 +554,7 @@ function checkItemsStairs(items, shapes, stairs, holes, lid, push) {
       }
     }
     for (const st of holes) {
-      const r = deepest(sh.parts, st.steps);
+      const r = deepest(sh.parts, st.hole || st.steps);
       if (r && r.depth > TOL) {
         push({
           id: `ih:${it.id}:${st.s.id}`,
@@ -564,6 +568,31 @@ function checkItemsStairs(items, shapes, stairs, holes, lid, push) {
         });
       }
     }
+  }
+}
+
+/** Предметы над проёмом в перекрытии: стоять там не на чем. Навесное (на стене, под потолком) и шахта лифта — можно. */
+function checkItemsVoids(project, items, lid, push) {
+  const voids = voidsOf(project, lid);
+  if (!voids.length) return;
+  for (const it of items) {
+    const c = catalogItem(it.type);
+    if (isLift(it) || isAttached(it) || c?.skylight || c?.ceiling || c?.category === 'mep' || itemElevation(project, it) > 0.3) continue;
+    const v = voids.find((x) => pointInPolygon(it, x.points));
+    if (!v) continue;
+    push({
+      id: `iv:${it.id}`,
+      level: 'error',
+      title: `${itemName(it)} над проёмом в перекрытии`,
+      text: 'Здесь «второй свет»: пола нет, предмет упадёт на этаж ниже. Передвиньте его на перекрытие.',
+      levelId: lid,
+      refs: [
+        { kind: 'item', id: it.id },
+        { kind: 'void', id: v.id },
+      ],
+      at: { x: it.x, y: it.y },
+      area: rectCorners(it.x, it.y, it.w, it.d, it.rotation || 0),
+    });
   }
 }
 
@@ -627,7 +656,7 @@ function checkStairs(stairs, geoms, openingsByWall, project, lid, push) {
 /** Двери, перед которыми стоит мебель или лестница. */
 function checkDoors(project, level, geoms, rooms, items, shapes, stairs, lid, push, ground) {
   const siteItems = level === ground ? project.items.filter((it) => it.levelId === SITE_LEVEL) : [];
-  const siteShapes = new Map(siteItems.map((it) => [it.id, itemShape(it)]));
+  const siteShapes = new Map(siteItems.map((it) => [it.id, itemShape(it, project)]));
   const porch = level === ground && levelElevation(project, lid) >= 0.12;
   for (const g of geoms.values()) {
     for (const o of project.openings) {
@@ -906,7 +935,7 @@ function wallGroups(walls) {
 function checkSite(project, ground, geomsOf, push) {
   const items = project.items.filter((it) => it.levelId === SITE_LEVEL);
   if (!items.length) return;
-  const shapes = new Map(items.map((it) => [it.id, itemShape(it)]));
+  const shapes = new Map(items.map((it) => [it.id, itemShape(it, project)]));
   checkItemPairs(items, shapes, SITE_LEVEL, push);
   if (!ground) return;
   const groundWalls = project.walls.filter((w) => w.levelId === ground.id);
@@ -1052,7 +1081,7 @@ function checkCellarEntries(project, ground, push) {
       });
     }
     for (const it of items) {
-      const sh = itemShape(it);
+      const sh = itemShape(it, project);
       const r = deepest(sh.parts.map(ccw), [zone]);
       if (r && r.depth > TOL) {
         push({
@@ -1124,6 +1153,23 @@ function checkComfort(project, level, geoms, rooms, stairs, lid, push) {
   // лестницы: высота и глубина ступени, ширина марша
   for (const st of stairs) {
     const s = st.s;
+    if (isEscalator(s)) {
+      const angle = escalatorAngle(s, levelWallHeight(lvl));
+      if (angle > MAX_ANGLE[s.shape]) {
+        const name = STAIR_SHAPES[s.shape];
+        push({
+          id: `cs:${s.id}`,
+          level: 'warn',
+          title: `${name}: слишком крутой`,
+          text: `Наклон ${Math.round(angle)}° — таких не делают. На этот этаж нужна длина от ${escalatorLength(s.shape, levelWallHeight(lvl)).toFixed(1).replace('.', ',')} м.`,
+          levelId: lid,
+          refs: [{ kind: 'stair', id: s.id }],
+          at: { x: s.x, y: s.y },
+          area: st.outline,
+        });
+      }
+      continue;
+    }
     const lay = stairLayout(s, levelWallHeight(lvl));
     const h = lay.riser;
     if (s.shape === 'spiral') {

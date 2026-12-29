@@ -150,7 +150,7 @@ export class PropertiesPanel {
       list.push(btn('wall', 'Разделить пополам', () => c.splitRoom(ref.id)));
     } else if (ref.kind !== 'site') {
       list.push(btn('copy', 'Копия', () => c.duplicate()));
-      if (['item', 'stair', 'roof', 'wall', 'room', 'zone'].includes(ref.kind)) list.push(btn('rotate', '90°', () => c.rotateSelection(90)));
+      if (['item', 'stair', 'roof', 'wall', 'room', 'zone', 'void'].includes(ref.kind)) list.push(btn('rotate', '90°', () => c.rotateSelection(90)));
     }
     list.push(this._aiButton(ref.kind === 'site' ? { levelId: SITE_LEVEL } : { selection: [{ kind: ref.kind, id: ref.id }] }));
     if (ref.kind !== 'site') list.push(btn('trash', 'Удалить', () => c.deleteSelection(), 'btn-danger-ghost'));

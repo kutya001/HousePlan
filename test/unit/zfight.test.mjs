@@ -129,8 +129,8 @@ test('3D: у приямка входа в подвал грунт котлова
 });
 
 test('3D: высотные здания — стены, витражи, лифты и лоджии не мерцают', () => {
-  for (const id of ['panel9', 'complex', 'tower']) {
-    const p = buildHousePreset(id, id === 'tower' ? { floors: 12 } : { sections: 1, floors: 9 });
+  for (const id of ['panel9', 'complex', 'tower', 'atrium', 'mall']) {
+    const p = buildHousePreset(id, id === 'tower' ? { floors: 12 } : id === 'atrium' ? { floors: 6 } : id === 'mall' ? {} : { sections: 1, floors: 9 });
     // повторы — сдвинутые копии: этажа и его соседей сверху и снизу достаточно
     for (const l of p.levels) if (l.repeat > 2) l.repeat = 2;
     // мерцают грани, глядящие в одну сторону; спина к спине их не видно

@@ -2,6 +2,7 @@
  * Слои плана: мебель, электрика, сантехника, отопление. Слой предмета — из каталога
  * (у инженерии свой), видимость — настройки layer_<слой>. Тёплый пол — отопление.
  */
+import { podiumUnder } from '../geometry/podium.js';
 import { catalogItem } from './catalog.js';
 import { getLevel } from './project.js';
 import { toWorld } from '../core/geometry.js';
@@ -47,7 +48,12 @@ export function itemElevation(project, it) {
     const lvl = getLevel(project, it.levelId);
     return Math.max(0, (lvl?.height ?? 2.8) - (it.h || 0.1));
   }
-  return it.elevation || 0;
+  // стеклянный фонарь стоит на перекрытии верхнего этажа
+  if (c?.skylight) {
+    const lvl = getLevel(project, it.levelId);
+    return lvl ? lvl.height + lvl.slab : 0;
+  }
+  return (it.elevation || 0) + podiumUnder(project, it);
 }
 
 export const isMarker = (it) => !!catalogItem(it.type)?.marker;

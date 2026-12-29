@@ -28,6 +28,8 @@ const FALL_MAX = 50;
 const FLY = 3;
 const FLY_RUN = 3;
 
+const NO_BELT = { x: 0, z: 0 };
+
 function lerpAngle(a, b, k) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (d < -Math.PI) d += Math.PI * 2;
@@ -56,6 +58,7 @@ export class CharacterController {
     this.height = HEIGHT;
     this.flying = false;
     this.flySpeed = () => FLY;
+    this.carried = null; // высота пола кабины, пока манекен едет в панорамном лифте
   }
 
   /** Включить полёт сквозь стены или вернуться на ноги: дальше — обычное падение на то, что внизу. */
@@ -143,6 +146,14 @@ export class CharacterController {
     const ev = {};
     if (this.flying) {
       this._fly(dt, input);
+      return ev;
+    }
+    // кабина панорамного лифта едет вместе с манекеном
+    if (this.carried != null) {
+      this.pos.y = this.visualY = this.carried;
+      this.vel = { x: 0, z: 0 };
+      this.vy = 0;
+      this.pose = 'stand';
       return ev;
     }
     if (this.mode === 'transition' || this.mode === 'mantle') this._updateTween(dt);
@@ -273,8 +284,10 @@ export class CharacterController {
   _slide(h, lo, hi) {
     const p = this.pos;
     const v = this.vel;
-    const tx = p.x + v.x * h;
-    const tz = p.z + v.z * h;
+    // эскалатор везёт и стоящего, и идущего
+    const belt = (this.grounded && this.support?.belt) || NO_BELT;
+    const tx = p.x + (v.x + belt.x) * h;
+    const tz = p.z + (v.z + belt.z) * h;
     const res = this.world.resolve(tx, tz, this.radius, lo, hi, 6);
     if (!res.contacts.length) return res;
     let { x, z } = res;

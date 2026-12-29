@@ -101,7 +101,8 @@ export class StoreyCopies {
       const group = new THREE.Group();
       group.name = 'storeys';
       group.userData.batch = true;
-      const e = { level, index, n, step: levelStep(level), base: levelElevation(project, level.id), parts, group, list: [] };
+      const e = { level, index, n, step: levelStep(level), base: levelElevation(project, level.id), parts, group, list: [], belts: [] };
+      for (const ch of root.children) if (ch.userData.once && ch.userData.levelIndex === index) ch.traverse((o) => o.userData.belt && e.belts.push(o));
       e.box = new THREE.Box3();
       for (const p of parts) if (!p.userData.batch) e.box.expandByObject(p);
       for (const { mesh, item } of this.view.batcher.sources(parts)) {
@@ -144,6 +145,8 @@ export class StoreyCopies {
       const all = [];
       for (let k = 0; k < shown; k++) if (k !== real) all.push(k);
       const rooms = close == null ? [] : all.filter((k) => Math.abs(k - close) * e.step < ROOM_REACH);
+      // ступени эскалаторов лежат сразу на всех повторах: срезанные разрезом этажи — не рисовать
+      for (const b of e.belts) for (const m of b.children) m.count = b.userData.belt.per * (shown === e.n ? e.n : shown + 1);
       for (const m of e.list) place(m, m.userData.room ? rooms : all, e.step);
     }
     if (changed) this.view.root?.updateMatrixWorld(true);
