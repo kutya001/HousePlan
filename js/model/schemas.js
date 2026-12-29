@@ -30,7 +30,7 @@ import { FENCE_NAMES, fenceOf, setFenceSide, setFenceType } from './fence.js';
 import { floorShare } from '../geometry/floorHoles.js';
 import { PODIUM_EDGES, isPodium, podiumEdge } from '../geometry/podium.js';
 import { RAIL_STYLE_NAMES, VOID_RAIL, railLook } from './railings.js';
-import { ESCALATOR_DIRS, escalatorAngle, escalatorLength, isEscalator, isMovingWalk } from '../geometry/escalator.js';
+import { ESCALATOR_DIRS, escalatorAngle, escalatorLength, fitBelt, isEscalator, isMovingWalk } from '../geometry/escalator.js';
 import { LIFT_KINDS, isLift, liftKind } from '../geometry/lift.js';
 import { roofSurfaceAt, slopeAngle } from '../geometry/roofSurface.js';
 import { roomNetArea } from '../geometry/roomDetect.js';
@@ -52,6 +52,12 @@ const plainStair = (s) => !isEscalator(s);
 const riseOf = (p, s) => {
   const lvl = p && getLevel(p, s.levelId);
   return lvl ? levelWallHeight(lvl) : 3.05;
+};
+
+/** Размер; у эскалатора и траволатора — не меньше возможного. */
+const sized = (key) => (e, v) => {
+  e[key] = v;
+  if (isEscalator(e) || isMovingWalk(e)) fitBelt(e);
 };
 
 const num = (key, label, opts = {}) => ({
@@ -307,8 +313,8 @@ export const SCHEMAS = {
     { type: 'select', label: 'Стиль перил', options: RAIL_STYLE_NAMES, get: (s) => railLook(s).style, set: (s, v) => (s.railStyle = v), visible: (s) => plainStair(s) && s.railing !== 'none', bulk: true },
     num('railHeight', 'Высота перил', { min: 0.5, max: 1.5, step: 0.05, get: (s) => railLook(s).height, visible: (s) => plainStair(s) && s.railing !== 'none', bulk: true }),
     color('railColor', 'Цвет перил', { get: (s) => railLook(s).rail, allowReset: true, visible: (s) => plainStair(s) && s.railing !== 'none', bulk: true }),
-    num('width', 'Ширина', { min: 0.6, max: 6 }),
-    num('length', 'Длина', { min: 0.6, max: 60, visible: (s) => s.shape !== 'spiral' }),
+    num('width', 'Ширина', { min: 0.6, max: 6, set: sized('width') }),
+    num('length', 'Длина', { min: 0.6, max: 60, visible: (s) => s.shape !== 'spiral', set: sized('length') }),
     num('flight', 'Ширина марша', { min: 0.6, max: 2, visible: (s) => s.shape === 'L' || s.shape === 'U' }),
     rotation,
     posX,
@@ -349,8 +355,8 @@ export const SCHEMAS = {
       get: (i) => +i.ground || 0,
       visible: isMark,
     }),
-    num('w', 'Ширина', { min: 0.05, max: 30, visible: notMark }),
-    num('d', 'Глубина', { min: 0.05, max: 60, visible: notMark }),
+    num('w', 'Ширина', { min: 0.05, max: 30, visible: notMark, set: sized('w') }),
+    num('d', 'Глубина', { min: 0.05, max: 60, visible: notMark, set: sized('d') }),
     num('h', 'Высота', { min: 0.01, max: 20, visible: notMark }),
     { ...rotation, visible: notMark },
     posX,

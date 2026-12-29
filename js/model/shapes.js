@@ -252,9 +252,14 @@ export function columnGrid(project, levelId, { step = 6, type = 'arch_rc_column'
   const solid = type === 'arch_mushroom' ? S * 0.3 : S; // у «гриба» внизу только ствол
   const height = level.height;
   const block = blocked(project, levelId, geoms, solid);
-  const spots = [];
+  // колонны и балки, которые уже стоят: второй раз на то же место не ставим
+  const here = project.items.filter((it) => it.levelId === levelId);
+  const have = here.filter((it) => Object.hasOwn(GRID_COLUMNS, it.type)).map(({ x, y }) => ({ x, y }));
+  const laid = here.filter((it) => it.type === 'arch_beam');
+  const spots = [...have];
+  const near = (p) => spots.some((q) => dist(p, q) < Math.min(step * 0.4, 1.6));
   const put = (p, must = false) => {
-    if (spots.some((q) => dist(p, q) < Math.min(step * 0.4, 1.6))) return;
+    if (near(p)) return;
     if (block(p)) {
       if (must) res.skipped++;
       return;
@@ -295,13 +300,13 @@ export function columnGrid(project, levelId, { step = 6, type = 'arch_rc_column'
       const cuts = chords(ring, at, vert, first);
       for (const [s0, s1] of cuts) {
         const mk = (s) => (vert ? { x: at, y: s } : { x: s, y: at });
-        for (const s of [s0, s1]) put(slide(mk(s), ring, block));
+        for (const s of [s0, s1]) if (!near(mk(s))) put(slide(mk(s), ring, block));
         if (s1 - s0 > 1.2) lines.push([mk(s0), mk(s1)]);
       }
     }
     for (const x of xs) for (const y of ys) if (pointInPolygon({ x, y }, ring) && distToPolygonEdges({ x, y }, ring) > 1.2) put({ x, y }, true);
   }
-  for (const p of spots) {
+  for (const p of spots.slice(have.length)) {
     const it = createItem(levelId, type, p.x, p.y, { onLevel: true });
     Object.assign(it, { w: S, d: S, h: height });
     project.items.push(it);
@@ -336,6 +341,7 @@ export function columnGrid(project, levelId, { step = 6, type = 'arch_rc_column'
       // над лестницей балки нет: о неё ударялись бы головой
       const poly = rectCorners(it.x, it.y, it.w, it.d, it.rotation);
       if (stairs.some((s) => polygonsOverlap(poly, s))) continue;
+      if (laid.some((o) => o.elevation < it.elevation + it.h && o.elevation + o.h > it.elevation && polygonsOverlap(poly, rectCorners(o.x, o.y, o.w, o.d, o.rotation || 0)) && (o.rotation || 0) % 180 === it.rotation)) continue;
       project.items.push(it);
       res.ids.push(it.id);
       res.beams++;

@@ -46,7 +46,7 @@ export const MAX_STEPS = 8;
 export const GLASS = { tint: '#93bccf', step: 1.5, frame: '#39434b' };
 export const GLASS_STEP = { min: 0.8, max: 6, step: 0.1 };
 
-const HEX = /^#[0-9a-f]{6}$/i;
+const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const r2 = (v) => Math.round(v * 100) / 100;
 export const inRange = (v, { min, max }) => (Number.isFinite(v) ? r2(Math.min(max, Math.max(min, v))) : null);
 
@@ -76,7 +76,7 @@ export function cleanForm(raw) {
   }
   if (v.top) {
     if (raw.topGlass === true) v.topGlass = true;
-    if (HEX.test(raw.topColor || '')) v.topColor = raw.topColor;
+    if (isHex(raw.topColor)) v.topColor = raw.topColor;
   }
   return Object.keys(v).length ? v : null;
 }
@@ -85,9 +85,9 @@ export function cleanForm(raw) {
 export function cleanGlass(raw) {
   if (!raw || typeof raw !== 'object') return null;
   return {
-    tint: HEX.test(raw.tint || '') ? raw.tint : GLASS.tint,
+    tint: isHex(raw.tint) ? raw.tint : GLASS.tint,
     step: inRange(raw.step, GLASS_STEP) ?? GLASS.step,
-    frame: HEX.test(raw.frame || '') ? raw.frame : GLASS.frame,
+    frame: isHex(raw.frame) ? raw.frame : GLASS.frame,
   };
 }
 
@@ -199,7 +199,7 @@ export function formTiers(form, lot, rect, floors) {
   const w = Math.max(3, (rect.w - inset * 2) * size);
   const d = Math.max(3, rect.d - inset * 2);
   const main = plan === 'lot' && size === 1 ? shrink(lot, inset) || shaped(w, d) : shaped(w, d);
-  if (body === 'twins') return [...out, ...twins(form, { shaped, place, w, d, base, floors })];
+  if (body === 'twins') return [...out, ...twins(form, { shaped, place, main, w, d, base, floors })];
   const c = plan === 'lot' && size === 1 ? polygonCentroid(main) : { x: rect.x, y: rect.y };
   if (body === 'steps') {
     let at = base;
@@ -245,12 +245,13 @@ export function defaultSteps(floors, narrow) {
 }
 
 /** Две башни над общим низом и переход между ними. */
-function twins(form, { shaped, place, w, d, base, floors }) {
+function twins(form, { shaped, place, main, w, d, base, floors }) {
   const val = (k) => formValue(form, k);
   const gap = Math.min(val('gap'), w * 0.6);
   const one = (w - gap) / 2;
   const low = Math.max(base + 1, floors - val('drop'));
-  if (floors <= base || one < 3) return [];
+  // башням не хватает места — обычный корпус
+  if (one < 3) return [{ body: 0, f0: base, f1: floors, lo: main, hi: main, last: true }];
   const [a, b] = [-1, 1].map((k) => shaped(one, d, (k * (gap + one)) / 2));
   const out = [
     { body: 0, f0: base, f1: floors, lo: a, hi: a, last: true },

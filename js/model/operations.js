@@ -207,8 +207,11 @@ export function settleGround(project) {
   if (n < 2) return;
   delete first.repeat;
   const upper = createLevel(1, { height: first.height, slab: first.slab });
+  // у первого этажа проёма в полу не бывает: свои проёмы типового переходят на новый этаж
+  const own = (project.voids || []).filter((v) => v.levelId === first.id).map((v) => [v, v.through]);
   stretchVoids(project, project.levels.indexOf(first) + 1);
   project.levels.splice(project.levels.indexOf(first) + 1, 0, upper);
+  for (const [v, through] of own) Object.assign(v, { levelId: upper.id, through });
   if (n > 2) upper.repeat = n - 1;
   copyLevelAll(project, first.id, upper.id, { item: (it) => !onlyOnce(catalogItem(it.type)) });
   for (const it of project.items) if (it.levelId === first.id && onRoof(it)) it.levelId = upper.id;

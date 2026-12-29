@@ -14,7 +14,7 @@ const SAME = 0.3;
 export const isLift = (item) => item?.type === 'lift';
 
 export const LIFT_KINDS = { passenger: 'Обычный (глухая шахта)', glass: 'Панорамный стеклянный', round: 'Панорамный гранёный', cargo: 'Грузовой' };
-export const liftKind = (item) => (LIFT_KINDS[item?.liftKind] ? item.liftKind : 'passenger');
+export const liftKind = (item) => (Object.hasOwn(LIFT_KINDS, item?.liftKind) ? item.liftKind : 'passenger');
 /** Шахта прозрачная: видно, где кабина, и она одна на все этажи. */
 export const isGlassLift = (item) => isLift(item) && ['glass', 'round'].includes(liftKind(item));
 

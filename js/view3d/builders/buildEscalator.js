@@ -157,7 +157,7 @@ export function placeSteps(node, phase) {
 /** Полотна одного эскалатора: узел с userData.belt — его находит motion.js. */
 function beltNodes(o, rise, base, ref, repeat, step) {
   const matrix = new THREE.Matrix4().makeRotationY(-(o.rotation || 0) * DEG).setPosition(o.x, base, o.y);
-  const per = Math.ceil((o.length - PLATE * 2 + UNDER - STEP / 2) / STEP) + 1;
+  const per = Math.max(1, Math.ceil((o.length - PLATE * 2 + UNDER - STEP / 2) / STEP) + 1);
   const ramp = o.shape === 'travelator';
   return beltUnits(o).map(({ x, w, dir }) => {
     const node = new THREE.Group();

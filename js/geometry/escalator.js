@@ -37,6 +37,19 @@ export const ESCALATOR_DIRS = { up: 'Вверх', down: 'Вниз', stop: 'Ст�
 export const isEscalator = (stair) => stair?.shape === 'escalator' || stair?.shape === 'travelator';
 export const isMovingWalk = (item) => item?.type === 'moving_walk';
 
+/** Короче и уже полотно не помещается: место на площадки, гребёнки и балюстрады, м. */
+const MIN_LENGTH = 3;
+const MIN_WIDTH = 0.9;
+
+/** Размеры лестницы-эскалатора (width, length) или предмета «траволатор» (w, d) — не меньше возможных. */
+export function fitBelt(o) {
+  const [w, l] = isMovingWalk(o) ? ['w', 'd'] : ['width', 'length'];
+  const min = MIN_WIDTH * (o.pair ? 2 : 1);
+  o[w] = Number.isFinite(o[w]) ? Math.max(min, o[w]) : 1.6 * (o.pair ? 2 : 1);
+  o[l] = Number.isFinite(o[l]) && o[l] > 0 ? Math.max(MIN_LENGTH, o[l]) : 10;
+  return o;
+}
+
 /** Длина в плане под нужный подъём при обычном наклоне, м. */
 export function escalatorLength(shape, rise) {
   return Math.round((2 * (PLATE + FLAT) + rise / Math.tan(((ANGLE[shape] || 30) * Math.PI) / 180)) * 20) / 20;

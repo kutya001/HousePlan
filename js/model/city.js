@@ -282,9 +282,9 @@ function cleanEdit(e) {
   if (Number.isFinite(e.floors) && e.floors >= 1) v.floors = Math.min(MAX_FLOORS, Math.round(e.floors));
   if (Object.hasOwn(CITY_KINDS, e.kind)) v.kind = e.kind;
   if (Object.hasOwn(CITY_LOOKS, e.look)) v.look = e.look;
-  if (HEX.test(e.color || '')) v.color = e.color;
+  if (typeof e.color === 'string' && HEX.test(e.color)) v.color = e.color;
   if (typeof e.name === 'string') v.name = e.name.slice(0, 120);
-  if (REF.test(e.house || '')) v.house = e.house;
+  if (typeof e.house === 'string' && REF.test(e.house)) v.house = e.house;
   if ([90, 180, 270].includes(e.turn)) v.turn = e.turn;
   if ([0, 1, 2, 3].includes(e.front)) v.front = e.front;
   for (const [k, clean] of [['form', cleanForm], ['glass', cleanGlass], ['parts', cleanParts]]) {

@@ -6,7 +6,7 @@
 import { pointInRotRect, toWorld } from '../core/geometry.js';
 
 export const PODIUM_EDGES = { steps: 'Ступени', ramp: 'Пандус', none: 'Без ступеней' };
-export const podiumEdge = (it) => (PODIUM_EDGES[it.edge] ? it.edge : 'steps');
+export const podiumEdge = (it) => (Object.hasOwn(PODIUM_EDGES, it.edge) ? it.edge : 'steps');
 export const isPodium = (it) => it?.type === 'podium';
 
 /** Подъём ступени не выше, проступь, м; уклон пандуса — 1:8. */

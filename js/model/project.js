@@ -22,6 +22,11 @@
 import { FACADE_DECORS } from './finishes.js';
 import { normalizeMaterials } from './ownMaterials.js';
 import { uid } from '../core/ids.js';
+import { polygonArea } from '../core/geometry.js';
+import { ESCALATOR_DIRS, fitBelt, isEscalator, isMovingWalk } from '../geometry/escalator.js';
+import { LIFT_KINDS } from '../geometry/lift.js';
+import { PODIUM_EDGES } from '../geometry/podium.js';
+import { RAIL_STYLES } from './railings.js';
 import { DEFAULTS, COLORS } from './defaults.js';
 import { cleanItemProps } from './itemProps.js';
 import { roofPeak, cleanContour } from '../geometry/roofGeometry.js';
@@ -101,6 +106,28 @@ export function createEmptyProject(name = 'Новый проект') {
   };
 }
 
+const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+
+/** Проём из файла: без верных точек или без площади — null. */
+function cleanVoid(v) {
+  const points = Array.isArray(v?.points) ? v.points : [];
+  if (points.length < 3 || !points.every((q) => Number.isFinite(q?.x) && Number.isFinite(q?.y)) || polygonArea(points) < 0.01) return null;
+  const out = { ...v, through: Math.max(1, Math.round(Number(v.through) || 1)), railing: v.railing === 'none' ? 'none' : 'auto' };
+  out.railStyle = Object.hasOwn(RAIL_STYLES, v.railStyle) ? v.railStyle : 'glass';
+  if (!Number.isFinite(v.railHeight) || v.railHeight <= 0) delete out.railHeight;
+  if (!isHex(v.railColor)) delete out.railColor;
+  return out;
+}
+
+/** Эскалатор, траволатор, лифт и подиум из файла: незнакомые значения убираем, размеры — не меньше возможных. */
+function cleanMoving(o) {
+  if ('dir' in o && !Object.hasOwn(ESCALATOR_DIRS, o.dir)) delete o.dir;
+  if ('pair' in o && o.pair !== true) delete o.pair;
+  if ('liftKind' in o && !Object.hasOwn(LIFT_KINDS, o.liftKind)) delete o.liftKind;
+  if ('edge' in o && !Object.hasOwn(PODIUM_EDGES, o.edge)) delete o.edge;
+  if (isEscalator(o) || isMovingWalk(o)) fitBelt(o);
+}
+
 /** Приводит загруженный JSON к актуальной схеме, заполняет пропуски. */
 export function normalizeProject(raw) {
   const base = createEmptyProject();
@@ -123,7 +150,7 @@ export function normalizeProject(raw) {
   p.walls = p.walls.filter((w) => levelIds.has(w.levelId));
   const wallIds = new Set(p.walls.map((w) => w.id));
   p.openings = p.openings.filter((o) => wallIds.has(o.wallId));
-  p.voids = p.voids.filter((v) => Array.isArray(v?.points) && v.points.length >= 3).map((v) => ({ ...v, through: Math.max(1, Math.round(Number(v.through) || 1)), railing: v.railing === 'none' ? 'none' : 'auto', railStyle: v.railStyle || 'glass' }));
+  p.voids = p.voids.map(cleanVoid).filter(Boolean);
   for (const key of ['rooms', 'stairs', 'roofs', 'voids']) p[key] = p[key].filter((e) => levelIds.has(e.levelId));
   p.items = p.items.filter((e) => e.levelId === SITE_LEVEL || levelIds.has(e.levelId));
   for (const r of p.roofs) {
@@ -131,7 +158,11 @@ export function normalizeProject(raw) {
     if (contour) r.contour = contour;
     else delete r.contour;
   }
-  for (const it of p.items) cleanItemProps(it);
+  for (const it of p.items) {
+    cleanItemProps(it);
+    cleanMoving(it);
+  }
+  p.stairs.forEach(cleanMoving);
   if (!FACADE_DECORS[p.facadeDecor]) p.facadeDecor = 'none';
   p.materials = normalizeMaterials(p.materials);
   return p;

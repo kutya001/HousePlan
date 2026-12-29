@@ -31,10 +31,16 @@ export class Store {
     return this._redo.length > 0;
   }
 
-  /** Выполнить изменение как один шаг истории. */
+  /** Выполнить изменение как один шаг истории. Ничего не изменилось — шага нет, «Повторить» остаётся. */
   commit(mutator, reason = 'edit') {
-    this._pushUndo(this._serialize());
+    const before = this._serialize();
+    const redo = this._redo;
+    this._pushUndo(before);
     mutator(this._project);
+    if (this._undo.at(-1) === before && this._serialize() === before) {
+      this._undo.pop();
+      this._redo = redo;
+    }
     this._emit(reason);
   }
 

@@ -23,7 +23,7 @@ import { foundationOf, FOUNDATION_TYPES, PLINTH_FINISHES, BLIND_AREA } from '../
 import { DOOR_LEAVES, SIDELIGHTS, WINDOW_DRESSINGS, isGate, canArchDoor } from '../model/openings.js';
 import { FENCE_TYPES } from '../model/fence.js';
 import { RAIL_STYLES } from '../model/railings.js';
-import { ESCALATOR_DIRS, isEscalator, isMovingWalk } from '../geometry/escalator.js';
+import { ESCALATOR_DIRS, fitBelt, isEscalator, isMovingWalk } from '../geometry/escalator.js';
 import { LIFT_KINDS, liftKind } from '../geometry/lift.js';
 import { PODIUM_EDGES } from '../geometry/podium.js';
 import { findFaces } from '../geometry/roomDetect.js';
@@ -171,7 +171,7 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
 const BELT_COLOR = '#b9c0c6';
 
 /** Направление и парность эскалатора или траволатора — если отличаются от умолчаний. */
-const beltOut = (o) => (isEscalator(o) || isMovingWalk(o) ? { ...(ESCALATOR_DIRS[o.dir] && o.dir !== 'up' ? { dir: o.dir } : {}), ...(o.pair ? { pair: true } : {}) } : {});
+const beltOut = (o) => (isEscalator(o) || isMovingWalk(o) ? { ...(Object.hasOwn(ESCALATOR_DIRS, o.dir) && o.dir !== 'up' ? { dir: o.dir } : {}), ...(o.pair ? { pair: true } : {}) } : {});
 
 /** Проём в перекрытии. */
 function voidOut(v) {
@@ -246,7 +246,7 @@ function itemOut(it) {
   Object.assign(o, ownProps(it));
   if (isColor(it.color) && it.color.toLowerCase() !== String(c?.color || '').toLowerCase()) o.color = it.color;
   if (c?.heightMark) o.ground = r3(+it.ground || 0);
-  Object.assign(o, beltOut(it), it.type === 'lift' && liftKind(it) !== 'passenger' ? { liftKind: it.liftKind } : {}, PODIUM_EDGES[it.edge] && it.edge !== 'steps' ? { edge: it.edge } : {});
+  Object.assign(o, beltOut(it), it.type === 'lift' && liftKind(it) !== 'passenger' ? { liftKind: it.liftKind } : {}, Object.hasOwn(PODIUM_EDGES, it.edge) && it.edge !== 'steps' ? { edge: it.edge } : {});
   // своя 3D-модель: ссылка на файл в хранилище браузера и её название
   if (it.model) {
     o.model = it.model;
@@ -580,9 +580,10 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
 
   for (const s of l.stairs || []) {
     const shape = STAIR_SHAPES[s.shape] ? s.shape : 'straight';
-    const st = createStair(lvl.id, num(s.x, 0) * k, num(s.y, 0) * k, { shape, rotation: num(s.rotation, 0), rise: lvl.height + lvl.slab, pair: s.pair === true, dir: ESCALATOR_DIRS[s.dir] ? s.dir : 'up' });
+    const st = createStair(lvl.id, num(s.x, 0) * k, num(s.y, 0) * k, { shape, rotation: num(s.rotation, 0), rise: lvl.height + lvl.slab, pair: s.pair === true, dir: Object.hasOwn(ESCALATOR_DIRS, s.dir) ? s.dir : 'up' });
     if (s.width) st.width = clamp(num(s.width, 1) * k, 0.5, 6);
     if (s.length) st.length = clamp(num(s.length, 3.6) * k, 0.5, isEscalator(st) ? 60 : 10);
+    if (isEscalator(st)) fitBelt(st);
     if (s.flight) st.flight = clamp(num(s.flight, 1) * k, 0.5, 2);
     st.flip = !!s.flip;
     if (STAIR_STYLES[s.style]) st.style = s.style;
@@ -642,13 +643,13 @@ function addItem(project, levelId, it, k, warnings) {
   // материал сначала: он даёт цвет, а свой цвет — поверх
   for (const key of ITEM_PROP_KEYS) if (it[key] !== undefined && hasProp(item.type, key)) setItemProp(item, key, it[key]);
   if (isColor(it.color)) item.color = it.color;
-  if (item.type === 'lift' && LIFT_KINDS[it.liftKind]) item.liftKind = it.liftKind;
+  if (item.type === 'lift' && Object.hasOwn(LIFT_KINDS, it.liftKind)) item.liftKind = it.liftKind;
   if (isMovingWalk(item)) {
-    if (ESCALATOR_DIRS[it.dir]) item.dir = it.dir;
+    if (Object.hasOwn(ESCALATOR_DIRS, it.dir)) item.dir = it.dir;
     if (it.pair === true) item.pair = true;
     if (item.pair && !it.w) item.w = 3.2;
   }
-  if (item.type === 'podium' && PODIUM_EDGES[it.edge]) item.edge = it.edge;
+  if (item.type === 'podium' && Object.hasOwn(PODIUM_EDGES, it.edge)) item.edge = it.edge;
   if (c?.heightMark) item.ground = clamp(num(it.ground, 0) * k, -20, 20);
   if (it.model && typeof it.model === 'string') {
     item.model = it.model;

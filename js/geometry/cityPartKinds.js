@@ -44,7 +44,7 @@ export const PART_KINDS = {
   statues: { name: 'Статуи на парапете', color: '#d8d2c4', fields: { n: F('Сколько', 1, 16, 1, 4), h: F('Рост, м', 1, 8, 0.1, 2.6), w: W() }, flags: {} },
 };
 
-const HEX = /^#[0-9a-f]{6}$/i;
+const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 
 /** Обычная сторона элемента. */
 export const partSide = (p) => p.side || (PART_KINDS[p.kind].all ? 'all' : 'front');
@@ -70,7 +70,7 @@ export function cleanParts(raw) {
       v[k] = f.step === 1 ? Math.round(n) : n;
     }
     for (const k of Object.keys(def.flags)) if (p[k] === true) v[k] = true;
-    if (HEX.test(p.color || '') && p.color !== def.color) v.color = p.color;
+    if (isHex(p.color) && p.color !== def.color) v.color = p.color;
     if (def.text) {
       const text = typeof p.text === 'string' ? p.text.trim().slice(0, 40) : '';
       v.text = text || 'ВЫВЕСКА';

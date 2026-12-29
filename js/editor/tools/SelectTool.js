@@ -17,6 +17,7 @@ import { add, sub, mul, dot, dist, snapValue, toWorld, toLocal, DEG, normalizeDe
 import { fmtLen, fmtAngle } from '../../core/format.js';
 import { drawOpening, openingFrame } from '../render/drawOpenings.js';
 import { TAP_SLOP } from '../touch.js';
+import { fitBelt, isEscalator, isMovingWalk } from '../../geometry/escalator.js';
 
 const DRAG_START_PX = 4;
 /** Палец рядом с уже выделенным предметом тянет его, даже если попал чуть мимо, px. */
@@ -420,8 +421,10 @@ export class SelectTool extends Tool {
       const o = this.resizeOrigin;
       const local = toLocal(ev.world, o.x, o.y, e.rotation || 0);
       const step = ev.alt ? 0.001 : this.editor.gridStep;
-      const w = Math.max(0.1, snapValue(local.x, step));
-      const d = Math.max(0.1, snapValue(local.y, step));
+      let w = Math.max(0.1, snapValue(local.x, step));
+      let d = Math.max(0.1, snapValue(local.y, step));
+      if (isEscalator(e)) ({ width: w, length: d } = fitBelt({ shape: e.shape, pair: e.pair, width: w, length: d }));
+      if (isMovingWalk(e)) ({ w, d } = fitBelt({ type: e.type, pair: e.pair, w, d }));
       const c = toWorld({ x: w / 2, y: d / 2 }, o.x, o.y, e.rotation || 0);
       this.store.gesture(() => {
         if (h.ref.kind === 'stair') {

@@ -11,8 +11,18 @@ const signs = new Map(); // шахта → { material, canvas, text }
 
 export function liftSign(key) {
   if (typeof document === 'undefined') return mat('#141a1e', { roughness: 0.4 });
-  if (!signs.has(key)) {
-    if (signs.size >= KEEP) signs.delete(signs.keys().next().value);
+  const known = signs.get(key);
+  if (known) {
+    // нужное недавно — в конец очереди
+    signs.delete(key);
+    signs.set(key, known);
+  } else {
+    if (signs.size >= KEEP) {
+      const [old, s] = signs.entries().next().value;
+      s.material.map.dispose();
+      s.material.dispose();
+      signs.delete(old);
+    }
     const canvas = document.createElement('canvas');
     canvas.width = 104;
     canvas.height = 40;
