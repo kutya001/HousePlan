@@ -73,7 +73,7 @@ function cutAt(poly, axis, other, c) {
 /** Самый большой прямоугольник вдоль осей внутри многоугольника: где ставить мебель. */
 export function largestRect(poly) {
   const bb = bboxOf(poly);
-  if (polygonArea(poly) > (bb.maxX - bb.minX) * (bb.maxY - bb.minY) * 0.995) return bb;
+  if (polygonArea(poly) > (bb.maxX - bb.minX) * (bb.maxY - bb.minY) * 0.9985) return bb; // чуть скошенная стена — уже не прямоугольник: мебель вошла бы в неё
   const lines = (axis, lo, hi) => {
     const v = [...new Set(poly.map((p) => Math.round(p[axis] * 100) / 100))].sort((a, b) => a - b);
     // у скошенной стены углов мало — добавляем промежуточные

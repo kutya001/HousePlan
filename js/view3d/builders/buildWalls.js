@@ -11,7 +11,7 @@ import { polygonCentroid } from '../../core/geometry.js';
 import { wallHeight, getLevel, isAttic, isBasement, levelTop, levelWallHeight, repeatOf } from '../../model/project.js';
 import { COLORS } from '../../model/defaults.js';
 import { extrudePolygon, prismVarTop, mergeGeometries, mesh, planarUV } from '../meshUtils.js';
-import { mat, TEX } from '../materials.js';
+import { glassMat, mat, TEX } from '../materials.js';
 import { buildOpening } from './buildOpenings.js';
 import { splitWallFaces } from './wallFaces.js';
 import { wallSides } from '../../geometry/wallSides.js';
@@ -90,7 +90,7 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
     const fa = wallSideFinish(w, 'A', { ...ctx, outside: side.A.outside, underground: below });
     const fb = wallSideFinish(w, 'B', { ...ctx, outside: side.B.outside, underground: below });
     const surface = (f) =>
-      f.glass ? mat(f.color, { roughness: 0.08, metalness: 0.1, opacity: f.glass }) : mat(f.color, { roughness: f.finish === 'concrete' ? 0.95 : 0.85, map: f.tex || undefined });
+      f.glass && w.type === 'glass' ? glassMat() : f.glass ? mat(f.color, { roughness: 0.08, metalness: 0.1, opacity: f.glass }) : mat(f.color, { roughness: f.finish === 'concrete' ? 0.95 : 0.85, map: f.tex || undefined });
     const joints = straightJoints(g, walls);
     const hasNext = repeatOf(project, level) > 1 || !!project.levels[project.levels.indexOf(level) + 1];
     const buildWall = () => {

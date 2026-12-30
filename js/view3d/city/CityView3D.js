@@ -32,6 +32,7 @@ import { Pace } from '../pace.js';
 import { Sky } from '../sky.js';
 
 const GRID = 25; // м: шаг сетки земли
+const ENTER_BUDGET = 40; // мс на кадр: здание, в которое вошли кнопкой
 const BUDGET = 6; // мс на кадр: город вокруг строится понемногу; на медленной машине — до четверти кадра, в полёте — до восьмой
 /**
  * Подробности домов: full — до скольких метров у здания видны рамы окон, трубы и буквы вывесок; tris — сколько треугольников
@@ -874,7 +875,9 @@ export class CityView3D {
     this._frame = this._tick ? now - this._tick : 0;
     this._tick = now;
     this._work();
-    if (this.interior.work(Math.max(BUDGET, Math.min(40, this._frame * 0.3)))) this.dirty = true;
+    // нажали «Зайти внутрь» и ждут — собираем быстрее, чем мимоходом
+    const wait = this.interior.job && this.interior.job.b.id === this._entered;
+    if (this.interior.work(wait ? ENTER_BUDGET : Math.max(BUDGET, Math.min(40, this._frame * 0.3)))) this.dirty = true;
     this._near();
     const green = this.trees.update(this.camera.position, now);
     if (green.gathered) this._shadowDirty = this.dirty = true;
@@ -954,6 +957,7 @@ export class CityView3D {
       : this._houseDoor(b);
     this.startWalk(at);
     this._door = b.house ? { id, at } : null;
+    this._entered = id;
     this.interior.open(id);
     if (this.interior.active?.door) this.toDoor(this.interior.active);
     return true;

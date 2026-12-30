@@ -34,7 +34,36 @@ const STAY = 2; // м: настолько ближе должна быть чу�
 const LOOK = 250; // мс: как часто смотрим, к чему подошли
 const FAST = 9; // м/с: на такой скорости мимо домов пролетают, а не заходят
 
+const TILE = 14; // м: мебель объединяется участками такого размера
+const NEAR = 48; // м: дальше мебель своего этажа не рисуется
+const ASIDE = 20; // м: то же для других этажей — их видно только через атриум
+const FAR_SEEN = new Set(['shop_sign', 'kiosk_island', 'food_counter', 'ceiling_light', 'escalator']); // видно через весь проход
+
 const WAIT = 'wait'; // сборка ждёт загрузку: в этом кадре делать нечего
+
+/** Участок пола, где стоит предмет: { key, x, y — середина }. */
+function tileOf(it) {
+  if (!it || FAR_SEEN.has(it.type)) return null;
+  const [i, j] = [Math.floor(it.x / TILE), Math.floor(it.y / TILE)];
+  return { key: `${i},${j}`, x: (i + 0.5) * TILE, y: (j + 0.5) * TILE };
+}
+
+const UNIQUE = new Set(['custom', 'moving_walk', 'lift']); // собираются по-своему, у каждого — своё движение
+
+/** Модель предмета: одинаковые (сотни полок и вешалок) строятся один раз, остальные — копии с теми же сетками. */
+function itemNode(made, it, baseY, elevation) {
+  if (UNIQUE.has(it.type) || catalogItem(it.type)?.fenceGate) return buildItem(it, baseY, elevation);
+  const { id, levelId, x, y, rotation, elevation: _, ...look } = it; // eslint-disable-line no-unused-vars
+  const key = JSON.stringify(look);
+  if (!made.has(key)) made.set(key, buildItem(it, 0, 0));
+  const node = made.get(key).clone(true);
+  node.position.set(x, baseY + elevation, y);
+  node.rotation.set(0, (-(rotation || 0) * Math.PI) / 180, 0);
+  node.traverse((o) => {
+    if (o.userData.ref) o.userData.ref = { kind: 'item', id };
+  });
+  return node;
+}
 
 export class CityInterior {
   /** @param city — CityView3D */
@@ -164,10 +193,11 @@ export class CityInterior {
     out.root = root;
     yield;
     const groups = new Map(root.children.filter((c) => c.name).map((c) => [c.name, c]));
+    const copies = new Map();
     let t0 = performance.now();
     for (const it of project.items) {
       if (fixed(it)) continue;
-      groups.get(it.levelId)?.add(buildItem(it, levelElevation(project, it.levelId), itemElevation(project, it)));
+      groups.get(it.levelId)?.add(itemNode(copies, it, levelElevation(project, it.levelId), itemElevation(project, it)));
       if (performance.now() - t0 < 4) continue;
       yield;
       t0 = performance.now();
@@ -194,7 +224,8 @@ export class CityInterior {
     };
     out.storeys = new StoreyCopies(out.view);
     doors.onStir = (nodes, on) => batcher.move(nodes, on);
-    batcher.build(root, doors.loose());
+    const items = new Map(project.items.map((it) => [it.id, it]));
+    yield* batcher.steps(root, doors.loose(), { tileOf: (o) => tileOf(items.get(o.userData.ref.id)) });
     yield;
     out.storeys.build(root);
     root.traverse((o) => {
@@ -317,6 +348,22 @@ export class CityInterior {
     if (a.doors.update(dt)) this.city.redraw();
     a.batcher.sync();
     a.storeys.sync();
+    this._hideFar(a);
+  }
+
+  /** Товар в дальних магазинах и на чужих этажах не рисуем: в торговом центре его миллионы треугольников. */
+  _hideFar(a) {
+    const { x, y, z } = a.eye.position;
+    for (const g of a.batcher.groups) {
+      const level = a.project.levels[g.userData.levelIndex];
+      if (!level) continue;
+      const floor = this.floorOf(level.id);
+      const reach = y > floor - 0.5 && y < floor + level.height + 0.5 ? NEAR : ASIDE;
+      for (const m of g.children) {
+        const { tile } = m.userData;
+        if (tile) m.visible = Math.hypot(Math.max(0, Math.abs(tile.x - x) - TILE / 2), Math.max(0, Math.abs(tile.y - z) - TILE / 2)) < reach;
+      }
+    }
   }
 
   floorOf(levelId) {

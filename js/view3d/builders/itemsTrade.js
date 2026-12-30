@@ -94,6 +94,16 @@ const FRUIT = [
   ['#8fbf3f', 0.045, 1], // зелёные яблоки
 ];
 
+/** Что лежит на островке: по его надписи. */
+const islandGoods = (text = '') =>
+  /коф|чай|слад|морож|выпеч|пончик|орех|сок/i.test(text)
+    ? ['grocery', 'grocery']
+    : /парф|космет|маникюр/i.test(text)
+      ? ['cosmetics', 'cosmetics']
+      : /сувенир|подар|игруш/i.test(text)
+        ? ['toys', 'home']
+        : ['tech', 'cosmetics'];
+
 export const TRADE = {
   // ── Магазин ──
   clothes_rail(add, w, d, h, c) {
@@ -439,6 +449,7 @@ export const TRADE = {
 
   kiosk_island(add, w, d, h, c, it) {
     const text = itemProp(it, 'text');
+    const [front, back] = islandGoods(text);
     const t = Math.min(0.48, w * 0.22, d * 0.28);
     const y0 = 0.74;
     const y1 = Math.min(1.02, h * 0.45);
@@ -469,11 +480,11 @@ export const TRADE = {
       const e = Math.max(1, Math.round(L / 0.8));
       for (let i = 0; i <= e; i++) put(plainBox(0.012, gh, 0.012, Math.min(L / 2 - 0.006, Math.max(-L / 2 + 0.006, -L / 2 + (L / e) * i)), y0 + 0.012, t / 2 - 0.006), STEEL, METAL);
       lightBar(put, L - 0.04, 0, y1 - 0.042, t / 2 - 0.016);
-      // телефоны, часы, коробочки; второй ряд — на ступеньке
+      // товар — по надписи; второй ряд — на ступеньке
       const row = { x0: -L / 2 + 0.05, x1: L / 2 - 0.05, d: 0.12 };
       put(pack(L - 0.06, 0.05, 0.14, 0, y0 + 0.012, -0.02), '#e3ddd1', MATTE);
-      goodsRow(put, k % 2 ? 'cosmetics' : 'tech', { ...row, y: y0 + 0.012, z: t / 2 - 0.05, h: 0.19 }, k * 3 + 5);
-      goodsRow(put, k % 2 ? 'tech' : 'cosmetics', { ...row, y: y0 + 0.062, z: -0.03, h: 0.18 }, k * 5 + 8);
+      goodsRow(put, k % 2 ? back : front, { ...row, y: y0 + 0.012, z: t / 2 - 0.05, h: 0.19 }, k * 3 + 5);
+      goodsRow(put, k % 2 ? front : back, { ...row, y: y0 + 0.062, z: -0.03, h: 0.18 }, k * 5 + 8);
     });
     // столбы и рамка с надписью на четыре стороны
     const fh = Math.min(0.36, h * 0.16);

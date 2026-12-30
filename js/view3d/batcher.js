@@ -84,22 +84,38 @@ export class Batcher {
    * Объединить сцену. @param skip — узлы, которые двигаются сами (створки дверей)
    * @returns {{ before, after, kept }} сколько сеток рисовалось, сколько теперь, сколько взято прежних
    */
-  build(root, skip = new Set()) {
+  build(root, skip = new Set(), opts) {
+    const steps = this.steps(root, skip, opts);
+    for (;;) {
+      const s = steps.next();
+      if (s.done) return s.value;
+    }
+  }
+
+  /**
+   * То же по частям: большой торговый центр объединяется за несколько кадров.
+   * @param opts.tileOf — (предмет) → { key, … } участок пола: мебель разных участков — в разных сетках,
+   *   чтобы дальние не рисовать; null — предмет виден с любого расстояния
+   */
+  *steps(root, skip = new Set(), { tileOf = null } = {}) {
     this.release();
     this.root = root;
     root.updateMatrixWorld(true);
     const bins = new Map();
     let before = 0;
-    const visit = (o, home, item) => {
+    const visit = (o, home, item, tile = null) => {
       if (skip.has(o) || o.userData.liftCar) return; // кабина панорамного лифта ездит сама
       // мебель и дом — в разных сетках: правка мебели не трогает стены, и наоборот
-      item ||= isRoomItem(o);
+      if (!item && isRoomItem(o)) {
+        item = true;
+        tile = tileOf?.(o) || null;
+      }
       const line = o.isLineSegments && o.material === edgeMaterial;
       if (line || (o.isMesh && this._fits(o))) {
         before++;
-        this._bin(bins, o, home, item, line);
+        this._bin(bins, o, home, item, line, tile);
       }
-      for (const c of o.children) visit(c, home, item);
+      for (const c of o.children) visit(c, home, item, tile);
     };
     for (const ch of [...root.children]) {
       const level = ch.userData.levelIndex;
@@ -125,7 +141,11 @@ export class Batcher {
         done = was;
         old.delete(id);
         kept++;
-      } else done = { ...this._merge(bin), list: bin.list, material: bin.material };
+      } else {
+        done = { ...this._merge(bin), list: bin.list, material: bin.material };
+        done.mesh.userData.tile = bin.tile;
+        yield;
+      }
       this.bins.set(id, done);
       for (const e of done.entries) {
         this.entries.push(e);
@@ -146,12 +166,12 @@ export class Batcher {
   }
 
   /** Положить сетку к таким же: материал, тени, слой дома. */
-  _bin(bins, o, home, item, line) {
+  _bin(bins, o, home, item, line, tile = null) {
     const m = o.material;
     const bake = !line && canBake(m);
     const key = line ? 'edges' : bake ? bakeKey(m) : m.uuid;
-    const id = [home.key, item, key, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.noAO].join('#');
-    if (!bins.has(id)) bins.set(id, { home, item, list: [], line, bake, material: line ? m : bake ? bakedMaterial(key, m) : m, sample: o });
+    const id = [home.key, item, tile?.key ?? '', key, o.castShadow, o.receiveShadow, o.renderOrder, !!o.userData.noAO].join('#');
+    if (!bins.has(id)) bins.set(id, { home, item, tile, list: [], line, bake, material: line ? m : bake ? bakedMaterial(key, m) : m, sample: o });
     bins.get(id).list.push(o);
   }
 

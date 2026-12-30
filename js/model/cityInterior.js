@@ -84,6 +84,7 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
       const [a, z] = w.axis === 'x' ? [{ x: w.at, y: w.a }, { x: w.at, y: w.b }] : [{ x: w.a, y: w.at }, { x: w.b, y: w.at }];
       const wall = createWall(level.id, a, z, w.glass ? { type: 'glass', thickness: 0.06 } : { type: 'part_block', thickness: PART });
       project.walls.push(wall);
+      if (w.glass && use === 'retail') glass.push(zoneAt(w.axis, w.at, (w.a + w.b) / 2, w.b - w.a, 0.6)); // высокие стеллажи витрину не загораживают
       const on = (at, v) => w.axis === (at.axis ?? w.axis) && Math.abs(at.at - w.at) < 0.03 && v > w.a && v < w.b;
       for (const arch of plan.arches) {
         const v = arch.axis === 'x' ? arch.y : arch.x;
