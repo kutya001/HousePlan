@@ -181,7 +181,7 @@ export const CURRENCY = 'сом';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const OPENING_AREA = (o) => o.width * o.height;
-const LIVING = /спальн|гостин|детск|кабинет|зал\b|^зал|столов/i;
+const LIVING = /спальн|гостин|детск(?!ая одежда|ий центр)|кабинет|зал\b|^зал|столов/i;
 
 /** Высота стены в точке: у мансарды — до ската (минус 10 см, как в 3D). */
 function wallAreaClipped(project, g, base, H) {

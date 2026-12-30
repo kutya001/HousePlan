@@ -6,6 +6,7 @@
 import { createLevel, renumberLevels } from './project.js';
 import { detachTopStorey } from './operations.js';
 import { businessCenter } from './businessCenter.js';
+import { furnishRoom } from './cityFurniture.js';
 import { createItem } from './factories.js';
 import { B, R } from './presetBuilder.js';
 
@@ -306,7 +307,16 @@ function mall() {
   b.p.levels.push(upper);
   renumberLevels(b.p);
   const [W, D] = [30, 18]; // половины габаритов
-  const SHOPS = [['Одежда', 'Обувь', 'Электроника', 'Спорттовары', 'Книги', 'Игрушки'], ['Кафе', 'Посуда', 'Мебель', 'Подарки', 'Косметика', 'Ювелирный']];
+  const SHOPS = [
+    [['Косметика', 'cosmetics'], ['Телефоны', 'tech'], ['Ювелирный', 'jewelry'], ['Аптека', 'pharmacy'], ['Кофейня', 'coffee']],
+    [['Женская одежда', 'clothes'], ['Обувь', 'shoes'], ['Мужская одежда', 'clothes'], ['Игрушки', 'toys'], ['Книги', 'books']],
+  ];
+  /** Товар, прилавки и вывеска магазина: вход — в точке (x, y), side — куда смотрит вывеска (1 — к зрителю плана). */
+  const stock = (i, [name, kind], poly, x, y, side) => {
+    const keep = [{ minX: x - 1.5, maxX: x + 1.5, minY: y - 1.2, maxY: y + 1.2, pass: { x, y } }];
+    for (const { type, x: px, y: py, rotation, ...opts } of furnishRoom({ poly, kind, mall: 'retail' }, keep, [], `${name}${i}`, 16)) b.item(i, type, px, py, rotation, opts);
+    b.item(i, 'shop_sign', x, y + side * 0.13, side > 0 ? 0 : 180, { text: name, w: 3, elevation: 2.65 });
+  };
   for (const i of [0, 1]) {
     const [back, , front, left] = b.loop(i, R(-W, -D, W, D), { type: 'curtain' });
     // задний и передний ряд магазинов, между ними — галерея
@@ -317,26 +327,18 @@ function mall() {
       const x0 = -W + k * 10;
       if (k) b.wall(i, x0, -D, x0, -7, PART);
       const wc = k === 5;
-      b.room(i, wc ? 'Санузлы и служебные' : i ? SHOPS[1][k] : SHOPS[0][k], R(x0, -D, x0 + 10, -7), 'tile');
+      b.room(i, wc ? 'Санузлы и служебные' : SHOPS[i][k][0], R(x0, -D, x0 + 10, -7), 'tile');
       b.door(rowB, x0 + 5, -7, { style: 'double', width: 2, height: 2.4, leaf: 'glass' });
       if (wc) for (const x of [1.2, 2.6, 4, 6, 7.4, 8.8]) b.item(i, 'toilet', x0 + x, -D + 0.5);
-      else for (const x of [2.4, 5, 7.6]) for (const y of [-15.5, -11.5]) b.item(i, 'display_cabinet', x0 + x, y, 0, { w: 1.8, d: 0.6 });
-      b.item(i, 'ceiling_light', x0 + 5, -12.5);
+      else stock(i, SHOPS[i][k], R(x0, -D, x0 + 10, -7), x0 + 5, -7, 1);
+      if (wc) b.item(i, 'ceiling_light', x0 + 5, -12.5);
     }
     for (const [x0, name] of [[-W, 'Супермаркет'], [7, 'Бытовая техника']]) {
       b.wall(i, x0 < 0 ? -7 : 7, 7, x0 < 0 ? -7 : 7, D, PART);
-      b.room(i, i ? (x0 < 0 ? 'Фуд-корт' : 'Детский клуб') : name, R(x0, 7, x0 + 23, D), 'tile');
+      const hall = i ? (x0 < 0 ? ['Фуд-корт', 'foodcourt'] : ['Детский центр', 'kidszone']) : [name, x0 < 0 ? 'market' : 'tech'];
+      b.room(i, hall[0], R(x0, 7, x0 + 23, D), 'tile');
       b.door(x0 < 0 ? rowF1 : rowF2, x0 + 11.5, 7, { style: 'double', width: 2.4, height: 2.4, leaf: 'glass' });
-      for (let k = 0; k < 6; k++) {
-        const x = x0 + 3.2 + k * 3.3;
-        if (i && x0 < 0) {
-          for (const y of [11, 14.4]) {
-            b.item(i, 'dining_table', x, y);
-            for (const s of [-1, 1]) b.item(i, 'chair', x, y + s * 0.8, s > 0 ? 180 : 0);
-          }
-        } else for (const y of [10.6, 14]) b.item(i, 'bookcase_wide', x, y);
-      }
-      for (const x of [6, 17]) b.item(i, 'ceiling_light', x0 + x, 12.5);
+      stock(i, hall, R(x0, 7, x0 + 23, D), x0 + 11.5, 7, -1);
     }
     // галерея с вестибюлем: лестницы и лифты
     b.room(i, i ? 'Галерея' : 'Галерея и вход', [[-W, -7], [W, -7], [W, 7], [7, 7], [7, D], [-7, D], [-7, 7], [-W, 7]].map(([x, y]) => ({ x, y })), 'tile');
@@ -348,6 +350,9 @@ function mall() {
     for (const x of [-26, -10, 0, 10, 26]) b.item(i, 'ceiling_light', x, 3.8);
     for (const x of [-22, 22]) b.item(i, 'bench', x, 4.4);
     if (!i) {
+      // островки под вторым светом
+      for (const [x, text] of [[-15.5, 'Чехлы'], [-7.5, 'Сладости']]) b.item(i, 'kiosk_island', x, 0, 0, { text });
+      b.item(i, 'mall_planter', -11.5, 0);
       for (const x of [-3, 3]) b.door(front, x, D, { style: 'double', width: 2.4, height: 2.6, leaf: 'glass' });
       b.door(left, -W, 0, { style: 'double', width: 2, height: 2.4, leaf: 'glass' });
       b.door(back, 25, -D, { style: 'double', width: 1.8, height: 2.4, leaf: 'metal' });

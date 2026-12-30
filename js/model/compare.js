@@ -1,7 +1,7 @@
 /** Показатели проекта для сравнения вариантов. */
 import { computeEstimate, estimateTotal } from './estimate.js';
 
-const BEDROOM = /спальн|детск/i;
+const BEDROOM = /спальн|детск(?!ая одежда|ий центр)/i;
 const BATH = /санузел|ванн|туалет|с\/у|душ/i;
 
 /**

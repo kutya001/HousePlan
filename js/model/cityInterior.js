@@ -9,7 +9,9 @@ import { createItem, createOpening, createRoom, createStair, createVoid, createW
 import { createEmptyProject, createLevel, renumberLevels } from './project.js';
 import { detachTopStorey } from './operations.js';
 import { buildingUse, layoutFloor, planDoors, sharedWalls } from './cityRooms.js';
+import { cityHash } from './city.js';
 import { furnishRoom, roomFloor, roomName } from './cityFurniture.js';
+import { floorProgram, hasSign, storeKind } from './mallPlan.js';
 
 const T = 0.3; // наружная стена
 const PART = 0.12; // перегородка
@@ -50,8 +52,10 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
   project.facade = FACADE[b.look] || 'plaster';
   project.site.fence.enabled = false;
   const n = b.floors;
-  project.levels = Array.from({ length: Math.min(2, n) }, (_, i) => createLevel(i, { height: floorH - SLAB, slab: SLAB }));
-  if (n > 2) project.levels[1].repeat = n - 1;
+  // у торговых и бизнес-центров этажи разные, у остальных одинаковые: первый, типовой и последний
+  const program = floorProgram(b, use);
+  const repeats = program ? program.map((f) => f.repeat) : n > 1 ? [1, n - 1] : [1];
+  project.levels = repeats.map((k, i) => createLevel(i, { height: floorH - SLAB, slab: SLAB, ...(k > 1 && { repeat: k }) }));
   renumberLevels(project);
 
   const piers = { x: [], y: [] };
@@ -60,16 +64,19 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
     const a = Math.abs(q.y - p.y) < 0.15 * edges[i].L ? 'x' : Math.abs(q.x - p.x) < 0.15 * edges[i].L ? 'y' : null;
     if (a) for (let k = 1; k < edges[i].bays; k++) piers[a].push(p[a] + ((q[a] - p[a]) * k) / edges[i].bays);
   });
-  const plan = layoutFloor(axis, entry.map((d) => d.s), y0, { use, floors: n, floorH, area: b.area, piers });
-  const { cells } = plan;
-  const { walls: runs, pairs } = sharedWalls(cells, axis);
-  const walls = runs.flatMap((w) => glassParts(w, cells.filter((c) => c.kind === 'atrium')));
-  // отсчёт — от вестибюля: помещение сразу за входной дверью
-  const behind = (x) => cells.find((c) => pointInPolygon({ x, y: y0 + 0.4 }, c.poly)) || cells[0];
-  const starts = entry.map((d) => behind(d.s).id);
-  const doors = planDoors(cells, pairs, starts, plan.arches, n > 1 ? plan.stairs : []);
+  const floorPlan = (f) => {
+    const plan = layoutFloor(axis, entry.map((d) => d.s), y0, { use, floors: n, floorH, area: b.area, piers, program: program?.[f], seed: `${b.id}${f}`, open: use === 'store' ? storeKind(b) : null });
+    const { cells } = plan;
+    const { walls: runs, pairs } = sharedWalls(cells, axis);
+    // отсчёт — от вестибюля: помещение сразу за входной дверью
+    const behind = (x) => cells.find((c) => pointInPolygon({ x, y: y0 + 0.4 }, c.poly)) || cells[0];
+    const starts = entry.map((d) => behind(d.s).id);
+    return { plan, cells, walls: runs.flatMap((w) => glassParts(w, pairs, cells)), doors: planDoors(cells, pairs, starts, plan.arches, n > 1 ? plan.stairs : []) };
+  };
+  const same = program ? null : floorPlan(0);
 
   project.levels.forEach((level, f) => {
+    const { plan, cells, walls, doors } = same || floorPlan(f);
     const keep = []; // у дверей и лестниц мебели не место
     const glass = [];
     // перегородки, двери и проёмы в них
@@ -95,14 +102,16 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
           continue;
         }
         const o = doorOf(cells[d.from], cells[d.to], pair, level.height);
-        project.openings.push(createOpening(wall.id, 'door', { t: o.at - w.a, ...o.opts }));
+        project.openings.push(createOpening(wall.id, o.kind, { t: o.at - w.a, ...o.opts }));
         keep.push(zoneAt(w.axis, w.at, o.at, o.opts.width, 1));
+        if (o.sign) project.items.push(createItem(level.id, 'shop_sign', ...signAt(w, o), { onLevel: true }));
       }
     }
     // лестницы и лифты
     if (n > 1) {
+      const last = !!program && f === project.levels.length - 1; // выше последнего этажа идти некуда: лестницы там нет
       for (const s of plan.stairs) {
-        project.stairs.push(createStair(level.id, s.x, s.y, { shape: s.shape, rotation: s.rotation, width: s.width, length: s.length, pair: s.pair }));
+        if (!last) project.stairs.push(createStair(level.id, s.x, s.y, { shape: s.shape, rotation: s.rotation, width: s.width, length: s.length, pair: s.pair }));
         const [hw, hl] = s.rotation % 180 ? [s.length / 2, s.width / 2] : [s.width / 2, s.length / 2];
         keep.push({ minX: s.x - hw - 0.7, maxX: s.x + hw + 0.7, minY: s.y - hl - 0.7, maxY: s.y + hl + 0.7 });
       }
@@ -173,31 +182,35 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
     // помещения и мебель
     for (const c of cells) {
       const kind = f ? { lobby: 'corridor', atrium: 'gallery' }[c.kind] || c.kind : c.kind;
-      project.rooms.push(createRoom(level.id, c.poly, { name: roomName(kind), floor: roomFloor(kind) }));
-      for (const { type, x, y, ...opts } of furnishRoom({ ...c, kind }, keep, glass, `${b.id}${c.id}${f}`, cells.length)) project.items.push(createItem(level.id, type, x, y, { ...opts, onLevel: true }));
+      project.rooms.push(createRoom(level.id, c.poly, { name: c.name || roomName(kind), floor: roomFloor(kind) }));
+      for (const { type, x, y, ...opts } of furnishRoom({ ...c, kind, mall: use, food: program?.[f].food }, keep, glass, `${b.id}${c.id}${f}`, cells.length)) project.items.push(createItem(level.id, type, x, y, { ...opts, onLevel: true }));
     }
   });
-  // выше последнего этажа идти некуда: лестницы там нет
-  if (n > 2) {
+  if (!program && n > 2) {
     const top = detachTopStorey(project, project.levels[1].id);
     project.stairs = project.stairs.filter((s) => s.levelId !== top.id);
-  } else if (n === 2) project.stairs = project.stairs.filter((s) => s.levelId === project.levels[0].id);
+  } else if (!program && n === 2) project.stairs = project.stairs.filter((s) => s.levelId === project.levels[0].id);
   const origin = { x: b.rect.x, y: b.rect.y };
   moveProject(project, (angle * 180) / Math.PI, { x: e0.p.x - origin.x, y: e0.p.y - origin.y });
   return { project, origin, base: floor, use };
 }
 
-/** Перегородка вдоль атриума — стеклянная: магазины и офисы видны с галереи. */
-function glassParts(w, halls) {
-  const o = w.axis === 'x' ? 'y' : 'x';
+const HALLS = new Set(['atrium', 'corridor', 'lobby']);
+const WORK = new Set(['open', 'meeting']);
+/** Помещение без двери: из прохода — сразу внутрь. */
+const OPEN = { foodcourt: 9, market: 5, arcade: 4, reception: 4 };
+
+/** Витрина: стена магазина у прохода — стеклянная; у офисов — вдоль атриума, у рабочих залов и переговорных — везде. */
+function glassParts(w, pairs, cells) {
   const cuts = [];
-  for (const { poly } of halls) {
-    poly.forEach((p, i) => {
-      const q = poly[(i + 1) % poly.length];
-      if (Math.abs(p[w.axis] - w.at) > 0.03 || Math.abs(q[w.axis] - w.at) > 0.03) return;
-      const [a, b] = [Math.max(w.a, Math.min(p[o], q[o])), Math.min(w.b, Math.max(p[o], q[o]))];
-      if (b - a > 0.5) cuts.push([a, b]);
-    });
+  for (const p of pairs) {
+    if (p.axis !== w.axis || Math.abs(p.at - w.at) > 0.03) continue;
+    const kinds = p.cells.map((id) => cells[id].kind);
+    const hall = kinds.find((k) => HALLS.has(k));
+    const room = kinds.find((k) => !HALLS.has(k));
+    if (!hall || !room || !(hasSign(room) || WORK.has(room) || (hall === 'atrium' && ['shop', 'office'].includes(room)))) continue;
+    const [a, b] = [Math.max(w.a, p.a), Math.min(w.b, p.b)];
+    if (b - a > 0.5) cuts.push([a, b]);
   }
   const out = [];
   let at = w.a;
@@ -237,8 +250,32 @@ function gap(a, z, ends, taken, L) {
   return best && best[1] - best[0] >= 0.5 ? best : null;
 }
 
+/** Где и какой висит вывеска: над входом, со стороны прохода. @returns [x, y, свойства] */
+function signAt(w, { at, sign }) {
+  const { side, text, width, elevation, color } = sign;
+  const off = w.at + side * 0.13;
+  const [x, y, rotation] = w.axis === 'x' ? [off, at, side > 0 ? 270 : 90] : [at, off, side > 0 ? 0 : 180];
+  return [x, y, { rotation, text, w: width, h: 0.45, elevation, color }];
+}
+
+const PLATES = ['#1f2a36', '#7b2136', '#0f5c4a', '#d9822b', '#2b4c9b', '#f1ede4', '#5a2a6b', '#c23b3b', '#e8c547', '#2f2f2f'];
+
+/** Вход в магазин: широкий проём без двери и вывеска над ним со стороны прохода. */
+function shopFront(shop, hall, pair, height) {
+  const L = pair.b - pair.a;
+  const width = Math.min(OPEN[shop.kind] || 2.4, L - 0.5);
+  const elevation = Math.min(2.5, height - 0.55);
+  const half = width / 2 + 0.15;
+  const at = Math.max(pair.a + half, Math.min(pair.b - half, OPEN[shop.kind] ? (pair.a + pair.b) / 2 : pair.spot + 0.8));
+  const side = pointInPolygon(pair.axis === 'x' ? { x: pair.at + 0.3, y: at } : { x: at, y: pair.at + 0.3 }, hall.poly) ? 1 : -1;
+  const color = PLATES[Math.floor(cityHash(shop.name || shop.kind) * PLATES.length)];
+  return { kind: 'arch', at, opts: { width, height: elevation - 0.08 }, sign: { side, text: shop.name, width: Math.min(L - 0.3, Math.max(1.6, Math.min(3.4, 0.6 + (shop.name || '').length * 0.2))), elevation, color } };
+}
+
 /** Дверь между помещениями: вид и место в общей стене. */
 function doorOf(a, b, pair, height) {
+  const [shop, hall] = hasSign(a.kind) ? [a, b] : [b, a];
+  if (hasSign(shop.kind) && HALLS.has(hall.kind) && pair.b - pair.a > 1.9) return shopFront(shop, hall, pair, height);
   const kinds = [a.kind, b.kind];
   const has = (...list) => list.some((k) => kinds.includes(k));
   const L = pair.b - pair.a;
@@ -251,7 +288,7 @@ function doorOf(a, b, pair, height) {
   opts.width = Math.min(opts.width, L - 0.3);
   opts.height = Math.min(opts.height, height - 0.15);
   const half = opts.width / 2 + 0.1;
-  return { at: Math.max(pair.a + half, Math.min(pair.b - half, pair.spot)), opts };
+  return { kind: 'door', at: Math.max(pair.a + half, Math.min(pair.b - half, pair.spot)), opts };
 }
 
 /** Входная дверь по виду здания. */

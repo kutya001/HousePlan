@@ -8,9 +8,11 @@ import { bboxOf, distToPolygonEdges, pointInPolygon, polygonArea } from '../core
 import { inside, splitPolygon } from '../geometry/splitPlan.js';
 import { escalatorLength } from '../geometry/escalator.js';
 import { stepCount } from '../geometry/stairGeometry.js';
+import { nameShops } from './mallPlan.js';
 
 const HALL = 2; // глубина холла за лестницей
 const PASS = 1.9; // проход от входа к холлу
+const WIDE = 5.6; // и он же в большом торговом или деловом центре
 const STAIR = 2.6; // ширина лестничной клетки
 const LIFT = 2.1;
 const LIFT_FROM = 6; // этажей: с такой высоты в доме есть лифт
@@ -20,7 +22,7 @@ export const DOOR_GAP = 1; // м: общая стена комнат не кор
 const USES = {
   flats: { cw: 2 },
   house: { cw: 1.8 },
-  office: { cw: 2, room: 5, deep: 8, kinds: ['office', 'office', 'meeting', 'office', 'open'] },
+  office: { cw: 2, room: 5.8, deep: 8.5, kinds: ['office', 'office', 'meeting', 'office', 'open'] },
   hotel: { cw: 1.9, room: 4, deep: 8, kinds: ['hotel'] },
   school: { cw: 3, room: 8, deep: 8, kinds: ['class', 'class', 'class', 'lab', 'library'] },
   kindergarten: { cw: 2.4, room: 7, deep: 9, kinds: ['play', 'nap', 'play', 'dining'] },
@@ -31,7 +33,7 @@ const USES = {
   prayer: { cw: 3, room: 60, deep: 60, kinds: ['prayer'] },
   sport: { cw: 3, room: 16, deep: 20, kinds: ['gym'] },
   station: { cw: 3, room: 30, deep: 30, kinds: ['waiting'] },
-  retail: { cw: 4, room: 9, deep: 14, kinds: ['shop', 'clothes', 'shop', 'cafe', 'shop'] },
+  retail: { cw: 4.6, room: 8, deep: 12, kinds: ['shop', 'clothes', 'shop', 'cafe', 'shop'] },
   store: { open: 'shop', back: true },
   industrial: { cw: 2.4, room: 12, deep: 16, kinds: ['workshop', 'store'] },
   hangar: { open: 'workshop', back: true },
@@ -50,12 +52,14 @@ const BY_NAME = [
   [/библиотек/i, 'public'],
 ];
 
+const MALL_AREA = 1800; // м²: одноэтажный магазин больше — уже торговые ряды с проходами
+
 /** Чем занято здание: по названию, а без него — по виду, площади и этажам. */
 export function buildingUse(b) {
   const named = b.name && !['apartments', 'house', 'garage', 'shed'].includes(b.kind) && BY_NAME.find(([re]) => re.test(b.name));
   if (named) return named[1];
   if (b.kind === 'apartments') return b.floors < 2 ? 'house' : 'flats';
-  if (b.kind === 'retail') return b.floors > 1 && b.area > 260 ? 'retail' : 'store';
+  if (b.kind === 'retail') return (b.floors > 1 ? b.area > 260 : b.area > MALL_AREA) ? 'retail' : 'store';
   if (b.kind === 'industrial') return b.floors > 1 ? 'industrial' : 'hangar';
   if (b.kind === 'house' || (['office', 'public', 'kindergarten', 'school'].includes(b.kind) && b.area < 110)) return 'house';
   return USES[b.kind] ? b.kind : 'house';
@@ -108,15 +112,22 @@ function atrium(L, out, list, s, H, { use, floorH }) {
   return [...list.filter((p) => p !== main), ...across.before, ...across.after, ...deep.after];
 }
 
+/** Жилых комнат в магазине и офисе не бывает: тесная раскладка — та же, что у дома, а помещения — свои. */
+const NOT_HOME = { bath: 'wc', hallway: 'lobby' };
+const HOME = new Set(['living', 'bedroom', 'kids', 'kitchen', 'studio']);
+
 class Layout {
-  constructor(piers) {
+  /** @param kinds — помещения нежилого здания; без них — квартира или дом */
+  constructor(piers, kinds = null) {
+    this.kinds = kinds;
     this.cells = [];
     this.piers = piers; // простенки: перегородки лучше ставить между окнами
     this.zones = 0;
   }
 
-  add(poly, kind, zone = 0) {
-    this.cells.push({ poly, kind, zone, id: this.cells.length });
+  add(poly, kind, zone = 0, more = {}) {
+    if (this.kinds) kind = HOME.has(kind) ? this.kinds[this.cells.length % this.kinds.length] : NOT_HOME[kind] || kind;
+    this.cells.push({ poly, kind, zone, id: this.cells.length, ...more });
   }
 
   /** Ближайший простенок к месту разреза, но не дальше far. */
@@ -174,14 +185,15 @@ const band = (list, axis, lo, hi) => {
  * Лестничный узел у входа: лестница, проход, лифт — у фасада, за ними холл поперёк.
  * В узком доме лестница стоит вдоль фасада сбоку от холла, в совсем маленьком — винтовая.
  */
-function findCore(poly, s, y0, { floors, floorH, cw, lift }) {
+function findCore(poly, s, y0, { floors, floorH, cw, lift, wide = false }) {
   const n = stepCount(floorH);
   const len = Math.max(3, 1.1 + Math.ceil((n - 1) / 2) * 0.27);
   const F = y0 + len + 0.35;
   const fits = (x0, x1, d) => inside(poly, x0, y0, x1, d);
   if (floors < 2) return null;
-  const mid = PASS / 2;
-  for (const withLift of lift ? [true, false] : [false]) {
+  let mid = PASS / 2;
+  for (const [withLift, pass] of (lift ? [true, false] : [false]).flatMap((l) => (wide ? [WIDE, 3.6, PASS] : [PASS]).map((p) => [l, p]))) {
+    mid = pass / 2;
     for (const depth of [cw, 1.5]) {
       for (const side of [-1, 1]) {
         const a = mid + STAIR; // край лестницы
@@ -191,12 +203,13 @@ function findCore(poly, s, y0, { floors, floorH, cw, lift }) {
         const stairX = s + side * (mid + STAIR / 2);
         return {
           type: 'front', x0, x1, F, H: F + depth, pass: [s - mid, s + mid],
-          stair: { x: stairX, y: y0 + 0.12 + len / 2, rotation: 0, shape: 'U', width: 2.3, length: len },
+          stair: { x: stairX, y: y0 + 0.17 + len / 2, rotation: 0, shape: 'U', width: 2.3, length: len },
           lift: withLift ? { x: s - side * (mid + LIFT / 2), y: F - 0.07 - 1 } : null,
         };
       }
     }
   }
+  mid = PASS / 2;
   const bb = box(poly);
   for (const side of [-1, 1]) {
     // вдоль фасада: подъём от холла. За лестницей должен остаться проход в ту часть дома — или там дом и кончается
@@ -221,23 +234,26 @@ function findCore(poly, s, y0, { floors, floorH, cw, lift }) {
  * Разложить этаж на комнаты.
  * @param poly — контур по осям наружных стен, в осях стены со входом
  * @param doors — места входов на этой стене (x); y0 — её линия
- * @param opts { use, floors, floorH, area, piers: { x: [], y: [] } }
+ * @param opts { use, floors, floorH, area, piers: { x: [], y: [] }, program, seed } — program: что на этом этаже, open: { kind, name } — чем торгует магазин в один зал (mallPlan.js)
  * @returns {{ cells: Array<{ id, poly, kind, zone }>, stairs, lifts, arches, voids }}
  *   arches — между помещениями проём без двери; voids — проёмы в полу этажей выше первого (атриум)
  */
-export function layoutFloor(poly, doors, y0, { use, floors, floorH, area, piers }) {
-  const L = new Layout(piers);
-  const spec = USES[use];
+export function layoutFloor(poly, doors, y0, { use, floors, floorH, area, piers, program = null, seed = '', open = null }) {
+  const spec = { ...USES[use], ...(program && { kinds: program.kinds }), ...(open && USES[use].open && { open: open.kind, name: open.name }) };
+  const L = new Layout(piers, use === 'flats' || use === 'house' ? null : spec.kinds || [spec.open]);
   const out = { stairs: [], lifts: [], arches: [], voids: [] };
   const lift = floors >= LIFT_FROM;
-  const done = () => ({ cells: L.cells, ...out });
+  const done = () => {
+    if (program) nameShops(L.cells, program, seed);
+    return { cells: L.cells, ...out };
+  };
   // большие здания — крупнее комнаты: сотен кабинетов на этаже не нужно
   const big = Math.max(1, Math.sqrt(area / 2600));
   if (spec.open && floors < 2) {
     openHall(L, poly, spec, y0, area);
     return done();
   }
-  const sp = spec.open ? { ...USES[use === 'store' ? 'retail' : 'industrial'], big } : { ...spec, big };
+  const sp = spec.open ? { ...USES[use === 'store' ? 'retail' : 'industrial'], ...(program && { kinds: program.kinds }), big } : { ...spec, big };
   if (use === 'house' && floors < 2 && area < 26) {
     L.add(poly, 'studio');
     return done();
@@ -254,15 +270,14 @@ export function layoutFloor(poly, doors, y0, { use, floors, floorH, area, piers 
     return done();
   }
   const s = doors[0];
-  const core = findCore(poly, s, y0, { floors, floorH, cw: sp.cw, lift });
+  const core = findCore(poly, s, y0, { floors, floorH, cw: sp.cw, lift, wide: !!ATRIUM_USES[use] && area >= ATRIUM_AREA });
   if (core?.type === 'front') {
     const b = band([poly], 'y', core.F, core.H);
     for (const p of b.mid) L.add(p, 'corridor');
     const f = band(b.before, 'x', core.x0, core.x1);
     coreCells(L, out, f.mid, core);
-    for (const p of [...f.before, ...f.after]) zone(L, p, 'y1', sp);
     const back = ATRIUM_USES[use] && area >= ATRIUM_AREA ? atrium(L, out, b.after, s, core.H, { use, floorH }) : b.after;
-    for (const p of back) zone(L, p, 'y0', sp);
+    for (const [p, from] of anchors(L, [...[...f.before, ...f.after].map((q) => [q, 'y1']), ...back.map((q) => [q, 'y0'])], s, program)) zone(L, p, from, sp);
     return done();
   }
   if (floors > 1) {
@@ -285,18 +300,51 @@ export function layoutFloor(poly, doors, y0, { use, floors, floorH, area, piers 
     L.add(p, 'lobby');
     out.arches.push({ x: s, y: F, axis: 'y', width: 1.8 });
   }
-  for (const p of [...f.before, ...f.after]) zone(L, p, 'y1', sp);
-  for (const p of b.after) zone(L, p, 'y0', sp);
+  for (const [p, from] of anchors(L, [...[...f.before, ...f.after].map((q) => [q, 'y1']), ...b.after.map((q) => [q, 'y0'])], s, program)) zone(L, p, from, sp);
   return done();
+}
+
+/** Сколько от куска до входа вдоль фасада. */
+const gapTo = (p, s) => Math.max(0, box(p).minX - s, s - box(p).maxX);
+
+/**
+ * Большие помещения этажа — супермаркет, фуд-корт, детский центр: каждому самый просторный кусок у коридора.
+ * @param pieces — [[контур, с какой стороны коридор]]; @returns куски, которые остались под обычные помещения
+ */
+function anchors(L, pieces, s, program) {
+  let rest = pieces;
+  for (const a of program?.anchors || []) {
+    // у входа — кусок не глубже 14 м: узкая полоса в глубину здания на ресепшен не похожа
+    const fits = a.near ? ({ w, h }) => Math.min(w, h) >= 3.5 && h <= 14 : ({ w, h }) => Math.min(w, h) >= 7;
+    const better = a.near ? (p, q) => gapTo(p, s) - gapTo(q, s) : (p, q) => polygonArea(q) - polygonArea(p);
+    const [best] = rest.filter(([p]) => polygonArea(p) >= a.min && fits(box(p))).toSorted((p, q) => better(p[0], q[0]));
+    // мелким магазинам тоже нужно место
+    if (!best || (rest.length < 2 && polygonArea(best[0]) < a.min * 1.6)) continue;
+    rest = rest.filter((p) => p !== best);
+    const [poly, from] = best;
+    const bb = box(poly);
+    const share = Math.max(a.want / polygonArea(poly), (a.near ? 6 : 10) / bb.w);
+    if (share > 0.8) {
+      L.add(poly, a.kind, 0, { name: a.name });
+      continue;
+    }
+    // дальним от входа краем: у входа остаются магазины
+    const far = (bb.minX + bb.maxX) / 2 >= s !== !!a.near;
+    const cut = splitPolygon(poly, 'x', L.snap('x', far ? bb.maxX - bb.w * share : bb.minX + bb.w * share, 1.5));
+    const [mine, other] = far ? [cut.hi, cut.lo] : [cut.lo, cut.hi];
+    mine.forEach((p, i) => L.add(p, i ? 'store' : a.kind, 0, i ? {} : { name: a.name }));
+    rest = [...rest, ...other.map((p) => [p, from])];
+  }
+  return rest;
 }
 
 /** Открытый зал: магазин, цех, гараж. Сзади — подсобные комнаты, если есть место. */
 function openHall(L, poly, spec, y0, area) {
   const bb = box(poly);
-  if (!spec.back || area < 60 || bb.h < 9) return void L.add(poly, spec.open);
+  if (!spec.back || area < 60 || bb.h < 9) return void L.add(poly, spec.open, 0, { name: spec.name });
   const c = L.snap('y', bb.maxY - Math.min(5, bb.h * 0.28), 0.8);
   const cut = splitPolygon(poly, 'y', c);
-  for (const p of cut.lo) L.add(p, spec.open);
+  for (const p of cut.lo) L.add(p, spec.open, 0, { name: spec.name });
   let k = 0;
   for (const p of cut.hi) for (const q of L.slice(p, 'x', Math.max(5, box(p).w / 4))) L.add(q, ['store', 'wc', 'office', 'store'][k++ % 4]);
 }
@@ -309,7 +357,7 @@ function coreCells(L, out, list, core) {
   for (const p of stairLeft ? parts.before : parts.after) L.add(p, 'stair');
   for (const p of stairLeft ? parts.after : parts.before) L.add(p, 'lift');
   out.stairs.push(core.stair);
-  out.arches.push({ x: (core.pass[0] + core.pass[1]) / 2, y: core.F, axis: 'y', width: 1.5 }, { x: core.stair.x, y: core.F, axis: 'y', width: 2.2 });
+  out.arches.push({ x: (core.pass[0] + core.pass[1]) / 2, y: core.F, axis: 'y', width: core.pass[1] - core.pass[0] - 0.4 }, { x: core.stair.x, y: core.F, axis: 'y', width: 2.2 });
   if (core.lift) {
     out.lifts.push(core.lift);
     out.arches.push({ x: core.lift.x, y: core.F, axis: 'y', width: 1.7 });

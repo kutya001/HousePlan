@@ -7,6 +7,7 @@ import { distToPolygonEdges, pointInPolygon, polygonArea, polygonLabelPoint } fr
 import { inside, largestRect } from '../geometry/splitPlan.js';
 import { catalogItem } from './catalog.js';
 import { cityHash } from './city.js';
+import { FOOD, ISLANDS } from './mallPlan.js';
 
 /** Помещения: название, пол, что стоит. W — у стены, C — посередине, G — рядами. */
 const KINDS = {
@@ -47,6 +48,30 @@ const KINDS = {
   shop: ['Магазин', 'tile'],
   clothes: ['Магазин одежды', 'tile'],
   cafe: ['Кафе', 'tile'],
+  shoes: ['Обувь', 'laminate'],
+  kidswear: ['Детская одежда', 'laminate'],
+  sportswear: ['Спорттовары', 'laminate'],
+  cosmetics: ['Косметика', 'tile'],
+  jewelry: ['Ювелирный', 'carpet'],
+  tech: ['Электроника', 'tile'],
+  toys: ['Игрушки', 'laminate'],
+  homeware: ['Всё для дома', 'tile'],
+  books: ['Книги', 'laminate'],
+  pharmacy: ['Аптека', 'tile'],
+  optics: ['Оптика', 'laminate'],
+  flowers: ['Цветы', 'tile'],
+  bank: ['Банк', 'tile'],
+  beauty: ['Салон красоты', 'tile'],
+  repair: ['Услуги', 'tile'],
+  coffee: ['Кофейня', 'laminate'],
+  market: ['Супермаркет', 'tile'],
+  foodcourt: ['Фуд-корт', 'tile'],
+  kidszone: ['Детский центр', 'carpet'],
+  arcade: ['Игровые автоматы', 'carpet'],
+  cinema: ['Кинотеатр', 'carpet'],
+  fitness: ['Фитнес-клуб', 'laminate'],
+  reception: ['Ресепшен', 'tile'],
+  pantry: ['Кухня офиса', 'tile'],
   workshop: ['Цех', 'concrete'],
   garage: ['Гараж', 'concrete'],
 };
@@ -58,7 +83,9 @@ const WALL = 0.2; // от оси стены до мебели: половина 
 const SIDES = ['y0', 'x1', 'y1', 'x0'];
 const TURN = { y0: 0, x1: 90, y1: 180, x0: 270 }; // спинкой к этой стене
 const EACH = 34; // предметов в одном помещении, не больше
+const BIG = { market: 5, foodcourt: 4, kidszone: 3, cinema: 3, reception: 2, open: 12, atrium: 2, corridor: 1.5 }; // в этих залах вещей больше
 const PER_FLOOR = 420; // и на всём этаже: у большого здания в каждой комнате — только главное
+const PER_MALL = 620; // в торговом центре — больше: товар на полках виден из прохода
 
 class Room {
   /**
@@ -120,6 +147,73 @@ class Room {
     return false;
   }
 
+  /** Стена, у которой вход: по свободным местам у дверей. */
+  doorSide() {
+    if (!this.r) return null;
+    const { minX, maxX, minY, maxY } = this.r;
+    let best = null;
+    for (const { pass } of this.used) {
+      if (!pass || pass.x < minX - 0.6 || pass.x > maxX + 0.6 || pass.y < minY - 0.6 || pass.y > maxY + 0.6) continue;
+      for (const [s, d] of [['y0', pass.y - minY], ['y1', maxY - pass.y], ['x0', pass.x - minX], ['x1', maxX - pass.x]]) if (!best || Math.abs(d) < best.d) best = { s, d: Math.abs(d) };
+    }
+    return best?.s || null;
+  }
+
+  /** Сколько поместится вдоль стен, но не больше max. */
+  line(type, max, opts = {}) {
+    let n = 0;
+    while (n < max && this.wall(type, 'any', { front: 0.9, ...opts })) n++;
+    return n;
+  }
+
+  /** Предмет перед только что поставленным у стены, на расстоянии gap от стены. */
+  before(type, gap) {
+    const it = this.items.at(-1);
+    if (!it?.side) return false;
+    const [dx, dy] = { y0: [0, 1], y1: [0, -1], x0: [1, 0], x1: [-1, 0] }[it.side];
+    const c = catalogItem(type);
+    const [x, y] = [it.x + dx * (gap + c.d / 2 - it.d / 2), it.y + dy * (gap + c.d / 2 - it.d / 2)];
+    return this.spot(type, x, y, it.rotation);
+  }
+
+  /** Предмет в точке, если там свободно. */
+  spot(type, x, y, rotation, opts = {}) {
+    if (!this.r || this.items.length >= this.limit) return false;
+    const c = catalogItem(type);
+    const [w, d] = rotation % 180 ? [opts.d ?? c.d, opts.w ?? c.w] : [opts.w ?? c.w, opts.d ?? c.d];
+    const b = { minX: x - w / 2, maxX: x + w / 2, minY: y - d / 2, maxY: y + d / 2 };
+    if (b.minX < this.r.minX || b.maxX > this.r.maxX || b.minY < this.r.minY || b.maxY > this.r.maxY || !this.free(b)) return false;
+    return this.put(type, x, y, rotation, opts, b);
+  }
+
+  /** Предмет в глубине комнаты: t — доля вдоль стены side, deep — метров от неё. */
+  inside(side, t, deep, type, rotation, opts) {
+    if (!this.r) return false;
+    const { minX, maxX, minY, maxY } = this.r;
+    const [x, y] = side[0] === 'y' ? [minX + this.w * t, side === 'y0' ? minY + deep : maxY - deep] : [side === 'x0' ? minX + deep : maxX - deep, minY + this.h * t];
+    return this.spot(type, x, y, rotation, opts);
+  }
+
+  /** Ряды стеллажей от стены side вглубь: первые skip метров — кассы и проход. */
+  aisles(side, skip, make) {
+    if (!this.r) return;
+    const flat = side[0] === 'y'; // ряды идут вглубь
+    const [W, H] = flat ? [this.w, this.h] : [this.h, this.w];
+    const rows = Math.max(1, Math.floor((W - 3) / 2.9));
+    const w = Math.min(6, H - skip - 2.4); // длинный стеллаж — один предмет
+    if (w < 1.6) return;
+    const len = Math.floor((H - skip - 2.4 + 1.6) / (w + 1.6)); // между ними — поперечный проход
+    const every = Math.max(1, Math.ceil((rows * len) / Math.max(8, this.limit - this.items.length)));
+    let n = 0;
+    for (let i = 0; i < rows; i++) {
+      if (i % every) continue; // в огромном зале рядов меньше, зато они целые
+      for (let j = 0; j < len; j++) {
+        this.inside(side, (1.5 + ((W - 3) * (i + 0.5)) / rows) / W, skip + w / 2 + j * (w + 1.6), 'shop_shelf', flat ? 90 : 0, { w, ...make(n) });
+      }
+      n++;
+    }
+  }
+
   /** Группа посередине комнаты: [тип, dx, dy, поворот, свойства]; w × d — место под неё с проходом. */
   center(w, d, list, at = [0.5, 0.5]) {
     if (!this.r) return false;
@@ -146,7 +240,8 @@ class Room {
     if (cols < 1 || rows < 1) return 0;
     const every = Math.max(1, Math.ceil((cols * rows) / max));
     const pitch = Math.sqrt(every); // большой зал — реже, но по всей площади
-    const [nc, nr] = [Math.max(1, Math.floor(cols / pitch)), Math.max(1, Math.floor(rows / pitch))];
+    const nr = Math.max(1, Math.min(rows, Math.round(rows / pitch)));
+    const nc = Math.max(1, Math.min(cols, Math.floor(max / nr))); // в длинном зале рядов несколько, а не один
     let n = 0;
     for (let j = 0; j < nr; j++) {
       for (let i = 0; i < nc; i++) {
@@ -254,7 +349,7 @@ const FILL = {
     r.wall('picture', 'any', { front: 0 });
   },
   open(r) {
-    r.grid(2.2, 2, () => [['gaming_desk', 0, -0.3, 180], ['office_chair', 0, 0.45, 180]], { max: 10 });
+    r.grid(2.2, 2, () => [['gaming_desk', 0, -0.3, 180], ['office_chair', 0, 0.45, 180]], { max: 40 });
     r.wall('printer_stand');
     r.wall('water_cooler');
     r.wall('file_cabinet');
@@ -341,15 +436,144 @@ const FILL = {
     r.wall('plant');
   },
   shop(r) {
-    r.wall('bar_counter', 'any', { front: 1 });
-    r.grid(2.8, 2, () => [['bookcase_wide', 0, -0.19, 180], ['bookcase_wide', 0, 0.19, 0]], { max: 9, margin: 1.2 });
-    for (let i = 0; i < 4; i++) r.wall(i % 2 ? 'fridge_double' : 'display_cabinet', 'any', { from: (i * 0.29) % 1 });
+    r.wall('checkout', 'any', { front: 1 });
+    r.grid(3, 2.3, () => [['shop_shelf', 0, 0, 0, { goods: 'grocery' }]], { max: 9, margin: 1.2 });
+    r.line('fridge_wall', 2);
+    r.line('shop_wall', 6, { goods: 'grocery' });
   },
   clothes(r) {
-    r.wall('bar_counter', 'any', { front: 1 });
-    r.grid(2.4, 2.2, (i) => [['coat_rack', 0, 0.02, 0, { elevation: 0.3 }], ...(i % 3 ? [] : [['pouf', 0.8, 0.6]])], { max: 9, margin: 1.2 });
+    boutique(r, 'clothes', () => ['clothes_rail', 0, 0]);
+  },
+  kidswear(r) {
+    boutique(r, 'clothes', (i) => (i % 4 === 3 ? ['shop_shelf', 0, 0, 0, { goods: 'toys', w: 1.6 }] : ['clothes_rail', 0, 0, 0, { h: 1.2 }]));
+  },
+  sportswear(r) {
+    boutique(r, 'shoes', (i) => [['clothes_rail', 0, 0], ['shop_shelf', 0, 0, 0, { goods: 'shoes', w: 1.6 }]][i % 2]);
+  },
+  shoes(r) {
+    boutique(r, 'shoes', (i) => (i % 2 ? ['pouf', 0, 0] : ['shop_shelf', 0, 0, 0, { goods: 'shoes', w: 1.6, h: 1.2 }]));
+  },
+  cosmetics(r) {
+    trade(r, 'cosmetics');
+  },
+  toys(r) {
+    trade(r, 'toys');
+  },
+  homeware(r) {
+    trade(r, 'home');
+  },
+  books(r) {
+    trade(r, 'books');
+  },
+  pharmacy(r) {
+    counter(r, 'drugs');
+    r.grid(3, 2.4, () => [['shop_shelf', 0, 0, 0, { goods: 'drugs', w: 1.6 }]], { max: 3, margin: 1.6 });
+  },
+  optics(r) {
+    counter(r, 'cosmetics');
+    r.grid(2.6, 2.4, () => [['display_counter', 0, 0]], { max: 4, margin: 1.4 });
+  },
+  jewelry(r) {
+    counter(r, 'cosmetics');
+    r.grid(2.8, 2, () => [['display_counter', 0, 0]], { max: 8, margin: 1.3 });
+  },
+  tech(r) {
+    counter(r, 'tech');
+    r.grid(3, 2.3, (i) => [i % 3 ? ['display_counter', 0, 0, 0, { w: 2 }] : ['shop_shelf', 0, 0, 0, { goods: 'tech', h: 1.3 }]], { max: 9, margin: 1.3 });
+  },
+  flowers(r) {
+    r.wall('display_counter', 'any', { front: 1.1 });
+    for (let i = 0; i < 9; i++) r.wall(i % 3 ? 'plant' : 'floor_vase', 'any', { from: (i * 0.21) % 1 });
+    r.grid(2.2, 2, () => [['plant', -0.4, 0], ['floor_vase', 0.3, 0.1]], { max: 5, margin: 1.2 });
+  },
+  bank(r) {
+    r.wall('atm', 'any', { from: 0.1 }) && r.wall('atm', r.items.at(-1).side, { from: 0.1 });
+    for (let i = 0; i < 4; i++) r.wall('gaming_desk', 'any', { from: 0.4 + i * 0.15, front: 1.4 }) && seatAtDesk(r);
+    r.grid(2.6, 2.2, () => [-0.75, -0.25, 0.25, 0.75].map((x) => ['chair', x, 0, 0]), { max: 2, margin: 1.6 });
+    r.wall('plant');
+  },
+  beauty(r) {
+    for (let i = 0; i < 6; i++) r.wall('mirror', 'any', { from: (i * 0.23) % 1, front: 1.3 }) && r.before('office_chair', 0.7);
+    r.wall('washbasin');
+    r.wall('reception_desk', 'any', { front: 1.1, w: 1.8 });
+    r.wall('shop_wall', 'any', { goods: 'cosmetics' });
+    r.wall('sofa', 'any', { w: 1.8 });
+  },
+  repair(r) {
+    counter(r, 'tech');
+    r.wall('desk', 'any', { front: 0.9 }) && seatAtDesk(r);
+    r.wall('file_cabinet');
+    r.wall('chair');
+    r.wall('chair');
+  },
+  market(r) {
+    // от входа: кассы, ряды стеллажей, по стенам — холодильники; овощи — у дальней стены
+    const near = r.doorSide() || 'y0';
+    const along = near[0] === 'y';
+    const n = Math.min(6, Math.floor((along ? r.w : r.h) / 5));
+    for (let i = 0; i < n; i++) r.inside(near, (i + 0.5) / n, 3.1, 'checkout', along ? 90 : 0);
+    r.wall('cart_row', near, { front: 1 });
+    r.wall('cart_row', near, { front: 1, from: 0.6 });
+    r.line('fridge_wall', 7, { front: 1.6, w: 5 });
+    for (let i = 0; i < 4; i++) r.wall('produce_stand', OPPOSITE[near], { from: (i * 0.25) % 1, front: 1.5 });
+    r.aisles(near, 4.8, (i) => ({ goods: ['grocery', 'grocery', 'home', 'grocery', 'cosmetics'][i % 5] }));
+  },
+  foodcourt(r, cell) {
+    const names = [...(cell.food || []), ...FOOD];
+    let k = 0;
+    const near = r.doorSide();
+    for (const side of SIDES) {
+      if (side === near) continue;
+      for (let i = 0; i < 4 && k < 9; i++) if (r.wall('food_counter', side, { from: (i * 0.26) % 1, front: 1.8, text: names[k % names.length] })) k++;
+    }
+    r.grid(2.5, 2.8, () => [['food_table', 0, 0]], { max: 56, margin: 1.6 });
+    r.wall('plant');
+  },
+  kidszone(r) {
+    r.wall('reception_desk', r.doorSide() || 'any', { front: 1.2 });
+    for (let i = 0; i < 2; i++) r.wall('play_maze', 'any', { from: i * 0.5, front: 1.4 });
+    r.wall('trampoline_park', 'any', { front: 1.2 });
+    r.wall('ball_pit', 'any', { front: 1.2 });
+    r.grid(3.8, 3.8, (i) => [[['ball_pit', 0, 0]], [['trampoline_park', 0, 0]], [['kids_table', 0, 0], ['round_rug', 0, 0]], [['play_maze', 0, 0, 0, { w: 3.4, d: 2.8 }]]][i % 4], { max: 18, margin: 1.4 });
+    for (let i = 0; i < 6; i++) r.wall('arcade_machine', 'any', { from: (i * 0.09) % 1, front: 1.1 });
+    r.wall('toy_box');
+    r.wall('sofa');
+  },
+  arcade(r) {
+    r.line('arcade_machine', 12, { front: 1.1 });
+    r.grid(2.4, 2.8, () => [['arcade_machine', -0.45, 0], ['arcade_machine', 0.45, 0]], { max: 6, margin: 1.4 });
+  },
+  cinema(r) {
+    // экран напротив входа, ряды кресел лицом к нему
+    const back = OPPOSITE[r.doorSide()] || 'y1';
+    const W = back[0] === 'y' ? r.w : r.h;
+    r.wall('projector_screen', back, { from: 0.5, w: Math.min(9, W * 0.7), h: Math.min(3.6, W * 0.3), front: 3, elevation: 0.9 });
+    r.grid(...(back[0] === 'y' ? [2.7, 1.5] : [1.5, 2.7]), () => [['cinema_seats', 0, 0, (TURN[back] + 180) % 360]], { max: 30, margin: 1.7 });
+    r.wall('food_counter', 'any', { text: 'Попкорн', front: 1.5 });
+  },
+  fitness(r) {
+    r.wall('reception_desk', r.doorSide() || 'any', { front: 1.1 });
+    FILL.gym(r);
     r.wall('mirror', 'any', { front: 1 });
-    for (let i = 0; i < 4; i++) r.wall('bookcase_wide', 'any', { from: (i * 0.29) % 1 });
+  },
+  reception(r) {
+    r.wall('reception_desk', OPPOSITE[r.doorSide()] || 'any', { from: 0.5, front: 1.4 }) || r.wall('reception_desk', 'any', { front: 1.1, w: 1.8 });
+    r.wall('sofa', 'any', { front: 0.9 });
+    r.grid(3, 2.6, () => [['armchair', -0.95, 0, 270], ['coffee_table', 0, 0], ['armchair', 0.95, 0, 90]], { max: 3, margin: 0.9 });
+    r.wall('atm');
+    r.wall('water_cooler');
+    for (let i = 0; i < 3; i++) r.wall('plant', 'any', { from: i * 0.3 });
+  },
+  pantry(r) {
+    cooking(r);
+    r.grid(2, 2.3, () => TABLE, { max: 4, margin: 0.8 });
+    r.wall('water_cooler');
+  },
+  coffee(r) {
+    r.wall('food_counter', 'any', { front: 1.4, text: 'Кофе' }) || r.wall('bar_counter', 'any', { front: 1.2 });
+    r.wall('sofa', 'any', { w: 1.8 });
+    r.grid(1.9, 1.9, (i) => [['coffee_table', 0, 0, 0, { w: 0.7, d: 0.7, h: 0.72 }], ['chair', 0, -0.62, 0], ['chair', 0, 0.62, 180], ...(i % 3 ? [] : [['chair', 0.62, 0, 90]])], { max: 8, margin: 0.9 });
+    r.wall('plant');
   },
   cafe(r) {
     r.wall('bar_counter', 'any', { front: 1.4, w: 2.4 });
@@ -366,23 +590,83 @@ const FILL = {
     r.wall('bookshelf');
     r.wall('box');
   },
-  lobby(r) {
+  lobby(r, cell) {
+    if (cell.mall === 'office') r.wall('atm', 'any', { front: 1.1 });
     r.wall('hall_bench', 'any', { front: 1.1 });
     r.wall('plant', 'any', { front: 1.1 });
   },
-  atrium(r) {
+  atrium(r, cell) {
+    if (cell.kind === 'atrium' && cell.mall === 'retail') {
+      islands(r, 4.6, 4.2, 6);
+      r.wall('atm', 'any', { front: 1.1 });
+    }
+    if (cell.kind === 'atrium' && cell.mall === 'office') {
+      // вестибюль бизнес-центра: ресепшен, турникеты к лифтам, диваны для посетителей
+      r.wall('reception_desk', 'any', { from: 0.5, front: 1.6 });
+      r.center(4.6, 1.4, [-1.5, -0.5, 0.5, 1.5].map((x) => ['turnstile', x, 0]), [0.5, 0.75]);
+      r.grid(4.2, 3.4, (i) => (i % 2 ? [['mall_planter', 0, 0]] : [['sofa', 0, -0.95, 0], ['coffee_table', 0, 0.1], ['armchair', 0, 1.1, 180]]), { max: 5, margin: 1 });
+    }
     for (let i = 0; i < 6; i++) r.wall(['plant', 'hall_bench'][i % 2], 'any', { from: (i * 0.29) % 1, front: 0.9 });
   },
-  gallery(r) {
-    FILL.atrium(r);
+  gallery(r, cell) {
+    FILL.atrium(r, cell);
   },
-  corridor(r) {
+  corridor(r, cell) {
+    // в торговом центре посреди широкого прохода — островки
+    if (cell.mall === 'retail' && Math.min(r.w, r.h) > 3.8) {
+      const flat = r.w > r.h;
+      const n = Math.min(7, Math.floor(Math.max(r.w, r.h) / 7));
+      for (let i = 0; i < n; i++) r.inside(flat ? 'y0' : 'x0', (i + 0.5) / n, Math.min(r.w, r.h) / 2, ...island(r, i, flat));
+    }
     // у стен и нечасто: проход остаётся свободным
     if (Math.min(r.w, r.h) < 1.9) return;
     const n = Math.min(6, Math.floor(Math.max(r.w, r.h) / 7));
     for (let i = 0; i < n; i++) r.wall(['hall_bench', 'plant', 'water_cooler'][i % 3], 'any', { from: (i * 0.37) % 1, front: 1.2 });
   },
 };
+
+const OPPOSITE = { y0: 'y1', y1: 'y0', x0: 'x1', x1: 'x0' };
+
+/** Магазин одежды и обуви: вешала и стеллажи посередине, полки по стенам, примерочные, касса, манекены у входа. */
+function boutique(r, goods, middle) {
+  const back = OPPOSITE[r.doorSide()] || 'any';
+  for (let i = 0; i < 3; i++) r.wall('fitting_room', back, { from: i * 0.02, front: 1 });
+  r.wall('display_counter', 'any', { front: 1, from: 0.7 });
+  r.wall('mannequin', r.doorSide() || 'any', { front: 0.8 });
+  r.wall('mannequin', r.doorSide() || 'any', { front: 0.8, from: 0.8 });
+  r.grid(2.5, 2.1, (i) => [middle(i)], { max: 10, margin: 1.3 });
+  r.line('shop_wall', 8, { goods });
+  r.wall('mirror', 'any', { front: 0.8 });
+}
+
+/** Магазин товаров на полках. */
+function trade(r, goods) {
+  r.wall('checkout', r.doorSide() || 'any', { front: 1, w: 1.8 }) || r.wall('display_counter', 'any', { front: 1 });
+  r.grid(3, 2.3, () => [['shop_shelf', 0, 0, 0, { goods }]], { max: 9, margin: 1.3 });
+  r.line('shop_wall', 8, { goods });
+}
+
+/** Торговля через прилавок: за ним — полки. */
+function counter(r, goods) {
+  const back = OPPOSITE[r.doorSide()] || 'any';
+  r.wall('shop_wall', back, { goods, front: 2.4 });
+  if (r.items.length) r.before('display_counter', 1.25);
+  r.line('shop_wall', 6, { goods });
+}
+
+/** Торговые островки w × d с проходом вокруг. */
+function islands(r, w, d, max, margin = 0.4) {
+  r.grid(w, d, (i) => {
+    const [type, turn, opts] = island(r, i, r.w >= r.h);
+    return [[type, 0, 0, turn, opts]];
+  }, { max, margin });
+}
+
+/** Островок вдоль прохода, каждый четвёртый — клумба со скамьёй. @returns [тип, поворот, свойства] */
+function island(r, i, flat) {
+  if (i % 4 === 3) return ['mall_planter', 0, { w: 1.4, d: 1.4 }];
+  return ['kiosk_island', flat ? 0 : 90, { text: ISLANDS[(Math.floor(r.roll('i') * ISLANDS.length) + i) % ISLANDS.length], w: 2.2, d: 1.4 }];
+}
 
 /** Кресло к только что поставленному столу. */
 function seatAtDesk(r) {
@@ -477,8 +761,8 @@ function keepPassable(cell, items, keep) {
  */
 export function furnishRoom(cell, keep, glass, seed, rooms = 1) {
   if (cell.kind === 'stair' || cell.kind === 'lift') return [];
-  const r = new Room(cell, keep, glass, seed, Math.max(6, Math.min(EACH, Math.ceil(PER_FLOOR / rooms))));
-  FILL[cell.kind]?.(r);
+  const r = new Room(cell, keep, glass, seed, Math.max(6, Math.min(EACH, Math.ceil((cell.mall === 'retail' ? PER_MALL : PER_FLOOR) / rooms))) * (BIG[cell.kind] || 1));
+  FILL[cell.kind]?.(r, cell);
   const out = keepPassable(cell, r.items, keep).map(({ side, ...it }) => it); // eslint-disable-line no-unused-vars
   // свет: один в комнате, в большом зале — несколько
   const A = polygonArea(cell.poly);

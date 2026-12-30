@@ -12,7 +12,7 @@ import { findPlaces } from '../model/citySearch.js';
 import { planSize } from '../model/cityPlan.js';
 import { CityBuild } from './CityBuild.js';
 import { CityForm } from './CityForm.js';
-import { buildingProject, MAX_PROJECT_FLOORS } from '../model/cityHouse.js';
+import { buildingProject, furnishedProject, MAX_PROJECT_FLOORS } from '../model/cityHouse.js';
 import { cityEditsFile, createTown, lastCity, loadCityEdits, loadCityFar, loadCityHouse, loadCityIndex, loadCityMeta, loadCityOverview, loadCityPlan, loadCitySearch, loadCityTile, readCityEdits, rememberCity, saveCityEdits, saveCityHouse, saveCityPlan } from '../io/cityStore.js';
 import { pointInPolygon } from '../core/geometry.js';
 import { CityMap2D, FLOOR_SCALE } from '../editor/CityMap2D.js';
@@ -568,6 +568,7 @@ export class CityScreen {
             'div',
             { class: 'city-actions' },
             h('button', { class: 'btn', onclick: () => this._toProject(now()) }, icon('edit', 18), 'Сделать проект дома'),
+            b.look === 'canopy' ? null : h('button', { class: 'btn', onclick: () => this._toProject(now(), true) }, icon('sofa', 18), 'Проект с комнатами и мебелью'),
             h('button', { class: 'btn', onclick: () => this._pickHouse(b) }, icon('presets', 18), 'Поставить готовый дом…'),
             h('button', { class: 'btn', onclick: () => this._putCurrent(b) }, icon('home', 18), 'Поставить мой текущий проект'),
           ),
@@ -591,11 +592,11 @@ export class CityScreen {
     this.app.toast('Здание снесено', 'info', { action: { label: 'Вернуть', onClick: () => !this.disposed && this.doc.edit(id, { gone: null }) } });
   }
 
-  /** Здание → проект в редакторе (текущий проект заменяется после вопроса). */
-  async _toProject(b) {
+  /** Здание → проект в редакторе (текущий проект заменяется после вопроса); furnished — вместе с тем, что внутри. */
+  async _toProject(b, furnished = false) {
     const { lat, lon } = this.doc.meta;
     if (b.floors > MAX_PROJECT_FLOORS) this.app.toast(`В проект войдут первые ${MAX_PROJECT_FLOORS} этажей`, 'warn');
-    await this._toEditor(async () => buildingProject(b, { lat, lon }), b.name || 'Здание из города');
+    await this._toEditor(async () => (furnished ? furnishedProject(b, { lat, lon }) : buildingProject(b, { lat, lon })), b.name || 'Здание из города');
   }
 
   _openHouse(b) {

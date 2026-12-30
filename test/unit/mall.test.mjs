@@ -1,0 +1,105 @@
+/** Торговые и бизнес-центры города изнутри: что на каком этаже, вывески, островки, никаких спален в офисах. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { CityDoc } from '../../js/model/city.js';
+import { CityEntries } from '../../js/model/cityEntries.js';
+import { interiorProject } from '../../js/model/cityInterior.js';
+import { furnishedProject } from '../../js/model/cityHouse.js';
+import { normalizeProject } from '../../js/model/project.js';
+import { checkProject } from '../../js/model/validate.js';
+import { floorProgram, storeKind, tenantKind, tenants } from '../../js/model/mallPlan.js';
+import { catalogItem } from '../../js/model/catalog.js';
+import { pointInPolygon } from '../../js/core/geometry.js';
+
+const dir = new URL('../../cities/bishkek/', import.meta.url);
+const read = (f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
+const doc = new CityDoc(read('city.json'));
+for (const key of ['-2_5', '0_0', '-2_-1', '0_-1']) doc.addTile(key, read(`${key}.json`));
+const flat = () => 0;
+const entries = new CityEntries(doc, flat);
+const build = (b) => interiorProject(b, flat, entries.of(b).front).project;
+const roomsOf = (p, i) => p.rooms.filter((r) => r.levelId === p.levels[i].id).map((r) => r.name);
+
+test('арендаторы узнаются по названию, сам центр и адреса — нет', () => {
+  assert.equal(tenantKind('Глобус'), 'market');
+  assert.equal(tenantKind('Sky Park'), 'kidszone');
+  assert.equal(tenantKind('TSUM Cinema'), 'cinema');
+  assert.equal(tenantKind('Бакай банк'), 'bank');
+  assert.equal(tenantKind('Dodo Pizza'), 'food');
+  assert.equal(tenantKind('Архитектура'), null, '«тур» посреди слова — не турагентство');
+  const list = tenants({ id: 'x', name: 'ТЦ Весна', orgs: ['ТЦ Весна', 'Бизнес Центр Maximum', 'KFC', 'kfc', 'Аптека'] });
+  assert.deepEqual(list.map((t) => t.name), ['KFC', 'Аптека']);
+});
+
+test('программа: этажей ровно столько, сколько у здания, при любой высоте', () => {
+  for (const use of ['retail', 'office', 'store']) {
+    for (let floors = 1; floors <= 14; floors++) {
+      const p = floorProgram({ id: 'a', name: '', orgs: [], floors, area: 2000 }, use);
+      if (use === 'store' && floors === 1) assert.equal(p, null);
+      else assert.equal(p.reduce((n, f) => n + f.repeat, 0), floors, `${use} ${floors}`);
+    }
+  }
+  assert.equal(floorProgram({ id: 'a', floors: 5, area: 900 }, 'flats'), null);
+  assert.equal(storeKind({ name: 'Аптека №5', orgs: [], area: 90 }).kind, 'pharmacy');
+});
+
+test('«Ала-Арча»: Globus внизу, одежда выше, наверху фуд-корт и Sky Park; в проходах островки', () => {
+  const p = build(doc.view('03edbb7c65ba'));
+  assert.equal(p.levels.length, 3);
+  assert.ok(roomsOf(p, 0).includes('Globus'));
+  assert.ok(roomsOf(p, 1).filter((n) => /одежда|Обувь|Платья|Джинсы|Трикотаж/i.test(n)).length > 5);
+  assert.ok(roomsOf(p, 2).includes('Sky Park') && roomsOf(p, 2).includes('Фуд-корт'));
+  for (const l of p.levels) assert.ok(p.items.filter((i) => i.levelId === l.id && i.type === 'kiosk_island').length >= 5, 'островки');
+  assert.ok(p.items.some((i) => i.type === 'food_counter' && /Dodo|пицц/i.test(i.text || '')), 'прилавки фуд-корта — настоящие');
+  assert.equal(p.items.filter((i) => i.type === 'bookcase_wide').length < 10, true, 'книжных шкафов вместо товара нет');
+});
+
+test('вывеска — над входом своего магазина, со стороны прохода и ниже потолка', () => {
+  const p = build(doc.view('03edbb7c65ba'));
+  const signs = p.items.filter((i) => i.type === 'shop_sign');
+  assert.ok(signs.length > 40);
+  for (const s of signs) {
+    const level = p.levels.find((l) => l.id === s.levelId);
+    const rooms = p.rooms.filter((r) => r.levelId === level.id);
+    const a = ((s.rotation || 0) * Math.PI) / 180;
+    const at = (k) => rooms.find((r) => pointInPolygon({ x: s.x - Math.sin(a) * k, y: s.y + Math.cos(a) * k }, r.points))?.name;
+    assert.match(at(0.6) || '', /Коридор|Атриум|Галерея|Вестибюль/, `${s.text}: лицом в проход`);
+    assert.equal(at(-0.6), s.text, 'за вывеской — этот магазин');
+    assert.ok(s.elevation + (s.h || catalogItem('shop_sign').h) <= level.height + 0.01, 'не выше потолка');
+  }
+});
+
+test('бизнес-центр: внизу ресепшен у входа, на каждом этаже выше — опенспейс', () => {
+  const b = doc.view('73a245794356');
+  const { front } = entries.of(b);
+  const p = build(b);
+  assert.equal(p.levels.reduce((n, l) => n + (l.repeat || 1), 0), b.floors);
+  assert.ok(roomsOf(p, 0).includes('Ресепшен') && front != null);
+  assert.ok(p.items.some((i) => i.type === 'reception_desk' && i.levelId === p.levels[0].id));
+  for (let i = 1; i < p.levels.length; i++) {
+    const hall = p.rooms.find((r) => r.levelId === p.levels[i].id && r.name === 'Опенспейс');
+    const desks = p.items.filter((it) => it.levelId === hall?.levelId && it.type === 'gaming_desk' && pointInPolygon(it, hall.points));
+    assert.ok(desks.length >= 20, `этаж ${i + 1}: столов в опенспейсе ${desks.length}`);
+  }
+});
+
+test('торговый центр из города открывается в редакторе вместе с магазинами', () => {
+  const b = doc.view('03edbb7c65ba');
+  const p = normalizeProject(furnishedProject(b, { lat: 42.8, lon: 74.6 }));
+  assert.ok(p.rooms.some((r) => r.name === 'Globus') && p.items.length > 500 && p.roofs.length);
+  assert.deepEqual(checkProject(p).filter((i) => i.level === 'error'), []);
+});
+
+test('в офисах и магазинах нет спален, кухонь квартир и детских', () => {
+  let n = 0;
+  for (const key of doc.tiles.keys()) {
+    for (const b of doc.views(key)) {
+      if (!['retail', 'office'].includes(b.kind) || b.area < 110 || b.area > 2500 || b.look === 'canopy') continue;
+      const bad = build(b).rooms.find((r) => /Гостиная|Спальня|^Детская$|^Кухня$|Прихожая|Кухня-гостиная/.test(r.name));
+      assert.equal(bad, undefined, `${b.id} ${b.name}: ${bad?.name}`);
+      n++;
+    }
+  }
+  assert.ok(n > 30, `проверено ${n}`);
+});

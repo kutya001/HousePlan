@@ -1158,8 +1158,8 @@ function roofWindowsOver(project, room) {
   return project.items.filter((it) => it.levelId === room.levelId && catalogItem(it.type)?.roofMount && pointInPolygon(it, room.points));
 }
 
-const LIVING = /гостин|спальн|детск|кабинет|зал\b|^зал|кухн|столов/i;
-const BEDROOM = /спальн|детск/i;
+const LIVING = /гостин|спальн|детск(?!ая одежда|ий центр)|кабинет|зал\b|^зал|кухн|столов/i;
+const BEDROOM = /спальн|детск(?!ая одежда|ий центр)/i;
 const CORRIDOR = /коридор|холл|прихож/i;
 const SERVICE = /санузел|ванн|туалет|душ|гардероб|кладов|постир|прачеч/i;
 
