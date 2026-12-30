@@ -105,12 +105,13 @@ export class StoreyCopies {
       for (const ch of root.children) if (ch.userData.once && ch.userData.levelIndex === index) ch.traverse((o) => o.userData.belt && e.belts.push(o));
       e.box = new THREE.Box3();
       for (const p of parts) if (!p.userData.batch) e.box.expandByObject(p);
-      for (const { mesh, item } of this.view.batcher.sources(parts)) {
+      for (const { mesh, item, tile } of this.view.batcher.sources(parts)) {
         let c = old.get(mesh.key);
         if (c && c.count0 === n && c.material === mesh.material) old.delete(mesh.key);
         else c = instanced(mesh, n);
         this.made.set(mesh.key, c);
         c.userData.room = item;
+        c.userData.tile = tile;
         e.list.push(c);
         group.add(c);
       }

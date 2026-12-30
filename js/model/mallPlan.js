@@ -142,7 +142,7 @@ export function floorProgram(b, use) {
       out[1].repeat = n - 2;
       out.push(floor('offices', 1, [named('fitness') && anchor('fitness'), anchor('open')].filter(Boolean)));
     }
-  } else if (use === 'store') out = [floor('only', 1), floor('fashion', n - 1)];
+  } else if (use === 'store') out = [floor('only', 1), floor('fashion', n - 2), floor('fashion', 1)].filter((f) => f.repeat); // последний — отдельно: на нём нет лестницы вверх
   else {
     const fun = ['foodcourt', 'kidszone', named('cinema') && 'cinema', named('fitness') && 'fitness'].filter(Boolean).map(anchor);
     if (n < 2) out = [floor('only', 1, [anchor('market')])];

@@ -84,6 +84,17 @@ test('бизнес-центр: внизу ресепшен у входа, на �
   }
 });
 
+test('магазин в несколько этажей: с каждого этажа, кроме верхнего, есть лестница выше', () => {
+  for (const floors of [2, 3, 4, 6]) {
+    const points = [{ x: 0, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 13 }, { x: 0, y: 13 }];
+    const src = doc.view('03edbb7c65ba');
+    const p = interiorProject({ ...src, id: `s${floors}`, name: '', orgs: [], points, area: 234, floors, height: floors * 3.6, tiers: null, rect: { x: 9, y: 6.5, w: 18, d: 13, angle: 0, fill: 1 } }, flat, 2).project;
+    assert.equal(p.levels.reduce((n, l) => n + (l.repeat || 1), 0), floors);
+    p.levels.forEach((l, i) => assert.equal(p.stairs.some((s) => s.levelId === l.id), i < p.levels.length - 1, `${floors} эт., запись ${i + 1}`));
+    assert.equal(p.levels.at(-1).repeat || 1, 1);
+  }
+});
+
 test('торговый центр из города открывается в редакторе вместе с магазинами', () => {
   const b = doc.view('03edbb7c65ba');
   const p = normalizeProject(furnishedProject(b, { lat: 42.8, lon: 74.6 }));

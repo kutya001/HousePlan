@@ -207,6 +207,7 @@ export function settleGround(project) {
   if (n < 2) return;
   delete first.repeat;
   const upper = createLevel(1, { height: first.height, slab: first.slab });
+  if (first.terraceRail) upper.terraceRail = first.terraceRail;
   // у первого этажа проёма в полу не бывает: свои проёмы типового переходят на новый этаж
   const own = (project.voids || []).filter((v) => v.levelId === first.id).map((v) => [v, v.through]);
   stretchVoids(project, project.levels.indexOf(first) + 1);
@@ -225,6 +226,7 @@ export function detachTopStorey(project, levelId) {
   const n = repeatOf(project, level);
   if (n < 2) return null;
   const top = createLevel(0, { height: level.height, slab: level.slab });
+  if (level.terraceRail) top.terraceRail = level.terraceRail;
   stretchVoids(project, project.levels.indexOf(level) + 1);
   project.levels.splice(project.levels.indexOf(level) + 1, 0, top);
   if (n > 2) level.repeat = n - 1;

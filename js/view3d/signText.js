@@ -44,8 +44,21 @@ export function signMaterial(text, color, ratio) {
   // светится мягко: своя картинка чуть подсвечивает сама себя
   m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.45, roughness: 0.45 });
   m.userData.shared = true;
+  m.userData.sign = key;
   signs.set(key, m);
   return m;
+}
+
+/** Здание закрыли: вывески, которых уже нет в запасе, больше никому не нужны. @param shared — чей ещё список их держит */
+export function freeSigns(root, shared) {
+  root.traverse((o) => {
+    for (const m of [o.material].flat()) {
+      if (!m?.userData.sign || signs.get(m.userData.sign) === m) continue;
+      m.map.dispose();
+      m.dispose();
+      shared?.delete(m);
+    }
+  });
 }
 
 function drawSign(text, color, ratio) {

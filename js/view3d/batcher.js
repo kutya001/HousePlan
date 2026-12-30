@@ -178,7 +178,7 @@ export class Batcher {
   /**
    * Из чего складывается картинка частей сцены — для копий типового этажа (storeyCopies.js):
    * общие сетки как есть, а двери и одиночки — объединённые заново.
-   * @returns {Array<{ mesh: { key, geometry, index, material, matrix, … }, item }>}
+   * @returns {Array<{ mesh: { key, geometry, index, material, matrix, … }, item, tile }>}
    */
   sources(parts) {
     const out = [];
@@ -194,7 +194,7 @@ export class Batcher {
       for (const c of o.children) visit(c, item);
     };
     for (const p of parts) {
-      if (p.userData.batch) for (const m of p.children) out.push({ mesh: plain(m, { key: m, index: m.userData.full }), item: m.userData.item });
+      if (p.userData.batch) for (const m of p.children) out.push({ mesh: plain(m, { key: m, index: m.userData.full }), item: m.userData.item, tile: m.userData.tile });
       else visit(p, false);
     }
     for (const bin of bins.values()) {

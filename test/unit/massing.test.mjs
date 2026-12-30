@@ -227,3 +227,12 @@ test('ограда террасы: поле этажа проходит обме
   assert.ok(!('terraceRail' in normalizeProject(p).levels[1]));
   assert.ok(pointInPolygon({ x: 0, y: 0 }, levelShape(p, levels[1])[0].outer));
 });
+
+test('типовой этаж с парапетом: у каждого отделённого этажа ограда та же', () => {
+  const { p, levels } = house(3);
+  p.levels[1].terraceRail = 'parapet';
+  p.levels[1].repeat = 3;
+  transformFloors(p, { from: levels[1], to: levels[1], inset: 1 });
+  const rails = p.levels.filter((l) => l.terraceRail === 'parapet');
+  assert.equal(rails.length, 3);
+});

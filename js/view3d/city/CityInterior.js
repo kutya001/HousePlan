@@ -13,6 +13,7 @@ import { Batcher } from '../batcher.js';
 import { DoorAnimator } from '../doors.js';
 import { StoreyCopies } from '../storeyCopies.js';
 import { extrudePolygon } from '../meshUtils.js';
+import { freeSigns } from '../signText.js';
 import { mat, setQuality } from '../materials.js';
 import { collectMeshes, doorStoreys, nearMeshes } from '../nearMeshes.js';
 import { entranceSpawn } from '../character/spawn.js';
@@ -315,7 +316,9 @@ export class CityInterior {
       m.dispose();
     }
     batcher.clear();
-    if (group || root) disposeTree(group || root);
+    if (!group && !root) return;
+    freeSigns(group || root, this.city.shared);
+    disposeTree(group || root);
   }
 
   close() {
@@ -354,16 +357,16 @@ export class CityInterior {
   /** Товар в дальних магазинах и на чужих этажах не рисуем: в торговом центре его миллионы треугольников. */
   _hideFar(a) {
     const { x, y, z } = a.eye.position;
+    const near = ({ tile }, reach) => Math.hypot(Math.max(0, Math.abs(tile.x - x) - TILE / 2), Math.max(0, Math.abs(tile.y - z) - TILE / 2)) < reach;
     for (const g of a.batcher.groups) {
       const level = a.project.levels[g.userData.levelIndex];
       if (!level) continue;
       const floor = this.floorOf(level.id);
       const reach = y > floor - 0.5 && y < floor + level.height + 0.5 ? NEAR : ASIDE;
-      for (const m of g.children) {
-        const { tile } = m.userData;
-        if (tile) m.visible = Math.hypot(Math.max(0, Math.abs(tile.x - x) - TILE / 2), Math.max(0, Math.abs(tile.y - z) - TILE / 2)) < reach;
-      }
+      for (const m of g.children) if (m.userData.tile) m.visible = near(m.userData, reach);
     }
+    // повторы типового этажа — всегда чужие этажи
+    for (const e of a.storeys.levels) for (const m of e.list) if (m.userData.tile) m.visible = m.count > 0 && near(m.userData, ASIDE);
   }
 
   floorOf(levelId) {
