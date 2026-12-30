@@ -37,7 +37,7 @@ export class CharacterMode {
     this.lift = 0; // полёт кнопками телефона: 1 — вверх, −1 — вниз
     this.runToggle = false;
     this.jumpQueued = false;
-    this.ceilingHidden = true;
+    this.ceilingHidden = false; // потолок на месте, камера держится под ним; «Вид» → «Этажи выше» прячет
     this._head = new THREE.Vector3();
     this._eye = new THREE.Vector3();
     this._lastEmit = 0;

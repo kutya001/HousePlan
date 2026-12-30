@@ -52,6 +52,52 @@ test('«Зайти внутрь»: манекен у двери, дверь от
   await wait(() => /1 этаж/.test(document.querySelector('.walk-status')?.textContent || ''));
 });
 
+test('внутри со спины потолок на месте и камера под ним; «Этажи выше» прячет его', async () => {
+  const look = (pitch) =>
+    page.evaluate((v) => {
+      const { walk } = houseplan.city.view;
+      walk.cam.firstPerson = false;
+      walk.cam.dist = 3.5;
+      walk.cam.pitch = v;
+    }, pitch);
+  const shown = () =>
+    page.evaluate(() => {
+      const { interior, walk } = houseplan.city.view;
+      const i = interior.project.levels.findIndex((l) => l.id === walk.levelId);
+      return interior.active.root.children.filter((c) => c.userData.levelIndex > i).map((c) => c.visible);
+    });
+  // посреди самой просторной комнаты: у входа камера сквозь стену смотрит с улицы, там потолка над ней нет
+  const back = await page.evaluate(() => {
+    const { interior, walk } = houseplan.city.view;
+    const { project, origin } = interior.active;
+    const box = (r) => {
+      const [xs, ys] = [r.points.map((p) => p.x), r.points.map((p) => p.y)];
+      return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, s: Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) };
+    };
+    const c = project.rooms.filter((r) => r.levelId === project.levels[0].id).map(box).sort((p, q) => q.s - p.s)[0];
+    const { x, z } = walk.ctrl.pos;
+    return { c, at: { x: x - origin.x, y: z - origin.y } };
+  });
+  await stand(back.c, back.at, await page.evaluate(() => houseplan.city.view.interior.project.foundation));
+  await page.waitForTimeout(500);
+  assert.ok((await shown()).length && (await shown()).every(Boolean), 'этажи выше спрятаны');
+  for (const pitch of [0.1, 0.42, 0.9, 1.3]) {
+    await look(pitch);
+    await page.waitForTimeout(400);
+    const { eye, top } = await page.evaluate(() => {
+      const { interior, walk, camera } = houseplan.city.view;
+      const l = interior.project.levels.find((x) => x.id === walk.levelId);
+      return { eye: camera.position.y, top: interior.active.base + interior.floorOf(l.id) + l.height };
+    });
+    assert.ok(eye < top, `наклон ${pitch}: камера ${eye} выше потолка ${top}`);
+  }
+  await look(0.42);
+  await page.evaluate(() => houseplan.city.view.walk.toggleCeiling());
+  assert.ok((await shown()).every((v) => !v));
+  await page.evaluate(() => houseplan.city.view.walk.toggleCeiling());
+  await stand(back.at, back.c, await page.evaluate(() => houseplan.city.view.interior.project.foundation));
+});
+
 test('внутри: окно открывается, лифт везёт на другой этаж типовой секции', async () => {
   const w = await page.evaluate(() => {
     const p = houseplan.city.view.interior.project;

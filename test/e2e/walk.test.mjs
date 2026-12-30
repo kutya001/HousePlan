@@ -273,6 +273,27 @@ test('телефон: прогулка на весь экран, «Вид» уб
   }
 });
 
+test('в доме со спины: потолок на месте, камера под ним', async () => {
+  await startWalk();
+  await put(-2.5, 0.9, Math.PI);
+  for (const pitch of [0.1, 0.42, 1]) {
+    await page.evaluate((v) => {
+      const { cam } = houseplan.view3d.character;
+      cam.firstPerson = false;
+      cam.dist = 3.8;
+      cam.pitch = v;
+    }, pitch);
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(() => {
+      const v = houseplan.view3d;
+      const l = houseplan.project.levels.find((x) => x.id === v.character.levelId);
+      return { cut: v.character.cutaway, eye: v.camera.position.y, top: houseplan.project.foundation + l.height };
+    });
+    assert.equal(r.cut, false);
+    assert.ok(r.eye < r.top, `наклон ${pitch}: камера ${r.eye}, потолок ${r.top}`);
+  }
+});
+
 test('F — полёт сквозь стены: летит вверх и сквозь дом, F ещё раз — обычная прогулка', async () => {
   await startWalk();
   await page.keyboard.press('KeyF');
