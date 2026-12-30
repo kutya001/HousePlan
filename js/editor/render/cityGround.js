@@ -5,6 +5,7 @@
  * Холст уже настроен на метры города.
  */
 import { minRect } from '../../model/city.js';
+import { isOpen } from '../../geometry/cityBridges.js';
 import { BIG, LOCAL, WALKS, walkWidth } from '../../geometry/cityRoadNet.js';
 
 const AREA = { field: '#a9a87c', yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691', quarter: '#a9b08e' };
@@ -88,8 +89,9 @@ function market(ctx, { aisles, half = 2.85, cuts = [] }, pixel) {
 /**
  * @param pixel — метров в точке экрана: тонкое не рисуем, когда его всё равно не видно
  * @param part { x, y, size } — нужный кусок квадрата; без него — весь
+ * @param map — это карта: мосты целиком и с каёмкой. На земле в 3D их рисуем только там, где под ними насыпь
  */
-export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
+export function drawCityGround(ctx, tile, pixel = 0.25, part = tile, { map = false } = {}) {
   ctx.save();
   ctx.beginPath();
   ctx.rect(part.x, part.y, part.size, part.size);
@@ -162,5 +164,51 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile) {
     }
     ctx.setLineDash([]);
   }
+  bridges(ctx, tile, pixel, part, map);
   ctx.restore();
+}
+
+/** Мосты — поверх улиц, верхние — последними. */
+function bridges(ctx, tile, pixel, part, map) {
+  const list = (tile.bridges || []).filter((b) => b.bb.minX < part.x + part.size && b.bb.maxX > part.x && b.bb.minY < part.y + part.size && b.bb.maxY > part.y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'butt';
+  const stroke = (list, color, width, dash = []) => {
+    ctx.strokeStyle = color;
+    ctx.setLineDash(dash);
+    for (const b of list) {
+      ctx.lineWidth = width(b);
+      ctx.beginPath();
+      if (map) b.points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      else
+        for (let s = 0; s < b.path.L; s += 2) {
+          const to = Math.min(b.path.L, s + 2.1);
+          if (isOpen(b, (s + to) / 2) && b.under.length) continue;
+          const [p, q] = [b.path.at(s), b.path.at(to)];
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+        }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  };
+  const tone = { rail: '#8d857a', foot: '#cfcabf', road: ASPHALT };
+  for (const level of [...new Set(list.map((b) => b.level))].sort((p, q) => p - q)) {
+    const here = list.filter((b) => b.level === level && (b.kind !== 'foot' || pixel < 2));
+    if (map && pixel < 4) {
+      stroke(here, 'rgba(52,56,60,0.5)', (b) => b.side * 2 + 1.4 + pixel * 3);
+      stroke(here, '#f4f2ec', (b) => b.side * 2 + 0.6 + pixel * 1.2);
+    }
+    for (const [kind, color] of Object.entries(tone)) {
+      const same = here.filter((b) => b.kind === kind);
+      if (pixel < 1 && kind === 'road') stroke(same, '#cfccc4', (b) => b.side * 2);
+      stroke(same.filter((b) => !CURBED.has(b.cls)), color, (b) => b.width);
+      stroke(same.filter((b) => LOCAL.has(b.cls)), STREET.local, (b) => b.width);
+      stroke(same.filter((b) => BIG.has(b.cls)), STREET.big, (b) => b.width + Math.max(0, pixel * 0.8));
+    }
+    if (pixel < 0.8) {
+      stroke(here.filter((b) => ['primary', 'secondary', 'tertiary', 'trunk'].includes(b.cls)), 'rgba(255,255,255,0.85)', () => 0.18, [3, 5]);
+      stroke(here.filter((b) => b.kind === 'rail'), '#5d5650', () => 1.5, [0.3, 0.6]);
+    }
+  }
 }

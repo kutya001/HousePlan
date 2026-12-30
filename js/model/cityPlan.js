@@ -4,7 +4,7 @@
  * plan = { buildings, roads, areas } — в метрах города, поверх карты; сама карта не меняется:
  * - здание: { id, x, y, w, d, a — поворот, градусы; дальше как у правок здания: kind, floors, look, color, name, house, turn,
  *   form, glass, parts, front };
- * - дорога: { id, cls, width, name, points };
+ * - дорога: { id, cls, width, name, points, lift } — lift, м: это эстакада, она поднимается над улицами (geometry/cityBridges.js);
  * - участок: { id, kind, points, fill } — fill { style, seed, tall } только у квартала (quarter): по нему он застраивается;
  *   about — описание словами, если квартал построил ИИ-помощник (тогда fill нет);
  * - q у здания, дороги и участка — id квартала, который их построил: с ним они и исчезают.
@@ -13,6 +13,7 @@
  */
 import { bboxOf, distToPolygonEdges, isSimplePolygon, pointInPolygon, polygonArea, polygonSignedArea, polygonsOverlap, rectCorners } from '../core/geometry.js';
 import { uid } from '../core/ids.js';
+import { OVERPASS, ownBridge } from '../geometry/cityBridges.js';
 
 export const ROAD_KINDS = {
   primary: { name: 'Проспект', width: 18 },
@@ -118,7 +119,8 @@ export function normalizePlan(raw, cleanLook) {
   each('roads', (r) => {
     const pts = points(r.points, 2);
     if (!pts || pts.length < 2 || !Object.hasOwn(ROAD_KINDS, r.cls)) return null;
-    return { cls: r.cls, width: num(r.width, 1, 40) ?? ROAD_KINDS[r.cls].width, name: typeof r.name === 'string' ? r.name.slice(0, 80) : '', points: pts };
+    const lift = num(r.lift, OVERPASS.min, OVERPASS.max);
+    return { cls: r.cls, width: num(r.width, 1, 40) ?? ROAD_KINDS[r.cls].width, name: typeof r.name === 'string' ? r.name.slice(0, 80) : '', points: pts, ...(lift != null && { lift: round(lift) }) };
   });
   each('buildings', (r) => {
     if (!(Math.abs(r.x) < FAR && Math.abs(r.y) < FAR)) return null;
@@ -182,7 +184,8 @@ export function composeTile(tile, index, gone) {
   const covers = (list, p) => list.some((a) => within(a.bb, p) && pointInPolygon(p, a.points));
   /** Участки, нарисованные позже квартала: они важнее его застройки. */
   const later = (q) => areas.slice(areas.findIndex((a) => a.id === q) + 1).filter((a) => a.q !== q);
-  const big = map.roads.filter((r) => BIG.has(r.cls)).map((r) => ({ ...r, bb: grow(bboxOf(r.points), r.width / 2 + 2) }));
+  const lifted = (map.bridges || []).map((b) => ({ cls: b.cls, width: b.side * 2, points: b.points }));
+  const big = [...map.roads.filter((r) => BIG.has(r.cls)), ...lifted].map((r) => ({ ...r, bb: grow(bboxOf(r.points), r.width / 2 + 2) }));
   const cleared = new Map();
   const over = (q) => {
     if (!cleared.has(q)) cleared.set(q, later(q));
@@ -207,6 +210,14 @@ export function composeTile(tile, index, gone) {
     return hit.length ? { ...r, cut: hit } : r;
   };
   tile.roads = [...map.roads.map((r) => (BIG.has(r.cls) || !areas.length ? r : cut(r, areas))), ...roads.map((r) => (r.q ? cut(r, over(r.q)) : r))];
+  // своя эстакада: концы остаются улицей, середина уходит на мост; каждая — в своём слое, выше тех, что на карте
+  tile.bridges = map.bridges || [];
+  if (roads.some((r) => r.lift)) {
+    const under = tile.roads.filter((r) => !r.lift);
+    const raised = tile.roads.map((r) => (r.lift ? ownBridge(r, 10 + index.roads.findIndex((q) => q.id === r.id), under) : null));
+    tile.bridges = [...tile.bridges, ...raised.filter(Boolean).map((v) => v.bridge)];
+    tile.roads = tile.roads.flatMap((r, i) => raised[i]?.stubs || [r]);
+  }
   tile.rev = (tile.rev || 0) + 1; // по номеру 3D узнаёт, что землю и деревья пора перерисовать
 }
 

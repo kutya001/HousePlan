@@ -157,7 +157,8 @@ export function* roadNet(tile, part, { margin = 60, objects = tile.objects || []
       half: road.width / 2,
       big: BIG.has(road.cls),
       median: type === 'street' && road.width >= MEDIAN_FROM ? MEDIAN : 0,
-      open: [cutEdge(path.pts[0]), cutEdge(path.pts.at(-1))],
+      // срезанное там, где дорога поднялась на мост, — тоже не тупик
+      open: [cutEdge(path.pts[0]) || !!road.open?.[0], cutEdge(path.pts.at(-1)) || !!road.open?.[1]],
       ends: [null, null],
       drops: [],
       crosses: [],
@@ -284,7 +285,7 @@ function crossings(objects, roads, box) {
 }
 
 /** Радиус скругления угла, м: у больших улиц шире, у въезда во двор — небольшой. */
-const turnRadius = (p, q) => (p.type === 'street' && q.type === 'street' ? (p.big && q.big ? 9 : 6) : p.type === 'street' || q.type === 'street' ? 4 : 3);
+const turnRadius = (p, q) => (p.road.tight ? 1.2 : p.type === 'street' && q.type === 'street' ? (p.big && q.big ? 9 : 6) : p.type === 'street' || q.type === 'street' ? 4 : 3);
 
 /**
  * Углы перекрёстка: скруглённый кусок асфальта между двумя соседними дорогами или, если дороги расходятся

@@ -92,6 +92,7 @@ export const ICONS = {
   cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
   pin: '<path d="M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>',
   road: '<path d="M8 3 4 21M16 3l4 18M12 4v3M12 10.5v3M12 17v3"/>',
+  bridge: '<path d="M2 9.5c4-4 16-4 20 0M2 13c4-4 16-4 20 0M8 10.6V20M16 10.6V20M5.5 20h5M13.5 20h5"/>',
   city: '<path d="M3 21h18M5 21V9h6v12M11 21V4h8v17"/><path d="M7.5 12.5h1M7.5 16.5h1M14 8h2M14 12h2M14 16h2"/>',
   home: '<path d="M4 11l8-6.5 8 6.5"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
   warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.2v.3"/>',

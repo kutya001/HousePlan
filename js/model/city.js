@@ -7,6 +7,9 @@
  * r — дороги { c: класс, w: ширина, p, n }, a — участки земли { k, p }, t — деревья.
  * Дополнения (tools/city/enrich.py): у здания d — адрес, s — организации, e — этажность по длине тени, z — вид по участку
  * и снимкам (это оценки, а не факты); g — деревья со снимков, o — уличные предметы [вид, x, y, название].
+ * Мосты (tools/city/bridges.py) — v: { i: id, c, w, n, l: уровень, p: ось, z: [м·10 вдоль оси, см над землёй, …], u: [от, до, …] — где
+ * под мостом дорога }; запись целиком лежит в каждом квадрате, который задевает, и высота на границе сходится. Без z — мостик вровень
+ * с дорогой, только перила; j — тропинка по краю чужого моста: с земли её убрать. Подробнее — geometry/cityBridges.js.
  * Контуры — дециметры от угла квадрата: первая точка целиком, дальше приращения.
  * Координаты города, как и плана: x — на восток, y — на юг, метры от центра города.
  *
@@ -19,6 +22,8 @@
 import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, simplifyPolygon, toWorld } from '../core/geometry.js';
 import { cleanForm, cleanGlass, formTiers, rectAlong } from '../geometry/cityForms.js';
 import { cleanParts } from '../geometry/cityPartKinds.js';
+import { cutRoads, makeBridge } from '../geometry/cityBridges.js';
+import { StreetPath } from '../geometry/streetSpace.js';
 import { cityFacts } from './cityCenters.js';
 import { marketFacts } from './cityMarkets.js';
 import { LANDMARKS } from './landmarks.js';
@@ -131,18 +136,38 @@ export function decodeTile(raw, key, size) {
     const c = polygonCentroid(points);
     buildings.push({ id: b.i, tile: key, points, x: c.x, y: c.y, area: polygonArea(points), floors: b.f || 0, height: b.h || 0, kind: CITY_KINDS[b.k] ? b.k : '', name: b.n || '', address: b.d || '', orgs: b.s || [], est: b.e || 0, zone: CITY_KINDS[b.z] ? b.z : '', rect: minRect(points) });
   }
+  const { bridges, rails, lines } = unpackBridges(raw.v || [], ox, oy);
   return {
     key,
     x: ox,
     y: oy,
     size,
     buildings,
-    roads: (raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })),
+    roads: cutRoads((raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })), lines),
+    bridges,
+    rails,
     areas: (raw.a || []).map((a) => ({ kind: a.k, points: unpack(a.p, ox, oy) })),
     trees: raw.g != null ? unpackTrees(raw.g, ox, oy) : unpack(raw.t || [], ox, oy),
     grown: raw.g != null, // деревья настоящие: своих не досаживаем
     objects: (raw.o || []).filter((o) => CITY_OBJECTS.has(o[0])).map(([kind, x, y, name = '']) => ({ kind, x: ox + x / 10, y: oy + y / 10, name })),
   };
+}
+
+/** Мосты квадрата: bridges — поднятые, rails — мостики с одними перилами, lines — что убрать с земли. */
+function unpackBridges(list, ox, oy) {
+  const [bridges, rails, lines] = [[], [], []];
+  const pairs = (a, k0, k1) => Array.from({ length: Math.floor((a?.length || 0) / 2) }, (_, i) => [a[i * 2] / k0, a[i * 2 + 1] / k1]);
+  for (const v of list) {
+    const points = unpack(v.p, ox, oy);
+    if (v.z) {
+      const b = makeBridge({ id: v.i, cls: v.c, width: v.w, name: v.n, points, z: pairs(v.z, 10, 100), under: pairs(v.u, 10, 10), level: v.l });
+      if (!b) continue;
+      bridges.push(b);
+      lines.push({ cls: b.cls, path: b.path });
+    } else if (v.j) lines.push({ cls: v.c, path: new StreetPath(points) });
+    else rails.push({ cls: v.c, width: v.w, points });
+  }
+  return { bridges, rails, lines };
 }
 
 /** Вид по названию: «Гостиница Каракол» — не жилой дом. */
@@ -363,7 +388,7 @@ export class CityDoc {
     const tile = decodeTile(raw, key, this.meta.tile);
     tile.buildings = markBuildings(tile.buildings, this.meta.id);
     completeBuildings(tile.buildings, this.meta);
-    tile.map = { buildings: tile.buildings, roads: tile.roads, areas: tile.areas, trees: tile.trees };
+    tile.map = { buildings: tile.buildings, roads: tile.roads, bridges: tile.bridges, areas: tile.areas, trees: tile.trees };
     // ряды рынка могут заходить и в соседние квадраты
     tile.markets = this.marks().filter((m) => m.parts === 'rows' && tileDistance(this.meta, key, m.x, m.y) < m.r + 10).map((m) => m.params);
     this.tiles.set(key, tile);

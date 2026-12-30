@@ -192,6 +192,8 @@ export function* cityStreetsSteps(doc, tile, part, entries, ground, { lite = fal
     }
     (walk ? walks : roads).push({ road, path });
   }
+  // под мостом, на насыпи и у перил ничего не ставим: столб проткнул бы плиту
+  for (const b of tile.bridges || []) for (let i = 1; i < b.points.length; i++) space.add('own', [b.points[i - 1], b.points[i]], b.side + 0.8);
   yield;
   // двери: крыльцо и 3 м перед ним — всегда свободны
   const doors = new Map();

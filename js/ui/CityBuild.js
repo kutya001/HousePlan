@@ -8,6 +8,7 @@ import { CityDraw } from '../editor/CityDraw.js';
 import { openQuarterDialog } from './CityQuarterDialog.js';
 import { fillQuarter } from '../model/cityFill.js';
 import { AREA_KINDS, BUILDING_PRESETS, QUARTER_STYLES, QUARTER_TALL, ROAD_KINDS, rebuildQuarter, removeFromPlan } from '../model/cityPlan.js';
+import { OVERPASS, bridgeKind, overpassShape } from '../geometry/cityBridges.js';
 import { bboxOf, polygonArea } from '../core/geometry.js';
 import { floorCount } from '../model/project.js';
 import { uid } from '../core/ids.js';
@@ -21,6 +22,7 @@ const TOOLS = [
   { id: 'quarter', icon: 'grid', label: 'Квартал', hint: 'Обведите место точками — дома, улицы и дворы появятся сами' },
   { id: 'words', icon: 'spark', label: 'По описанию', hint: 'Обведите место точками и опишите словами, что построить' },
   { id: 'road', icon: 'road', label: 'Дорога', hint: 'Ставьте точки; у других дорог конец прилипает к ним' },
+  { id: 'bridge', icon: 'bridge', label: 'Эстакада', hint: 'Ставьте точки от спуска до спуска: концы сойдутся с улицами, середина поднимется над ними' },
   { id: 'area', icon: 'tree', label: 'Участок', hint: 'Обведите место точками: парк, парковка, двор, пруд' },
   { id: 'building', icon: 'city', label: 'Здание', hint: 'Нажмите на карту — здание встанет вдоль ближайшей дороги' },
   { id: 'house', icon: 'presets', label: 'Готовый дом', hint: 'Нажмите на карту — туда встанет выбранный дом' },
@@ -33,7 +35,7 @@ export class CityBuild {
     this.screen = screen;
     this.app = screen.app;
     this.doc = screen.doc;
-    this.last = { road: 'residential', area: 'park', building: 'nine', style: 'private', tall: 1 };
+    this.last = { road: 'residential', bridge: 'tertiary', width: ROAD_KINDS.tertiary.width, lift: OVERPASS.road, area: 'park', building: 'nine', style: 'private', tall: 1 };
     this.tool = null;
     this.open = false;
     this.draw = new CityDraw(screen.map, this.doc, {
@@ -89,6 +91,7 @@ export class CityBuild {
     this.screen.select(null);
     this.tool = id;
     if (id === 'road') this.draw.use('road', { cls: last.road });
+    else if (id === 'bridge') this.draw.use('road', { cls: last.bridge, width: last.width, lift: last.lift });
     else if (id === 'quarter') this.draw.use('area', { kind: 'quarter', fill: { style: last.style, tall: last.tall } });
     else if (id === 'words') this.draw.use('area', { kind: 'quarter', describe: (points) => openQuarterDialog(this, { points, cancelled: () => this._again(points) }) });
     else if (id === 'area') this.draw.use('area', { kind: last.area });
@@ -145,6 +148,15 @@ export class CityBuild {
         },
         options.map(([v, name]) => h('option', { value: v, selected: String(v) === String(last[key]) }, name)),
       );
+    const number = (key, label, min, max) =>
+      h('label', { class: 'city-tool-num' }, label, h('input', {
+        type: 'number', min, max, step: 0.5, value: last[key], dataset: { key },
+        onchange: (e) => {
+          last[key] = Math.min(max, Math.max(min, Number(e.target.value) || min));
+          e.target.value = draw.opts[key] = last[key];
+          draw.map.draw();
+        },
+      }));
     this.root.append(h('button', { class: 'btn city-build-btn', 'aria-expanded': String(this.open), dataset: { key: 'open' }, onclick: () => this.toggle() }, icon(this.open ? 'close' : 'wand', 18), this.open ? 'Закончить' : 'Строить'));
     if (this.open) {
       this.root.append(
@@ -157,6 +169,16 @@ export class CityBuild {
       const o = draw.opts;
       const opts = {
         road: () => [select('road', names(ROAD_KINDS), () => (o.cls = last.road))],
+        bridge: () => [
+          select('bridge', names(ROAD_KINDS), () => {
+            const foot = bridgeKind(last.bridge) === 'foot';
+            Object.assign(last, { width: ROAD_KINDS[last.bridge].width, lift: foot ? OVERPASS.foot : OVERPASS.road });
+            Object.assign(o, { cls: last.bridge, width: last.width, lift: last.lift });
+            this.render();
+          }),
+          number('width', 'Ширина, м', 1, 40),
+          number('lift', 'Высота, м', OVERPASS.min, OVERPASS.max),
+        ],
         area: () => [select('area', names(AREA_KINDS).filter(([k]) => k !== 'quarter'), () => (o.kind = last.area))],
         building: () => [select('building', names(BUILDING_PRESETS), () => (o.preset = last.building))],
         quarter: () => [select('style', names(QUARTER_STYLES), () => (o.fill.style = last.style)), select('tall', QUARTER_TALL.map((n, i) => [i, `Этажность: ${n.toLowerCase()}`]), () => (o.fill.tall = last.tall))],
@@ -212,17 +234,28 @@ export class CityBuild {
     const del = (label) => h('button', { class: 'btn btn-ghost', onclick: () => this.remove(id) }, icon('trash', 18), label);
     if (type === 'roads') {
       const L = rec.points.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - rec.points[i].x, p.y - rec.points[i].y), 0);
+      const up = rec.lift ? overpassShape(L, rec.lift, rec.cls).height : 0;
+      const m = (v) => v.toFixed(1).replace('.', ',');
+      const short = up && up < rec.lift - 0.05 && (up < 1 ? 'Слишком коротко: подняться негде, пока это обычная улица. Растяните эстакаду.' : `Для подъёма мало места: выйдет ${m(up)} м. Растяните эстакаду — станет выше.`);
       return [
-        head(rec.name || ROAD_KINDS[rec.cls].name),
+        head(rec.name || `${rec.lift ? 'Эстакада: ' : ''}${ROAD_KINDS[rec.cls].name}`),
         h('p', { class: 'muted small' }, `${nf.format(L)} м · узлы на карте можно тянуть`),
+        short ? h('p', { class: 'small', role: 'status' }, short) : null,
         h(
           'div',
           { class: 'form' },
           row('Название', h('input', { type: 'text', value: rec.name, maxlength: 80, dataset: { field: 'name' }, onchange: (e) => change((r) => (r.name = e.target.value.trim())) })),
           row('Вид', list('cls', names(ROAD_KINDS), rec.cls, (v) => change((r) => Object.assign(r, { cls: v, width: ROAD_KINDS[v].width })))),
           row('Ширина, м', h('input', { type: 'number', min: 1, max: 40, step: 0.5, value: rec.width, dataset: { field: 'width' }, onchange: (e) => Number(e.target.value) >= 1 && change((r) => (r.width = Number(e.target.value))) })),
+          row('Высота, м (0 — на земле)', h('input', { type: 'number', min: 0, max: OVERPASS.max, step: 0.5, value: rec.lift || 0, dataset: { field: 'lift' }, onchange: (e) => {
+            const v = Number(e.target.value);
+            change((r) => {
+              if (v > 0) r.lift = Math.min(OVERPASS.max, Math.max(OVERPASS.min, v));
+              else delete r.lift;
+            });
+          } })),
         ),
-        h('div', { class: 'city-actions' }, del('Удалить дорогу')),
+        h('div', { class: 'city-actions' }, del(rec.lift ? 'Удалить эстакаду' : 'Удалить дорогу')),
       ];
     }
     const area = polygonArea(rec.points);
