@@ -5,7 +5,7 @@
  * (контур не замкнут) у наружной стены наружу смотрит сторона, дальняя от центра дома.
  */
 import { pointInPolygon } from '../core/geometry.js';
-import { levelFootprints } from './roomDetect.js';
+import { levelFootprints, yardFaces } from './roomDetect.js';
 import { outwardSign, wallsCenter } from './wallGeometry.js';
 
 const PROBE = 0.18; // насколько отступить от грани стены, чтобы «заглянуть» за неё
@@ -22,7 +22,9 @@ function probe(g, sign, at = 0.5) {
 export function wallSides(project, levelId, geoms) {
   const rooms = project.rooms.filter((r) => r.levelId === levelId && r.points.length >= 3);
   const walls = [...geoms.values()].map((g) => g.wall);
-  const fps = levelFootprints(walls);
+  const fps = levelFootprints(walls, { rooms });
+  // внутренний двор — улица, хотя и окружён домом
+  const yards = yardFaces(walls, rooms);
   const center = wallsCenter(geoms);
   const out = new Map();
   for (const g of geoms.values()) {
@@ -33,7 +35,7 @@ export function wallSides(project, levelId, geoms) {
       for (const at of [0.5, 0.25, 0.75]) {
         const p = probe(g, sign, at);
         room = room || rooms.find((r) => pointInPolygon(p, r.points)) || null;
-        inside = inside || fps.some((f) => pointInPolygon(p, f));
+        inside = inside || (fps.some((f) => pointInPolygon(p, f)) && !yards.some((y) => pointInPolygon(p, y)));
       }
       return { room, inside: inside || !!room };
     };

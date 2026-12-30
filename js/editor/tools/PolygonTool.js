@@ -183,6 +183,11 @@ export class PolygonTool extends Tool {
     this.render();
   }
 
+  /** Площадь для подписи: у контура с дугами она больше, чем по точкам. */
+  areaOf(pts) {
+    return polygonArea(pts);
+  }
+
   /** Переопределяется наследниками. */
   complete() {}
 
@@ -213,7 +218,7 @@ export class PolygonTool extends Tool {
       ctx.stroke();
       ctx.setLineDash([]);
       if (pts.length >= 3) {
-        const a = polygonArea(pts);
+        const a = this.areaOf(pts);
         r.label(ctx, this.cursorPt || pts[pts.length - 1], fmtArea(a), {
           size: 11,
           color: THEME.labelInk,

@@ -7,6 +7,7 @@
  * Пальцем: двойное касание — свойства объекта (по пустому месту — приблизить),
  *  короткое касание двумя пальцами — отменить. Пока палец ставит точку, рядом с ним лупа.
  */
+import { openSlabs } from '../geometry/openSlabs.js';
 import { Viewport } from './Viewport.js';
 import { Renderer2D } from './render/Renderer2D.js';
 import { Snapper } from './Snapper.js';
@@ -92,6 +93,13 @@ export class Editor2D {
       this._geomCache.set(levelId, computeWallGeometry(this.project.walls.filter((w) => w.levelId === levelId)));
     }
     return this._geomCache.get(levelId);
+  }
+
+  /** Открытые террасы и нависание этажа — с тем же сбросом, что и стены. */
+  slabsFor(levelId) {
+    const key = `slabs|${levelId}`;
+    if (!this._geomCache.has(key)) this._geomCache.set(key, openSlabs(this.project, levelId));
+    return this._geomCache.get(key);
   }
 
   setTool(id, options) {

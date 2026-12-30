@@ -14,7 +14,7 @@ import { wallSides } from '../../geometry/wallSides.js';
 import { wallSideFinish } from '../../model/wallTypes.js';
 import { roofCover } from '../../model/finishes.js';
 import { insetPolygon, distToPolygonEdges, subtractConvex, pointInPolygon } from '../../core/geometry.js';
-import { buriedOverhang, storeysAbove } from '../../geometry/roofClip.js';
+import { buriedOverhang, storeysAbove, roofYards } from '../../geometry/roofClip.js';
 import { skylightHoles } from '../../geometry/floorHoles.js';
 import { levelTop, getLevel, isAttic } from '../../model/project.js';
 
@@ -117,7 +117,7 @@ export function buildRoof(project, roof) {
   const soffit = [];
   // этаж поуже (башенка, второй этаж над частью дома) проходит сквозь крышу нижнего
   const upper = [...storeysAbove(project, roof), ...buriedOverhang(project, roof)];
-  if (flat) flatRoof({ holes: skylightHoles(project, roof.levelId).filter((q) => q.every((p) => pointInPolygon(p, geo.plan.outline))), geo, H, roof, walls, trims, add, surfMat, uv: cover !== 'plain' });
+  if (flat) flatRoof({ yards: roofYards(project, roof), holes: skylightHoles(project, roof.levelId).filter((q) => q.every((p) => pointInPolygon(p, geo.plan.outline))), geo, H, roof, walls, trims, add, surfMat, uv: cover !== 'plain' });
   else {
     const outline = geo.plan.outline;
     const tops = [];
@@ -264,8 +264,9 @@ function cutLine([a, b], holes) {
 }
 
 /** Плоская крыша: фасад без перерыва доходит до верха парапета, кровля внутри, по краям — отливы. */
-function flatRoof({ holes, geo, H, roof, walls, trims, add, surfMat, uv }) {
+function flatRoof({ yards, holes: lights, geo, H, roof, walls, trims, add, surfMat, uv }) {
   const outer = geo.plan.outline;
+  const holes = [...lights, ...yards];
   const ring = (d) => insetPolygon(outer, outer.map(() => d));
   const top = H + geo.surfaces[0].thickness;
   const y0 = H - ROOF_LIFT; // вплотную к стене: группа крыши приподнята
@@ -280,6 +281,15 @@ function flatRoof({ holes, geo, H, roof, walls, trims, add, surfMat, uv }) {
     walls.push(extrudePolygon(outer, y0, top - 0.012, holes));
     // без парапета — капельник по краю кровли
     trims.push(extrudePolygon(ring(-0.015), top - 0.09, top + 0.012, [ring(0.1)]));
+  }
+  // край двора — такой же парапет или капельник, лицом во двор
+  for (const y of yards) {
+    const off = (d) => insetPolygon(y, y.map(() => -d));
+    if (hasParapet) {
+      const crown = top + roof.parapet;
+      walls.push(extrudePolygon(off(PARAPET_T), top - 0.012, crown, [y]));
+      trims.push(extrudePolygon(off(PARAPET_T + 0.03), crown - 0.002, crown + 0.022, [off(-0.03)]));
+    } else trims.push(extrudePolygon(off(0.1), top - 0.09, top + 0.012, [off(-0.015)]));
   }
   // тонкий капельник по низу свеса: вода не затекает на стену
   trims.push(extrudePolygon(ring(-0.012), y0 - 0.006, y0 + 0.028, [ring(0.03)]));

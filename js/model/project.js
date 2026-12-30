@@ -26,7 +26,7 @@ import { polygonArea } from '../core/geometry.js';
 import { ESCALATOR_DIRS, fitBelt, isEscalator, isMovingWalk } from '../geometry/escalator.js';
 import { LIFT_KINDS } from '../geometry/lift.js';
 import { PODIUM_EDGES } from '../geometry/podium.js';
-import { RAIL_STYLES } from './railings.js';
+import { RAIL_STYLES, TERRACE_RAILS } from './railings.js';
 import { DEFAULTS, COLORS } from './defaults.js';
 import { cleanItemProps } from './itemProps.js';
 import { roofPeak, cleanContour } from '../geometry/roofGeometry.js';
@@ -144,6 +144,7 @@ export function normalizeProject(raw) {
     const n = repeatOf(p, l);
     if (n > 1) l.repeat = n;
     else delete l.repeat;
+    if ('terraceRail' in l && (!Object.hasOwn(TERRACE_RAILS, l.terraceRail) || l.terraceRail === 'glass')) delete l.terraceRail;
   }
   const levelIds = new Set(p.levels.map((l) => l.id));
   // Удаляем «висящие» объекты

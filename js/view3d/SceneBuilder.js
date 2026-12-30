@@ -13,6 +13,7 @@ import { buildWalls } from './builders/buildWalls.js';
 import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildCornices, buildRoomPapers, buildTopCeilings } from './builders/buildStructure.js';
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildHouseDetails } from './builders/houseDetails.js';
+import { buildOpenSlabs } from './builders/buildOpenSlabs.js';
 import { buildFoundation, buildBlindArea } from './builders/buildFoundation.js';
 import { buildItem } from './builders/buildItems.js';
 import { buildBelts, hasBelts } from './builders/buildEscalator.js';
@@ -148,6 +149,8 @@ export function buildScene(project, opts, cache = null) {
         addItem(g, foot ? { ...it, foot } : isGlassLift(it) ? glassShaft(project, it) : it, base, itemElevation(project, it));
       }
     }
+    // террасы на уступах и подшивка нависания — у нижнего из повторов: выше такие же этажи стоят друг на друге
+    if (i > 0) on(once, part(`slabs|${level.id}|${base}|${levelKey(level.id)}`, () => [buildOpenSlabs(project, level, base)]));
     // ступени эскалаторов — сразу на всех повторах этажа: копии этажа подвижных частей не содержат
     if (hasBelts(project, level.id)) on(once, part(`belts|${level.id}|${base}|${levelKey(level.id)}|${itemsKey((x) => x.type === 'moving_walk')}`, () => buildBelts(project, level, base)));
     g.userData.levelIndex = i;

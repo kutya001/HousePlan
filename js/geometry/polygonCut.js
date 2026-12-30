@@ -94,6 +94,23 @@ function minus(region, hole) {
   return chain(keep);
 }
 
+/** Область, пересечённая с одним многоугольником. */
+function common(region, clip) {
+  const H = [ccw(clip)];
+  const keep = [];
+  for (const e of split(region, H)) {
+    const m = middle(e);
+    const on = edgeAt(m, H);
+    // общий край остаётся, только если обе фигуры лежат по одну сторону от него
+    if (on ? on.x * (e[1].x - e[0].x) + on.y * (e[1].y - e[0].y) > 0 : pointInPolygon(m, H[0])) keep.push(e);
+  }
+  for (const e of split(H, region)) {
+    const m = middle(e);
+    if (!edgeAt(m, region) && inside(m, region)) keep.push(e);
+  }
+  return chain(keep);
+}
+
 /** Собрать рёбра в замкнутые контуры; там, где контуры касаются углом, — разделить их. */
 function chain(edges) {
   const from = new Map();
@@ -143,6 +160,38 @@ function straight(loop) {
 export function cutPolygon(poly, holes) {
   let region = [ccw(poly)];
   for (const h of holes) if (h.length >= 3 && region.length) region = minus(region, h);
+  return partsOf(region);
+}
+
+/** Общая часть двух многоугольников любой формы — такими же частями. */
+export const clipPolygon = (poly, clip) => (poly.length < 3 || clip.length < 3 ? [] : partsOf(common([ccw(poly)], clip)));
+
+/** Два многоугольника вместе — такими же частями (касаются стороной — одна). */
+export function joinPolygons(a, b) {
+  const xs = [...a, ...b].map((p) => p.x);
+  const ys = [...a, ...b].map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...ys) - 1, Math.max(...ys) + 1];
+  // всё, кроме этих фигур, — рамка с дырами: дыры и есть их объединение
+  const rest = cutPolygon([{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], [a, b]);
+  const inner = rest.filter((p) => p.outer.every((q) => q.x > x0 + 0.5 && q.x < x1 - 0.5 && q.y > y0 + 0.5 && q.y < y1 - 0.5)).map((p) => p.outer);
+  const frame = rest.find((p) => p.outer.some((q) => q.x < x0 + 0.5));
+  return (frame?.holes || []).map((h) => ({ outer: ccw(h), holes: inner.filter((q) => pointInPolygon(middle([q[0], q[1]]), h)) }));
+}
+
+/** Часть с отверстиями — простыми контурами: разрезается поперёк каждого отверстия (комната дырки иметь не может). */
+export function simpleLoops({ outer, holes }) {
+  if (!holes.length) return [outer];
+  const h = holes[0];
+  const xs = outer.map((p) => p.x);
+  const ys = outer.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs) - 1, Math.max(...xs) + 1, Math.min(...ys) - 1, Math.max(...ys) + 1];
+  const x = (Math.min(...h.map((p) => p.x)) + Math.max(...h.map((p) => p.x))) / 2;
+  const half = (a, b) => [{ x: a, y: y0 }, { x: b, y: y0 }, { x: b, y: y1 }, { x: a, y: y1 }];
+  return [half(x, x1), half(x0, x)].flatMap((q) => cutPolygon(outer, [...holes, q])).flatMap(simpleLoops);
+}
+
+/** Контуры области (внешние — против часовой, дыры — по часовой) → части с отверстиями. */
+function partsOf(region) {
   const parts = region.filter((l) => polygonSignedArea(l) > 0).map((outer) => ({ outer, holes: [] }));
   for (const l of region) {
     if (polygonSignedArea(l) > 0) continue;

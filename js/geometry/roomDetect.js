@@ -4,6 +4,7 @@
  * затем обходом «правой рукой» находятся все грани графа.
  * Клик внутри контура → самая маленькая грань, содержащая точку.
  */
+import { cutPolygon, simpleLoops } from './polygonCut.js';
 import {
   dist,
   sub,
@@ -14,6 +15,7 @@ import {
   simplifyPolygon,
   insetPolygon,
   polygonArea,
+  polygonLabelPoint,
   isSimplePolygon,
 } from '../core/geometry.js';
 
@@ -76,10 +78,13 @@ export function findFaces(walls) {
 /**
  * Пятно застройки этажа: внешние контуры стен, раздвинутые наружу на полутолщину
  * стен. Нужно, чтобы вырезать в грунте котлован под подвал.
+ * @param opts { rooms — комнаты этажа: тогда отдельно стоящие стены внутреннего двора постройкой не считаются;
+ *   axis — контуры по осям стен, без сдвига наружу }
  * @returns {Array<Array<{x,y}>>}
  */
-export function levelFootprints(walls) {
+export function levelFootprints(walls, { rooms = null, axis = false } = {}) {
   const out = [];
+  const yards = rooms ? yardFaces(walls, rooms) : [];
   // «висячие» стены (перегородка наружу, недорисованная пристройка) в контур не входят
   for (const loop of traceFaces(walls, { prune: true }).outer) {
     let pts = loop.map((e) => ({ ...e.p }));
@@ -98,6 +103,11 @@ export function levelFootprints(walls) {
       } else i++;
     }
     if (pts.length < 3) continue;
+    if (yards.some((y) => pointInPolygon(polygonLabelPoint(pts), y) && Math.abs(polygonArea(y) - polygonArea(pts)) < 0.05)) continue;
+    if (axis) {
+      out.push(pts);
+      continue;
+    }
     const offset = insetPolygon(pts, dist.map((d) => -d));
     // Наружный сдвиг самопересекается на узких изломах невыпуклого контура —
     // earcut тогда оставляет газон внутри подвала. Откат к простому контуру осей:
@@ -105,6 +115,41 @@ export function levelFootprints(walls) {
     out.push(isSimplePolygon(offset) ? offset : pts);
   }
   return out;
+}
+
+/**
+ * Внутренние дворы: замкнутые контуры наружных стен без комнаты внутри, со всех сторон окружённые домом.
+ * Отдельного поля в проекте нет — двор видно по самим стенам, поэтому его понимает и файл от помощника.
+ * @returns {Array<Array<{x,y}>>} контуры по осям стен
+ */
+export function yardFaces(walls, rooms) {
+  const exterior = walls.filter((w) => w.kind === 'exterior');
+  // двор и дом вокруг него — не меньше шести-семи стен; у простых домов искать нечего
+  if (exterior.length < 6 || !rooms.length) return [];
+  const { inner, outer } = traceFaces(walls, { prune: true });
+  const loops = outer.map((l) => l.map((e) => e.p));
+  // стены, выходящие на улицу: внешние контуры, не лежащие внутри других
+  const street = new Set(outer.filter((l, i) => !loops.some((q, j) => j !== i && pointInPolygon(loops[i][0], q))).flatMap((l) => l.map((e) => e.key)));
+  return inner
+    .filter((f) => f.area > 1 && f.edges.every((e) => e.wall.kind === 'exterior' && !street.has(e.key)))
+    .map((f) => f.poly)
+    .filter((poly) => ((c) => !rooms.some((r) => pointInPolygon(c, r.points)))(polygonLabelPoint(poly)));
+}
+
+/** Замкнутые контуры стен как полы комнат: дворы пропущены, а дом вокруг двора разрезан на куски без дыр. */
+export function floorFaces(walls, yards = []) {
+  const faces = findFaces(walls).map((f) => f.poly);
+  if (!yards.length) return faces;
+  return faces.filter((f) => !yards.some((y) => pointInPolygon(polygonLabelPoint(f), y))).flatMap((f) => {
+    const own = yards.filter((y) => pointInPolygon(y[0], f));
+    return own.length ? cutPolygon(f, own).flatMap(simpleLoops) : [f];
+  });
+}
+
+/** Внутренние дворы этажа: axis — по осям стен, open — по граням, где под ногами земля и над головой небо. */
+export function levelYards(project, levelId) {
+  const walls = project.walls.filter((w) => w.levelId === levelId);
+  return yardFaces(walls, project.rooms.filter((r) => r.levelId === levelId)).map((axis) => ({ axis, open: roomNetPolygon({ points: axis }, walls) }));
 }
 
 /** Убрать «висячие» рёбра: те, у которых конец ни с чем не соединён (и так до конца). */
@@ -129,8 +174,9 @@ function traceFaces(walls, { prune = false } = {}) {
   const out = verts.map(() => []);
   const half = [];
   for (const e of edges) {
-    const h1 = { from: e.u, to: e.v, wall: e.wall, used: false };
-    const h2 = { from: e.v, to: e.u, wall: e.wall, used: false };
+    const key = `${Math.min(e.u, e.v)}_${Math.max(e.u, e.v)}`;
+    const h1 = { from: e.u, to: e.v, wall: e.wall, key, used: false };
+    const h2 = { from: e.v, to: e.u, wall: e.wall, key, used: false };
     h1.twin = h2;
     h2.twin = h1;
     half.push(h1, h2);
@@ -164,7 +210,7 @@ function traceFaces(walls, { prune = false } = {}) {
     const poly = loop.map((e) => verts[e.from]);
     const area = polygonSignedArea(poly);
     if (area > 1e-4) faces.push({ poly: simplifyPolygon(poly.map((p) => ({ ...p }))), area, edges: loop });
-    else if (area < -1e-4) outer.push(loop.map((e) => ({ p: verts[e.from], wall: e.wall })));
+    else if (area < -1e-4) outer.push(loop.map((e) => ({ p: verts[e.from], wall: e.wall, key: e.key })));
   }
   return { inner: faces, outer };
 }

@@ -8,7 +8,7 @@ import { drawAtticLow } from './drawAttic.js';
 import { THEME, font } from './theme.js';
 import { drawGrid } from './drawGrid.js';
 import { drawSite, drawSiteItems } from './drawSite.js';
-import { drawRooms, drawRoomLabels } from './drawRooms.js';
+import { drawDecks, drawRooms, drawRoomLabels } from './drawRooms.js';
 import { drawWalls, drawLowerLevel } from './drawWalls.js';
 import { drawOpenings } from './drawOpenings.js';
 import { drawStairs, drawStairwellsFromBelow, drawVoids, drawVoidLabels } from './drawStairs.js';
@@ -75,6 +75,7 @@ export class Renderer2D {
       if (this.ground) drawSiteItems(ctx, this);
     }
     drawOutdoorSteps(ctx, this);
+    drawDecks(ctx, this);
     drawRooms(ctx, this);
     drawAtticLow(ctx, this);
     const below = levelBelow(this.project, levelId);

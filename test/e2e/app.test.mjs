@@ -680,3 +680,65 @@ test('дом необычной формы: круг из «Коробки», с
   assert.ok(res.glass);
   assert.deepEqual(errors, []);
 });
+
+test('форма здания: уступы из окна «Форма этажей», скруглённые углы, контур с дугой, двор', async () => {
+  await page.evaluate(() => houseplan.setViewMode('2d'));
+  await loadPreset('box1');
+  await page.evaluate(() => {
+    houseplan.store.commit((p) => Object.assign(p, { walls: [], rooms: [], openings: [], roofs: [], items: [], stairs: [] }));
+    houseplan.editor.setTool('box');
+    const t = houseplan.editor.tool;
+    t.onOptionChange('shape', 'rect');
+    t.onOptionChange('floors', '3');
+    t.onOptionChange('roof', 'flat');
+    t.createAtCenter(24, 16);
+    t.onOptionChange('floors', '1');
+    t.onOptionChange('roof', 'none');
+    houseplan.editor.setTool('select');
+    houseplan.state.clearSelection();
+  });
+  const span = () =>
+    page.evaluate(() => houseplan.project.levels.map((l) => {
+      const xs = houseplan.project.walls.filter((w) => w.levelId === l.id).flatMap((w) => [w.x1, w.x2]);
+      return Math.round((Math.max(...xs) - Math.min(...xs)) * 100) / 100;
+    }));
+  await page.getByRole('button', { name: 'Форма этажей', exact: true }).click();
+  await page.getByRole('button', { name: 'Уступы', exact: true }).click();
+  assert.match(await page.locator('.mass-table').textContent(), /21,0 × 13,0 м/);
+  await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).click();
+  assert.deepEqual(await span(), [24, 21, 18]);
+  await page.evaluate(() => houseplan.commands.undo());
+  assert.deepEqual(await span(), [24, 24, 24]);
+
+  await page.getByRole('button', { name: 'Углы', exact: true }).click();
+  await page.locator('.mass-corner').first().click();
+  await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).click();
+  const round = await page.evaluate(() => houseplan.project.levels.map((l) => houseplan.project.walls.filter((w) => w.levelId === l.id).length));
+  assert.ok(round.every((n) => n > 12 && n === round[0]), String(round));
+  await page.evaluate(() => houseplan.commands.undo());
+
+  // контур: вырез внутри дома, одна сторона — дугой
+  const made = await page.evaluate(() => {
+    houseplan.editor.setTool('outline');
+    const t = houseplan.editor.tool;
+    t.onOptionChange('mode', 'cut');
+    const xs = houseplan.project.walls.flatMap((w) => [w.x1, w.x2]);
+    const ys = houseplan.project.walls.flatMap((w) => [w.y1, w.y2]);
+    const c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    const at = (x, y) => t._addPoint({ x: c.x + x, y: c.y + y }, 1);
+    at(-4, -3);
+    at(4, -3);
+    t.onOptionChange('side', 'arc');
+    at(4, 3);
+    t.onOptionChange('side', 'line');
+    at(-4, 3);
+    t._complete();
+    t.onOptionChange('mode', 'new');
+    houseplan.editor.setTool('select');
+    return houseplan.project.levels.map((l) => houseplan.project.walls.filter((w) => w.levelId === l.id && w.kind === 'exterior').length);
+  });
+  assert.ok(made.every((n) => n > 4 + 4), String(made));
+  await page.evaluate(() => houseplan.commands.undo());
+  assert.deepEqual(await page.evaluate(() => houseplan.project.walls.length), 12);
+  assert.deepEqual(errors, []);
+});

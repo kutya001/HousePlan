@@ -48,6 +48,32 @@ export function drawRooms(ctx, r) {
   }
 }
 
+/** Терраса на уступе (верхний этаж меньше нижнего): настил, край ограды и подпись. */
+export function drawDecks(ctx, r) {
+  const slabs = r.editor.slabsFor(r.levelId);
+  if (!slabs) return;
+  ctx.save();
+  ctx.beginPath();
+  for (const { outer, holes } of slabs.decks) {
+    for (const l of [outer, ...holes]) {
+      l.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+    }
+  }
+  ctx.fillStyle = floorFill('#b4b0a8');
+  ctx.globalAlpha = 0.6;
+  ctx.fill('evenodd');
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = THEME.ink;
+  ctx.lineWidth = r.px(1.5);
+  for (const line of slabs.rails) {
+    ctx.beginPath();
+    line.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /** Тёплый пол — волнистая штриховка цвета слоя «Отопление». */
 function drawHeatedFloor(ctx, r, room) {
   const bb = bboxOf(room.points);

@@ -14,7 +14,7 @@ import { MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
 import { DOOR_LEAVES } from '../model/openings.js';
 import { FENCE_TYPES } from '../model/fence.js';
 import { propsText } from '../model/itemProps.js';
-import { RAIL_STYLES } from '../model/railings.js';
+import { RAIL_STYLES, TERRACE_RAILS } from '../model/railings.js';
 
 /** Небольшой пример: одноэтажный дом 8×6 с двумя комнатами, санузлом и крышей. */
 export const EXAMPLE = {
@@ -110,6 +110,8 @@ export function formatRules() {
 - Фундамент и цоколь (в корне, всё необязательно): "foundationType" — ${list(FOUNDATION_TYPES, (v) => v.name)} (по умолчанию "strip"; сваи — для лёгких домов и уклона: под домом остаётся просвет; если есть подвал, поле не нужно); "plinth": { "finish", "color" } — отделка цоколя: ${list(PLINTH_FINISHES, (v) => v.name)}; "blindArea" — ширина отмостки вокруг дома, м (по умолчанию ${BLIND_AREA}, 0 — без неё). "facade" — отделка фасада всего дома: ${list(FACADE_FINISHES)}. "facadeDecor": "classic" — классический декор: карниз на кронштейнах, пояс между этажами, пилястры, наличники с сандриками (для особняка с высокими потолками; по умолчанию без декора).
 - Мансарда: kind "attic", kneeWall — высота «колена» (от пола до начала скатов, 0.8–1.5). Её наружные стены задай как у этажа ниже (те же координаты) — программа сама поднимет их до конька и срежет скатами, получатся фронтоны. Крышу (roofs) ставь на мансарду, уклон 35–45°.
 - Каждый этаж описывает СВОИ стены полностью. Наружные стены верхних этажей обычно повторяют координаты этажа ниже.
+- Этажи могут быть РАЗНОЙ формы: уступы (верхний этаж меньше), нависание (больше или сдвинут), поворот. Просто дай этажу свой контур стен и комнат: терраса над выступом нижнего, её ограда и подшивка под нависающей частью появятся сами. terraceRail у ВЕРХНЕГО этажа — ограда террасы вокруг него: ${list(TERRACE_RAILS)} (по умолчанию "glass"). Крышу (roofs) на выступ нижнего этажа тогда не ставь; лестницы, лифты и колонны — в общей для всех этажей части.
+- ВНУТРЕННИЙ ДВОР: замкнутый контур наружных стен (type "exterior") внутри дома БЕЗ комнаты в нём, на каждом этаже. Комнаты вокруг двора — отдельные многоугольники (дырок у комнаты не бывает: кольцо раздели перегородками хотя бы на две). Крыша над домом с двором — одна плоская по внешнему контуру, над двором она откроется сама.
 
 СТЕНЫ (walls)
 - Стена — отрезок по ОСИ (середине толщины): from [x, y] → to [x, y]. Толщина расходится поровну в обе стороны.
@@ -192,7 +194,7 @@ ${catalogText()}
 
 СТРУКТУРА JSON
 - Корень: { "format": "houseplan-ai", "version": 1, "name", "units": "m", "foundation", "foundationType", "plinth", "blindArea", "facade", "facadeDecor", "site", "levels": [ … ], "outdoor": [ … ], "zones": [ … ] }.
-- Этаж: { "name", "kind", "height", "slab", "kneeWall" (только мансарда), "walls", "openings", "rooms", "stairs", "furniture", "roofs", "voids" (необязательно) }.
+- Этаж: { "name", "kind", "height", "slab", "kneeWall" (только мансарда), "terraceRail" (необязательно), "walls", "openings", "rooms", "stairs", "furniture", "roofs", "voids" (необязательно) }.
 - color — необязательный цвет "#rrggbb" у стены, предмета или крыши (когда просят покрасить). model и name у предмета type "custom" — своя 3D-модель пользователя: не меняй их и не придумывай новые.
 - Значения по умолчанию: толщина наружной стены ${DEFAULTS.wall.exterior.thickness}, перегородки ${DEFAULTS.wall.interior.thickness}, высота этажа ${DEFAULTS.levelHeight}, перекрытие ${DEFAULTS.slab}, цоколь ${DEFAULTS.foundation}.`;
 }

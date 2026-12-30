@@ -16,6 +16,7 @@ export class EmptyState {
     const app = this.app;
     const box = (floors, roof) => () => {
       const tool = app.editor.tools.box;
+      tool.onOptionChange('mode', 'new');
       tool.settings.floors = String(floors);
       tool.settings.roof = roof;
       app.editor.setTool('box');

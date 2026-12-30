@@ -44,7 +44,7 @@ function grow(poly, d) {
  */
 export function basementShapes(project, level) {
   const walls = project.walls.filter((w) => w.levelId === level.id);
-  const shapes = levelFootprints(walls);
+  const shapes = levelFootprints(walls, { rooms: project.rooms.filter((r) => r.levelId === level.id) });
   const covered = (p) => shapes.some((s) => pointInPolygon(p, s));
   for (const r of project.rooms) {
     if (r.levelId !== level.id || r.points.length < 3 || polygonArea(r.points) < 0.05) continue;

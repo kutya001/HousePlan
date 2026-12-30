@@ -9,7 +9,7 @@ import { levelElevation, levelTop } from '../model/project.js';
 import { openingLook } from '../model/openings.js';
 import { wallType } from '../model/wallTypes.js';
 import { catalogItem } from '../model/catalog.js';
-import { levelFootprints } from './roomDetect.js';
+import { levelFootprints, levelYards } from './roomDetect.js';
 
 const CELL = 0.3;
 const MAX_N = 160; // клеток по стороне: большой дом — крупнее клетка
@@ -57,7 +57,8 @@ export function daylightMap(project) {
     const walls = project.walls.filter((w) => w.levelId === level.id);
     const prints = levelFootprints(walls).map((poly) => ({ poly, bb: bboxOf(poly) }));
     if (!prints.length) return;
-    const within = (p, pad) => prints.some((f) => p.x > f.bb.minX - pad && p.x < f.bb.maxX + pad && p.y > f.bb.minY - pad && p.y < f.bb.maxY + pad && (pointInPolygon(p, f.poly) || (pad > 0 && distToPolygonEdges(p, f.poly) < pad)));
+    const yards = levelYards(project, level.id).map((y) => y.open); // во двор — такое же небо, как на улицу
+    const within = (p, pad) => !yards.some((y) => pointInPolygon(p, y) && distToPolygonEdges(p, y) >= pad) && prints.some((f) => p.x > f.bb.minX - pad && p.x < f.bb.maxX + pad && p.y > f.bb.minY - pad && p.y < f.bb.maxY + pad && (pointInPolygon(p, f.poly) || (pad > 0 && distToPolygonEdges(p, f.poly) < pad)));
     const { solid, lights } = scan(project, walls, within);
     for (const it of project.items) {
       if (it.levelId === level.id && catalogItem(it.type)?.roofMount) lights.push({ x: it.x, y: it.y, area: it.w * it.d * 1.6, sky: true });

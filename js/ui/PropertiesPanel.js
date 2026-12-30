@@ -1,6 +1,7 @@
 /**
  * Свойства выделенного объекта. Без выделения — параметры этажа и проекта.
  */
+import { openCornersDialog, openFloorsDialog } from './MassingDialogs.js';
 import { openMaterials } from './MaterialsDialog.js';
 import { ARRANGE } from '../model/arrange.js';
 import { itemThumb } from './itemThumb.js';
@@ -234,6 +235,8 @@ export class PropertiesPanel {
         h('button', { class: 'btn btn-small', onclick: () => app.commands.autoRooms() }, icon('room', 16), 'Найти комнаты'),
         h('button', { class: 'btn btn-small', onclick: () => app.editor.setTool('roof') }, icon('roof', 16), 'Крыша'),
         h('button', { class: 'btn btn-small', 'data-tip': 'Колонны с шагом и балки по осям этажа', onclick: () => openGridDialog(app) }, icon('grid', 16), 'Колонны'),
+        h('button', { class: 'btn btn-small', 'data-tip': 'Уступы, нависание, сдвиг и поворот этажей', onclick: () => openFloorsDialog(app) }, icon('layers', 16), 'Форма этажей'),
+        h('button', { class: 'btn btn-small', 'data-tip': 'Скруглить или срезать углы здания', onclick: () => openCornersDialog(app) }, icon('arch', 16), 'Углы'),
         this._aiButton({ levelId }, 'Запрос ИИ по этажу'),
       ),
       h('div', { class: 'panel-head panel-head-sub' }, h('h3', {}, 'Проект')),
