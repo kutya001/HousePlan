@@ -5,6 +5,7 @@ import { buildItem } from '../../js/view3d/builders/buildItems.js';
 import { buildBaseboards, buildCornices } from '../../js/view3d/builders/buildStructure.js';
 import { CATALOG } from '../../js/model/catalog.js';
 import { CATALOG_HOME } from '../../js/model/catalogHome.js';
+import { CATALOG_TRADE } from '../../js/model/catalogTrade.js';
 import { CATALOG_YARD } from '../../js/model/catalogYard.js';
 import { hasSymbol } from '../../js/editor/render/symbols2d.js';
 import { buildHousePreset } from '../../js/model/presets.js';
@@ -13,7 +14,7 @@ import { pointInPolygon } from '../../js/core/geometry.js';
 
 // мебель с подробными моделями (подушки, фасады, ручки) — должна оставаться в своём прямоугольнике.
 // Навесы, деревья, камин и т. п. выходят за него нарочно (свесы, кроны, полка).
-const DETAILED = new Set([...CATALOG_HOME, ...CATALOG_YARD].map((c) => c.type).concat(['sofa', 'armchair', 'sofa_corner', 'bed_double', 'bed_single', 'chair', 'dining_table', 'coffee_table', 'tv_stand', 'wardrobe', 'dresser', 'nightstand', 'kitchen_counter', 'kitchen_sink', 'plant', 'bookshelf', 'radiator',
+const DETAILED = new Set([...CATALOG_HOME, ...CATALOG_TRADE, ...CATALOG_YARD].map((c) => c.type).concat(['sofa', 'armchair', 'sofa_corner', 'bed_double', 'bed_single', 'chair', 'dining_table', 'coffee_table', 'tv_stand', 'wardrobe', 'dresser', 'nightstand', 'kitchen_counter', 'kitchen_sink', 'plant', 'bookshelf', 'radiator',
   'desk', 'office_chair', 'crib', 'kitchen_sink', 'kitchen_island', 'fridge', 'stove', 'toilet', 'bathtub', 'shower', 'washbasin', 'washing_machine', 'piano', 'treadmill', 'boiler',
   'tv_wall', 'console_table', 'pouf', 'floor_lamp', 'picture', 'wall_shelf', 'wall_clock', 'aquarium', 'bunk_bed', 'dressing_table', 'blanket_box', 'dishwasher', 'oven_column', 'range_hood',
   'microwave', 'bar_stool', 'bidet', 'bath_cabinet', 'laundry_basket', 'coat_rack', 'shoe_cabinet', 'hall_bench', 'mirror', 'chandelier', 'pendant_light', 'jacuzzi', 'sauna_bench', 'sauna_stove', 'executive_desk', 'meeting_table', 'file_cabinet', 'printer_stand', 'safe', 'whiteboard',
@@ -96,7 +97,7 @@ test('3D: потолочные плинтусы — под потолком, в�
 
 test('3D: предметы интерьера — модель, значок на плане и описание для ИИ есть у каждого', () => {
   const plain = JSON.stringify(shape(buildItem(sample('box'), 0)));
-  for (const c of CATALOG.filter((x) => ['living', 'bedroom', 'kitchen', 'bath', 'hall', 'office', 'leisure'].includes(x.category))) {
+  for (const c of CATALOG.filter((x) => ['living', 'bedroom', 'kitchen', 'bath', 'hall', 'office', 'leisure', 'trade'].includes(x.category))) {
     assert.ok(hasSymbol(c.type), `${c.type}: нет значка`);
     assert.notEqual(JSON.stringify(shape(buildItem(sample(c.type), 0))), plain, `${c.type}: вместо модели — коробка`);
   }

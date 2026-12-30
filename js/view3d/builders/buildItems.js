@@ -18,6 +18,7 @@ import { INTERIOR, INTERIOR_KIND } from './itemsInterior.js';
 import { LEISURE, LEISURE_KIND } from './itemsLeisure.js';
 import { FURNITURE } from './itemsFurniture.js';
 import { HOME, HOME_KIND } from './itemsHome.js';
+import { TRADE } from './itemsTrade.js';
 import { ARCH } from './itemsArch.js';
 import { MONUMENT_ITEMS } from './itemsMonuments.js';
 import { YARD, YARD_KIND } from './itemsYard.js';
@@ -665,7 +666,7 @@ function vary(hex, seed) {
  * @returns {THREE.Group}
  */
 // навесы, козырьки, пергола, ограждения — виды одного предмета
-Object.assign(B, FURNITURE, OUTDOOR, INTERIOR, LEISURE, HOME, YARD, ARCH, MONUMENT_ITEMS);
+Object.assign(B, FURNITURE, OUTDOOR, INTERIOR, LEISURE, HOME, TRADE, YARD, ARCH, MONUMENT_ITEMS);
 Object.assign(ITEM_KIND, INTERIOR_KIND, LEISURE_KIND, HOME_KIND, YARD_KIND);
 
 /**
@@ -756,7 +757,7 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
   const add = (geom, color, opts = {}) => {
     if (!geom) return; // брус нулевой длины
     const kind = opts.paint ?? opts.kind ?? kindOf(color, item.color, item.type);
-    const key = opts.paint ? `paint|${opts.paint}` : opts.leaf ? `leaf|${parts.size}` : opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
+    const key = opts.material ? opts.material.uuid : opts.paint ? `paint|${opts.paint}` : opts.leaf ? `leaf|${parts.size}` : opts.glass ? 'glass' : opts.glow ? 'glow' : `${color || item.color}|${opts.opacity ?? 1}|${kind || ''}`;
     if (!parts.has(key)) parts.set(key, { geoms: [], tints: [], color: color || item.color, opts: { ...opts, kind } });
     parts.get(key).geoms.push(geom.col ? trisGeometry(geom) : geom);
     // набор треугольников (geometry/cityTris.js) приходит уже раскрашенным по вершинам
@@ -778,7 +779,9 @@ export function buildItem(item, baseY, elevation = item.elevation || 0, tilt = n
       alignPattern(g, grain);
     }
     if (p.opts.paint) paintVertices(g, p.tints);
-    const material = p.opts.paint === 'signal'
+    const material = p.opts.material
+      ? p.opts.material // готовый: вывеска с надписью (signText.js)
+      : p.opts.paint === 'signal'
       ? signalMat
       : p.opts.paint
       ? paintMat(mat('#ffffff', { roughness: k?.roughness, metalness: k?.metalness, map: k?.map }))

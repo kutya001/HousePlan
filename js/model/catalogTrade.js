@@ -330,7 +330,7 @@ export const SYMBOLS_TRADE = {
     const r = 0.1;
     const [iw, id] = [w - 2 * t - 0.3, d - 2 * t - 0.3];
     for (let i = 0; i < 14; i++) {
-      circle(ctx, (((i * 0.618) % 1) - 0.5) * iw, (((i * 0.382 + 0.1 * (i % 3)) % 1) - 0.5) * id, r);
+      circle(ctx, (((i * 0.7549 + 0.2) % 1) - 0.5) * iw, (((i * 0.5698 + 0.4) % 1) - 0.5) * id, r);
       ctx.stroke();
     }
   },
