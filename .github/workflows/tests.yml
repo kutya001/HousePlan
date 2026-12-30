@@ -17,7 +17,23 @@ jobs:
       - run: npm ci
       - name: Модульные тесты (геометрия, проверка, смета, обмен)
         run: npm test
+
+  # сквозные — четырьмя частями сразу: по очереди они не укладываются в отведённое время
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Браузер для сквозных тестов
         run: npx playwright install --with-deps chromium
       - name: Сквозные тесты в Chromium
-        run: npm run test:e2e
+        run: node --test --test-concurrency=1 --test-shard=${{ matrix.part }}/4 "test/e2e/*.test.mjs"
