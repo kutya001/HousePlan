@@ -1,9 +1,11 @@
 /**
- * Свойства архитектурных элементов и памятников: ордер, материал, форма, число колонн.
+ * Свойства архитектурных элементов и памятников (ордер, материал, форма, число колонн)
+ * и торгового оборудования (надпись на вывеске, что лежит на полках).
  * У строки каталога поле props — значения по умолчанию; предмет хранит только то, что поменяли.
  * По этому описанию строятся поля формы (schemas.js), обмен (exchange.js) и текст для ИИ (aiPrompt.js). Без DOM.
  */
 import { catalogItem } from './catalog.js';
+import { GOODS } from './catalogTrade.js';
 
 /** Материалы: цвет по умолчанию и вид поверхности (KINDS в buildItems.js). */
 export const ITEM_MATERIALS = {
@@ -33,8 +35,19 @@ const FIELDS = [
   ['count', 'Количество', 'number'],
   ['material', 'Материал', 'select'],
   ['extra', 'Дополнительно', 'check'],
+  ['goods', 'Товар', 'select'],
+  ['text', 'Надпись', 'text'],
 ];
 export const ITEM_PROP_KEYS = FIELDS.map(([k]) => k);
+
+/** Самая длинная надпись на вывеске, знаков. */
+export const TEXT_MAX = 40;
+
+/** Надпись без переводов строк, невидимых знаков и лишних пробелов, не длиннее TEXT_MAX. */
+export function cleanText(v) {
+  const s = typeof v === 'number' ? String(v) : typeof v === 'string' ? v : '';
+  return [...s.replace(/\s/gu, ' ').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/ +/g, ' ').trim()].slice(0, TEXT_MAX).join('').trim();
+}
 
 /** Есть ли у предмета такое свойство. */
 export const hasProp = (type, key) => catalogItem(type)?.props?.[key] !== undefined;
@@ -43,6 +56,7 @@ export const hasProp = (type, key) => catalogItem(type)?.props?.[key] !== undefi
 export function propOptions(type, key) {
   const c = catalogItem(type);
   if (key === 'order') return ORDERS;
+  if (key === 'goods') return GOODS;
   if (key === 'form') return c?.forms || {};
   if (key === 'material') return Object.fromEntries((c?.mats || Object.keys(ITEM_MATERIALS)).map((m) => [m, ITEM_MATERIALS[m].name]));
   return {};
@@ -52,6 +66,7 @@ export function propOptions(type, key) {
 function valid(type, key, v) {
   const kind = FIELDS.find(([k]) => k === key)?.[2];
   if (kind === 'check') return typeof v === 'boolean' ? v : undefined;
+  if (kind === 'text') return cleanText(v) || undefined; // пустая — надпись из каталога
   if (kind === 'number') {
     const [lo, hi] = catalogItem(type).range || [1, 20];
     const n = Math.round(Number(v));
@@ -116,7 +131,7 @@ export const propsKey = (it) => ITEM_PROP_KEYS.map((k) => it[k] ?? '').join(',')
 /** Поля формы свойств (одни на все предметы, видны нужные). */
 export const propFields = () =>
   FIELDS.map(([key, name, kind]) => ({
-    type: { select: 'select', check: 'checkbox', number: 'number' }[kind],
+    type: { select: 'select', check: 'checkbox', number: 'number', text: 'text' }[kind],
     label: (i) => catalogItem(i.type)?.labels?.[key] || name,
     unit: '',
     min: 1,
@@ -134,6 +149,7 @@ export function propsText(c) {
   if (!c.props) return '';
   const parts = Object.entries(c.props).map(([k, def]) => {
     const name = c.labels?.[k] ? ` (${c.labels[k].toLowerCase()})` : '';
+    if (k === 'text') return `text — надпись, до ${TEXT_MAX} знаков`;
     if (typeof def === 'boolean') return `${k}${name}: true/false`;
     if (typeof def === 'number') return `${k}${name}: ${(c.range || [1, 20]).join('…')}, обычно ${def}`;
     return `${k}: ${Object.keys(propOptions(c.type, k)).join(' | ')}`;

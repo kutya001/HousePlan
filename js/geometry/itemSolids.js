@@ -1,5 +1,5 @@
 /**
- * Твёрдые части архитектурных и городских предметов: призмы «многоугольник × высоты».
+ * Твёрдые части архитектурных, городских и торговых предметов: призмы «многоугольник × высоты».
  * По ним ходит манекен (CollisionWorld) и проверяется, что предмет ничего не загородил (validate).
  * Под аркой и портиком пусто — твёрдые только опоры; по дороге, тротуару и ступеням ходят (walk).
  */
@@ -7,9 +7,12 @@ import { circlePolygon, rectCorners, toWorld } from '../core/geometry.js';
 import { catalogItem } from '../model/catalog.js';
 import { itemProp } from '../model/itemProps.js';
 import { archSpans, bayPlan, colonnadeRadius, colonnadeSpots, porticoRadius } from '../model/catalogArch.js';
+import { PIT_RIM, TRAMPOLINE_TOP, TURNSTILE_POST } from '../model/catalogTrade.js';
 import { ROAD, crossPlan, triumphPiers } from '../model/catalogMonuments.js';
 
 const ARCHES = new Set(['arch_arch', 'arch_arcade', 'arch_iwan']);
+/** Торговля: сквозь турникет и в примерочную проходят, у остального твёрд весь прямоугольник. */
+const TRADE = new Set(['turnstile', 'fitting_room', 'ball_pit', 'trampoline_park', 'mall_planter']);
 /** Предметы круглой формы: твёрдое — вписанный круг, а не углы прямоугольника. */
 const ROUND = new Set([
   'arch_column',
@@ -32,7 +35,7 @@ const ROUND = new Set([
  */
 export function itemSolids(it, foot = 0) {
   const c = catalogItem(it.type);
-  if (c?.category !== 'arch' && c?.category !== 'monument') return null;
+  if (c?.category !== 'arch' && c?.category !== 'monument' && !TRADE.has(it.type)) return null;
   const { w, d, h } = it;
   const prop = (key) => itemProp(it, key);
   const out = [];
@@ -67,6 +70,29 @@ export function itemSolids(it, foot = 0) {
     return out;
   }
   switch (it.type) {
+    case 'turnstile':
+      for (const s of [-1, 1]) rect(s * (w / 2 - TURNSTILE_POST / 2), 0, TURNSTILE_POST, d, 0, h);
+      return out;
+    case 'fitting_room':
+      rect(0, -d / 2 + 0.03, w, 0.06, 0, h);
+      for (const s of [-1, 1]) rect(s * (w / 2 - 0.02), 0, 0.04, d, 0, h);
+      return out;
+    case 'ball_pit':
+      for (const s of [-1, 1]) {
+        rect(s * (w / 2 - PIT_RIM / 2), 0, PIT_RIM, d, 0, h * 0.8);
+        rect(0, s * (d / 2 - PIT_RIM / 2), w - 2 * PIT_RIM, PIT_RIM, 0, h * 0.8);
+      }
+      return out;
+    case 'trampoline_park':
+      rect(0, 0, w, d, 0, Math.min(h, TRAMPOLINE_TOP));
+      rect(0, -d / 2 + 0.12, w, 0.24, 0, h);
+      return out;
+    case 'mall_planter': {
+      const oval = (k) => Array.from({ length: 16 }, (_, i) => [(Math.cos((i / 8) * Math.PI) * w * k) / 2, (Math.sin((i / 8) * Math.PI) * d * k) / 2]);
+      shape(oval(1), 0, h * 0.3);
+      shape(oval(0.68), 0, h);
+      return out;
+    }
     case 'arch_colonnade': {
       const r = colonnadeRadius(it, prop('form'));
       for (const p of colonnadeSpots(w, d, prop('form'), prop('count'), r * 1.16)) round(p.x, p.y, r, 0, h);

@@ -33,6 +33,19 @@ const SIT = {
   bed_double: { h: null, z: 'foot', inset: 0.35 },
   bed_single: { h: null, z: 'foot', inset: 0.35 },
   bathtub: { h: null, z: 'edge', inset: 0.4 },
+  // несколько мест: доли ширины, отступ по глубине от края (или от центра) и куда смотрит сидящий
+  food_table: { h: 0.45, spots: (w, d) => [-1, 1].flatMap((sx) => [-1, 1].map((sy) => ({ x: sx * w * 0.25, y: sy * (d / 2 - 0.24), dir: { x: 0, y: -sy } }))) },
+  cinema_seats: { h: 0.45, spots: (w) => seatRow(w).map((x) => ({ x, y: 0.05, dir: { x: 0, y: 1 } })) },
+  mall_planter: {
+    h: 0.45,
+    spots: (w, d) => Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4).map((a) => ({ x: Math.cos(a) * w * 0.42, y: Math.sin(a) * d * 0.42, dir: { x: Math.cos(a), y: Math.sin(a) } })),
+  },
+};
+
+/** Середины кресел ряда шириной w. */
+const seatRow = (w) => {
+  const n = Math.max(1, Math.round(w / 0.6));
+  return Array.from({ length: n }, (_, i) => -w / 2 + (w / n) * (i + 0.5));
 };
 
 // along — вдоль какой оси лежит тело: 'y' (кровать) или 'x' (диван)
@@ -85,6 +98,11 @@ export function findSpot(items, p, kind = 'sit', maxDist = 0.9, reachable = null
 
 function sitSpot(it, def, p) {
   const l = toLocal(p, it.x, it.y, it.rotation || 0);
+  if (def.spots) {
+    const far = (s) => Math.hypot(s.x - l.x, s.y - l.y);
+    const s = def.spots(it.w, it.d).reduce((a, b) => (far(b) < far(a) ? b : a));
+    return { point: toWorld(s, it.x, it.y, it.rotation || 0), yaw: yawOf(it, s.dir), height: def.h };
+  }
   const half = it.w / 2 - (def.inset ?? 0);
   const lx = half > 0 ? clamp(l.x, -half, half) : 0;
   let ly = def.z;

@@ -4,6 +4,7 @@
  * центр в (0,0), ширина по X, глубина по Y, «спинка» — сторона −Y.
  */
 import { SYMBOLS_HOME } from '../../model/catalogHome.js';
+import { SYMBOLS_TRADE } from '../../model/catalogTrade.js';
 import { SYMBOLS_YARD } from '../../model/catalogYard.js';
 import { SYMBOLS_TOWER } from '../../model/catalogTower.js';
 import { SYMBOLS_ARCH } from '../../model/catalogArch.js';
@@ -1049,7 +1050,7 @@ Object.assign(SYMBOLS, {
   },
 });
 
-Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD, SYMBOLS_TOWER, SYMBOLS_ARCH, SYMBOLS_MONUMENTS);
+Object.assign(SYMBOLS, SYMBOLS_HOME, SYMBOLS_YARD, SYMBOLS_TOWER, SYMBOLS_TRADE, SYMBOLS_ARCH, SYMBOLS_MONUMENTS);
 
 function bed(ctx, w, d, pillows) {
   ctx.beginPath();

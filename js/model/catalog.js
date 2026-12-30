@@ -12,6 +12,7 @@
 import { CATALOG_HOME } from './catalogHome.js';
 import { CATALOG_YARD } from './catalogYard.js';
 import { CATALOG_TOWER } from './catalogTower.js';
+import { CATALOG_TRADE } from './catalogTrade.js';
 import { CATALOG_ARCH } from './catalogArch.js';
 import { CATALOG_MONUMENTS } from './catalogMonuments.js';
 
@@ -23,6 +24,7 @@ export const CATEGORIES = [
   { id: 'hall', name: 'Прихожая' },
   { id: 'office', name: 'Кабинет' },
   { id: 'leisure', name: 'Спорт и досуг' },
+  { id: 'trade', name: 'Торговля и офис' },
   { id: 'other', name: 'Разное' },
   { id: 'structure', name: 'Конструкции' },
   { id: 'arch', name: 'Архитектура' },
@@ -191,6 +193,7 @@ export const CATALOG = [
   ...CATALOG_HOME,
   ...CATALOG_YARD,
   ...CATALOG_TOWER,
+  ...CATALOG_TRADE,
   ...CATALOG_ARCH,
   ...CATALOG_MONUMENTS,
 ];
