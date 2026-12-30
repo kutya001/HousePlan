@@ -513,6 +513,7 @@ js/
                         (itemsFurniture.js), техника, санузел, прихожая, свет и предметы на стенах (itemsInterior.js),
                         посуда, книги, вазы на столах и полках (itemsDecor.js), заготовки деталей (itemParts.js),
                         участок, навесы и ограждения (itemsOutdoor.js), лифт (buildLift.js, табло — liftSign.js), эскалатор (buildEscalator.js), витраж (curtainWall.js),
+                        торговля и офис (itemsTrade.js, товар на полках — tradeGoods.js),
                         архитектура (itemsArch.js), памятники и город (itemsMonuments.js)
     motion.js           то, что движется само: ступени эскалаторов и кабины лифтов, без пересборки сцены
     storeyCopies.js     типовой этаж: «настоящий» — на месте активного повтора, остальные — копии (InstancedMesh)
@@ -522,6 +523,7 @@ js/
     Ruler3D.js          рулетка в 3D
     photoMaterial.js    материал three из своего фото
                         установка предмета из каталога перед манекеном
+    signText.js         надписи на вывесках: картинка по паре «текст + цвет», общая и с ограничением памяти
     thumbnails.js       объёмные картинки предметов для каталога и свойств (ui/itemThumb.js)
     sky.js              купол неба и карта окружения для отражений
     postfx.js           обработка кадра на ПК: затенение в углах (GTAO), свечение (bloom),
@@ -714,7 +716,7 @@ CLAUDE.md               заметки для Claude Code: стек, коман�
 
 ### Как расширять
 
-- **Новый предмет мебели:** строка в `model/catalog.js`, значок плана в `editor/render/symbols2d.js`, модель в `view3d/builders/itemsFurniture.js`, `itemsInterior.js`, `itemsHome.js`, `itemsTrade.js` или `itemsYard.js` (по ключу `type`; без неё используется простой блок). Заготовки — `panelFront`, `puff`, `shell`, `sheet` в `itemParts.js`; мелочи на полках (`itemsDecor.js`) красятся по вершинам через `opts.paint`, чтобы книги и банки всех цветов были одной сеткой. Флаг `decor` — висит на стене и не мешает пройти; `lampAt` — на какой доле высоты горит лампа. Инженерия — с полем `layer`, значок в `symbolsMep.js`, флаги `marker` (значок постоянного размера), `ceiling` (под потолком), `lamp` (светит вечером).
+- **Новый предмет мебели:** строка в `model/catalog.js`, значок плана в `editor/render/symbols2d.js`, модель в `view3d/builders/itemsFurniture.js`, `itemsInterior.js`, `itemsHome.js`, `itemsTrade.js` или `itemsYard.js` (по ключу `type`; без неё используется простой блок). Заготовки — `panelFront`, `puff`, `shell`, `sheet` в `itemParts.js`; мелочи на полках (`itemsDecor.js`) красятся по вершинам через `opts.paint`, чтобы книги и банки всех цветов были одной сеткой. Свои поля предмета (`props` в каталоге: форма, материал, товар `goods`, надпись `text`) описывает `itemProps.js` — форма свойств, проверка, обмен и текст для ИИ получаются сами. Новый вид товара — строка в `GOODS` (`catalogTrade.js`) и ряд полки в `ROWS` (`builders/tradeGoods.js`). Флаг `decor` — висит на стене и не мешает пройти; `lampAt` — на какой доле высоты горит лампа. Инженерия — с полем `layer`, значок в `symbolsMep.js`, флаги `marker` (значок постоянного размера), `ceiling` (под потолком), `lamp` (светит вечером).
 - **Новый элемент архитектуры или памятник:** строка в `catalogArch.js` / `catalogMonuments.js` (`props`, `forms`, `mats`, `sizes`), там же цена и знак; модель в `itemsArch.js` / `itemsMonuments.js`, тело в `itemSolids.js`. Признаки: `onTop` — стоит на крыше, `toGround` — до земли, `bearing` — несёт перекрытие, `walk` — по нему ходят. Габариты и двойные грани проверит `arch.test.mjs`.
 - **Новая форма дома:** запись в `SHAPES` и контур в `geometry/shapeOutline.js`.
 - **Новый вид лифта:** `LIFT_KINDS` в `geometry/lift.js` и модель в `buildLift.js`. То, что движется само, помечается в `userData` и двигается в `view3d/motion.js`; в общую сетку (`batcher.js`) оно попадать не должно.
