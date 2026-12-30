@@ -17,6 +17,7 @@ import { computeWallGeometry } from '../../geometry/wallGeometry.js';
 import { projectOnSegment, polygonSignedArea, polygonLabelPoint } from '../../core/geometry.js';
 import { stairsUnder } from '../../geometry/stairHoles.js';
 import { cutPolygon } from '../../geometry/polygonCut.js';
+import { deckAt, openSlabs } from '../../geometry/openSlabs.js';
 import { floorAt, floorCutter, floorGuards, skylightHoles } from '../../geometry/floorHoles.js';
 import { isEscalator } from '../../geometry/escalator.js';
 import { buildEscalator } from './buildEscalator.js';
@@ -100,12 +101,11 @@ export function buildTopCeilings(project) {
     const geos = [];
     const lights = skylightHoles(project, level.id);
     for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
-      // над комнатой есть пол этажа выше — его перекрытие и есть потолок
-      const c = room.points.reduce((a, p) => ({ x: a.x + p.x / room.points.length, y: a.y + p.y / room.points.length }), { x: 0, y: 0 });
-      if (upperRooms.some((u) => pointInPolygon(c, u.points))) continue;
       // открытая часть крыши-террасы — под небом: потолок только там, где над ней крыша
       for (const part of roomUnderRoof(project, room).parts) {
-        for (const p of lights.length ? cutPolygon(part, lights) : [{ outer: part, holes: [] }]) {
+        // под полом этажа выше его перекрытие и есть потолок
+        const cuts = [...lights, ...upperRooms.map((u) => u.points)];
+        for (const p of cuts.length ? cutPolygon(part, cuts) : [{ outer: part, holes: [] }]) {
           const g = extrudePolygon(p.outer, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01, p.holes);
           if (g) geos.push(g);
         }
@@ -178,7 +178,8 @@ export function buildCornices(project, level, base) {
   const holes = voidCut(project, project.levels[project.levels.indexOf(level) + 1]);
   const next = project.levels[project.levels.indexOf(level) + 1];
   const upper = next ? project.rooms.filter((r) => r.levelId === next.id) : [];
-  const covered = (room) => roomUnderRoof(project, room).share === 1 || upper.some((u) => pointInPolygon(polygonLabelPoint(room.points), u.points));
+  const slabs = next ? openSlabs(project, next.id) : null;
+  const covered = (room) => deckAt(slabs, polygonLabelPoint(room.points)) || roomUnderRoof(project, room).share === 1 || upper.some((u) => pointInPolygon(polygonLabelPoint(room.points), u.points));
   const rooms = project.rooms.filter((r) => r.levelId === level.id && covered(r));
   if (isAttic(level) || !rooms.length) return null;
   const top = level.height; // до низа перекрытия

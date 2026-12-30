@@ -58,7 +58,7 @@ export function pushGroup(out, bins, index, isRoof) {
  */
 export function facadeEdges(project, level) {
   const walls = project.walls.filter((w) => w.levelId === level.id);
-  const fps = levelFootprints(walls);
+  const fps = levelFootprints(walls, { rooms: project.rooms.filter((r) => r.levelId === level.id) });
   if (!fps.length) return [];
   const geoms = computeWallGeometry(walls);
   const sides = wallSides(project, level.id, geoms);

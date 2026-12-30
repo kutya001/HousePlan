@@ -1,4 +1,5 @@
 /** Этажи: переключение, добавление (этаж, мансарда, цокольный, подвал), удаление. */
+import { openFloorsDialog } from './MassingDialogs.js';
 import { h, icon, clear } from './dom.js';
 import { levelElevation, kneeWall, repeatOf, storeyNumber } from '../model/project.js';
 import { fmtLenShort, fmtElev } from '../core/format.js';
@@ -12,6 +13,7 @@ export function levelAddItems(app) {
     ['Типовой этаж', 'рисуете один раз — повторяется по высоте', () => c.addTypicalLevel()],
     ...(repeatOf(app.project, app.state.level) > 1 ? [['Отделить верхний из типовых', 'чтобы изменить только его', () => c.detachTopStorey(app.state.activeLevelId)]] : []),
     ['Пустой этаж', '', () => c.addLevel('empty')],
+    ['Форма этажей', 'уступы, нависание, сдвиг и поворот', () => openFloorsDialog(app)],
     null,
     ['Мансарда', 'стены до скатов крыши', () => c.addAttic()],
     ['Цокольный этаж', 'наполовину в земле, с окнами', () => c.addBasement(true)],

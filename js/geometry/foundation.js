@@ -3,8 +3,8 @@
  * Одни и те же данные — для 3D (view3d/builders/buildFoundation.js) и сметы.
  */
 import { computeWallGeometry } from './wallGeometry.js';
-import { levelFootprints } from './roomDetect.js';
-import { insetPolygon, isSimplePolygon, polygonArea } from '../core/geometry.js';
+import { levelFootprints, levelYards } from './roomDetect.js';
+import { insetPolygon, isSimplePolygon, pointInPolygon, polygonArea } from '../core/geometry.js';
 import { isBearing } from '../model/wallTypes.js';
 import { groundLevel, isBasement, levelElevation } from '../model/project.js';
 import { foundationOf, PILE_STEP } from '../model/foundation.js';
@@ -48,7 +48,7 @@ export function foundationParts(project) {
   const list = [...geoms.values()];
   const ext = list.filter((g) => g.wall.kind === 'exterior');
   const bearing = list.filter((g) => isBearing(g.wall));
-  const footprints = levelFootprints(walls);
+  const footprints = levelFootprints(walls, { rooms: project.rooms.filter((r) => r.levelId === level.id) });
   const out = {
     type: f.type,
     base,
@@ -86,14 +86,22 @@ export function blindArea(project) {
   const { blind } = foundationOf(project);
   const out = { rings: [], area: 0, width: blind };
   if (blind < 0.05) return out;
-  const pick = (lvl) => (lvl ? levelFootprints(project.walls.filter((w) => w.levelId === lvl.id)) : []);
-  let fps = pick(groundLevel(project));
+  const pick = (lvl) => (lvl ? levelFootprints(project.walls.filter((w) => w.levelId === lvl.id), { rooms: project.rooms.filter((r) => r.levelId === lvl.id) }) : []);
+  const level = groundLevel(project);
+  let fps = pick(level);
   if (!fps.length) fps = pick(project.levels[0]);
   for (const fp of fps) {
     const outer = grow(fp, blind);
     if (outer === fp) continue;
     out.rings.push({ outer, hole: fp });
     out.area += polygonArea(outer) - polygonArea(fp);
+  }
+  // во внутреннем дворе — такая же полоса вдоль стен
+  for (const { open } of level ? levelYards(project, level.id) : []) {
+    const hole = insetPolygon(open, open.map(() => blind));
+    if (!isSimplePolygon(hole) || polygonArea(hole) > polygonArea(open) || !hole.every((p) => pointInPolygon(p, open))) continue;
+    out.rings.push({ outer: open, hole });
+    out.area += polygonArea(open) - polygonArea(hole);
   }
   return out;
 }

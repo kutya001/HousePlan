@@ -6,7 +6,7 @@
 import { ITEM_PRICES, pricedItem } from './itemPrices.js';
 import { roomSunHours, SUN_DAYS } from '../geometry/roomSun.js';
 import { computeWallGeometry, pointOnWall } from '../geometry/wallGeometry.js';
-import { levelFootprints, roomNetArea } from '../geometry/roomDetect.js';
+import { levelFootprints, levelYards, roomNetArea } from '../geometry/roomDetect.js';
 import { roofPlanes, roofOutline } from '../geometry/roofGeometry.js';
 import { roofGutters } from '../geometry/roofGutters.js';
 import { foundationParts, blindArea } from '../geometry/foundation.js';
@@ -20,7 +20,10 @@ import { floorGuards, floorShare } from '../geometry/floorHoles.js';
 import { isEscalator } from '../geometry/escalator.js';
 import { isGlassLift, isLift, liftKind } from '../geometry/lift.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
-import { polygonArea, bboxOf, dist } from '../core/geometry.js';
+import { openSlabs } from '../geometry/openSlabs.js';
+import { roofYards } from '../geometry/roofClip.js';
+import { terraceRail } from './railings.js';
+import { polygonArea, bboxOf, dist, pointInPolygon } from '../core/geometry.js';
 import { catalogItem, CATALOG } from './catalog.js';
 import { FLOOR_MATERIALS, ZONE_MATERIALS, STAIR_SHAPES, OPENING_STYLES } from './defaults.js';
 import { groundLevel, isAttic, isBasement, isRoofTerrace, levelElevation, levelTop, repeatOf, voidsOf, wallHeight, SITE_LEVEL } from './project.js';
@@ -105,6 +108,9 @@ export const PRICE_DEFAULTS = {
   parapet: 2600,
   chimney: 9000,
   roof_window: 38000,
+  terrace_deck: 5200,
+  terrace_rail: 9500,
+  soffit: 3400,
   facade: 1600,
   facade_paint: 600,
   facade_brick: 3200,
@@ -203,6 +209,7 @@ export function roofCoverArea(project) {
   const roofs = project.roofs;
   if (!roofs.length) return 0;
   const rps = roofs.map((r) => ({ r, rp: roofPlanes(r, levelTop(project, r.levelId)) }));
+  const yards = new Map(roofs.map((r) => [r, roofYards(project, r)]));
   const pts = [];
   for (const r of roofs) pts.push(...roofOutline(r));
   const bb = bboxOf(pts);
@@ -212,8 +219,9 @@ export function roofCoverArea(project) {
     for (let y = bb.minY + step / 2; y < bb.maxY; y += step) {
       const p = { x, y };
       let best = null;
-      for (const { rp } of rps) {
+      for (const { r, rp } of rps) {
         if (!rp.contains(p)) continue;
+        if (yards.get(r).some((y) => pointInPolygon(p, y))) continue; // над двором кровли нет
         let low = null;
         for (const pl of rp.planes) {
           const h = pl.a * x + pl.b * y + pl.c;
@@ -363,7 +371,7 @@ export function computeEstimate(project) {
   const times = repeats(project);
   const voidArea = (lid) => voidsOf(project, lid).reduce((s, v) => s + polygonArea(v.points), 0);
   const count = (list) => list.reduce((n, e) => n + times(e.levelId), 0);
-  const footprintArea = (lid) => levelFootprints(project.walls.filter((w) => w.levelId === lid)).reduce((s, p) => s + polygonArea(p), 0);
+  const footprintArea = (lid) => levelFootprints(project.walls.filter((w) => w.levelId === lid)).reduce((s, p) => s + polygonArea(p), 0) - levelYards(project, lid).reduce((s, y) => s + polygonArea(y.open), 0);
 
   // ── Фундамент ──
   const fnd = sec('Фундамент и земляные работы');
@@ -469,12 +477,21 @@ export function computeEstimate(project) {
 
   // ── Перекрытия и полы ──
   const fl = sec('Перекрытия и полы');
-  let slab = 0;
+  let [slab, decks, deckRails, soffits] = [0, 0, 0, 0]; // открытые террасы уступов и низ нависающих этажей
   levels.forEach((level, i) => {
-    if (i > 0) slab += Math.max(0, footprintArea(levels[i - 1].id) - voidArea(level.id)) * (level.slab ?? 0.25);
+    if (i > 0) {
+      const edges = openSlabs(project, level.id);
+      slab += Math.max(0, footprintArea(levels[i - 1].id) + (edges?.over || 0) - voidArea(level.id)) * (level.slab ?? 0.25);
+      decks += edges?.area || 0;
+      deckRails += terraceRail(level) === 'none' || !edges ? 0 : edges.rails.reduce((s, l) => s + l.slice(1).reduce((q, p, k) => q + dist(p, l[k]), 0), 0);
+      soffits += edges?.over || 0;
+    }
     if (times(level.id) > 1) slab += (times(level.id) - 1) * Math.max(0, footprintArea(level.id) - voidArea(level.id)) * (level.slab ?? 0.25);
   });
   row(fl, 'slab', 'Монолитные перекрытия (бетон и арматура)', slab, 'м³');
+  row(fl, 'terrace_deck', 'Террасы на уступах: гидроизоляция, утепление, плитка', decks, 'м²');
+  row(fl, 'terrace_rail', 'Ограждение террас на уступах', deckRails, 'м');
+  row(fl, 'soffit', 'Низ нависающих этажей: утепление и подшивка', soffits, 'м²');
   if (!isBasement(lowest)) row(fl, 'ground_slab', 'Пол по грунту: подготовка и плита 15 см', footprintArea(lowest.id) * 0.15, 'м³');
   const rooms = roomSchedule(project);
   const byFloor = {};

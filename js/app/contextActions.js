@@ -1,6 +1,7 @@
 /**
  * Пункты контекстного меню для объекта под курсором (ПКМ или долгое нажатие).
  */
+import { openCornersDialog, openFloorsDialog } from '../ui/MassingDialogs.js';
 import { getEntity, KIND_LABEL, openingsOfWall, levelAbove, SITE_LEVEL } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
 import { OPENING_KINDS } from '../model/defaults.js';
@@ -62,6 +63,8 @@ export function buildContextItems(app, { hit, world }) {
       { label: 'Показать весь дом', icon: 'fit', kbd: 'Home', onClick: () => app.editor.fitToContent() },
       { label: 'Новая стена отсюда', icon: 'wall', onClick: () => app.editor.setTool('wall') },
       app.project.walls.length ? { label: 'Сетка колонн и балок…', icon: 'grid', onClick: () => openGridDialog(app) } : null,
+      app.project.walls.length ? { label: 'Форма этажей: уступы, поворот…', icon: 'layers', onClick: () => openFloorsDialog(app) } : null,
+      app.project.walls.length ? { label: 'Скруглить углы здания…', icon: 'arch', onClick: () => openCornersDialog(app) } : null,
       walkHere,
       spawnHere,
     ];

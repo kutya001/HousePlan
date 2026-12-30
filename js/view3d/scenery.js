@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { bboxOf, pointInPolygon, distToPolygonEdges, polygonSignedArea } from '../core/geometry.js';
 import { SITE_LEVEL, groundLevel } from '../model/project.js';
 import { catalogItem } from '../model/catalog.js';
-import { levelFootprints } from '../geometry/roomDetect.js';
+import { levelFootprints, levelYards } from '../geometry/roomDetect.js';
 import { excavationOutlines } from '../geometry/excavation.js';
 import { foundationOf } from '../model/foundation.js';
 import { TEX } from './materials.js';
@@ -39,6 +39,7 @@ function lawnTest(project) {
   const ground = groundLevel(project);
   const fps = [];
   for (const lvl of new Set([project.levels[0], ground])) if (lvl) fps.push(...levelFootprints(project.walls.filter((w) => w.levelId === lvl.id)));
+  const yards = ground ? levelYards(project, ground.id).map((y) => y.open) : []; // во дворе трава растёт
   fps.push(...excavationOutlines(project));
   const pad = (foundationOf(project).blind || 0) + 0.15;
   const houses = fps.map((poly) => ({ poly, bb: bboxOf(poly) }));
@@ -49,7 +50,7 @@ function lawnTest(project) {
   return (p) => {
     if (!pointInPolygon(p, b) || distToPolygonEdges(p, b) < 0.12) return false;
     if (zones.some((z) => inBox(p, z.bb, 0.05) && (pointInPolygon(p, z.poly) || distToPolygonEdges(p, z.poly) < 0.05))) return false;
-    if (houses.some((h) => inBox(p, h.bb, pad) && (pointInPolygon(p, h.poly) || distToPolygonEdges(p, h.poly) < pad))) return false;
+    if (!yards.some((y) => pointInPolygon(p, y) && distToPolygonEdges(p, y) > pad) && houses.some((h) => inBox(p, h.bb, pad) && (pointInPolygon(p, h.poly) || distToPolygonEdges(p, h.poly) < pad))) return false;
     return !items.some((it) => Math.hypot(p.x - it.x, p.y - it.y) < it.r);
   };
 }

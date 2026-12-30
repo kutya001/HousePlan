@@ -12,7 +12,8 @@
  */
 import { computeWallGeometry, wallPieces3D, clipWallRange, pointOnWall } from '../geometry/wallGeometry.js';
 import { stairLayout } from '../geometry/stairGeometry.js';
-import { levelFootprints } from '../geometry/roomDetect.js';
+import { levelFootprints, levelYards } from '../geometry/roomDetect.js';
+import { deckAt, openSlabs } from '../geometry/openSlabs.js';
 import { porchSteps, outsideSide } from '../geometry/porch.js';
 import { cellarEntries } from '../geometry/cellarEntry.js';
 import { rectCorners, circlePolygon, pointInPolygon, polygonArea, polygonSignedArea, clipPolygonHalfPlane, bboxOf, dist, add, mul, segmentIntersect, projectOnSegment, polygonLabelPoint, distToPolygonEdges } from '../core/geometry.js';
@@ -289,11 +290,13 @@ export function checkProject(project) {
         fix: { label: 'Найти комнаты', kind: 'autoRooms', levelId: lid },
       });
     } else if (rooms.length) {
+      const slabs = items.length ? openSlabs(project, lid) : null;
       for (const it of items) {
         const sh = shapes.get(it.id);
         const c = { x: it.x, y: it.y };
         if (rooms.some((r) => pointInPolygon(c, r.points))) continue;
         if (catalogItem(it.type)?.skylight) continue; // фонарь — на кровле
+        if (deckAt(slabs, c)) continue; // на террасе уступа
         if (isAttached(it)) continue; // балкон и козырёк и должны быть снаружи
         if (stairs.some((st) => pointInPolygon(c, st.outline))) continue;
         const outdoor = !!catalogItem(it.type)?.outdoor;
@@ -886,9 +889,12 @@ function checkBuildings(project, lid, push) {
   const walls = project.walls.filter((w) => w.levelId === lid);
   if (walls.length < 6) return;
   // ядро с лифтами посреди открытого этажа — не постройка: наружных стен у него нет
-  const groups = wallGroups(walls).filter((g) => g.some((w) => w.kind === 'exterior'));
+  const yards = levelYards(project, lid).map((y) => y.axis);
+  // стены внутреннего двора стоят внутри дома отдельным кольцом — это тоже не вторая постройка
+  const inYard = (g) => yards.some((y) => g.every((w) => distToPolygonEdges({ x: (w.x1 + w.x2) / 2, y: (w.y1 + w.y2) / 2 }, y) < 0.05));
+  const groups = wallGroups(walls).filter((g) => g.some((w) => w.kind === 'exterior') && !inYard(g));
   if (groups.length < 2) return;
-  const fps = groups.map((g) => ({ walls: g, fps: levelFootprints(g) })).filter((g) => g.fps.length);
+  const fps = groups.map((g) => ({ walls: g, fps: levelFootprints(g, { rooms: project.rooms.filter((r) => r.levelId === lid) }) })).filter((g) => g.fps.length);
   for (let i = 0; i < fps.length; i++) {
     for (let j = i + 1; j < fps.length; j++) {
       for (const A of fps[i].fps) {
@@ -969,8 +975,10 @@ function checkSite(project, ground, geomsOf, push) {
   }
   const porches = [...byDoor.values()].map((d) => ({ poly: ccw(hull(d.pts)), n: d.n }));
   const boundary = project.site?.boundary;
+  const yards = levelYards(project, ground.id).map((y) => y.open);
   for (const it of items) {
     if (isSoft(it)) continue;
+    if (yards.some((y) => shapes.get(it.id).outline.every((p) => pointInPolygon(p, y)))) continue; // стоит во внутреннем дворе
     const sh = shapes.get(it.id);
     const probe = sh.container ? [ccw(sh.outline)] : sh.parts.map(ccw);
     let inHouse = null;

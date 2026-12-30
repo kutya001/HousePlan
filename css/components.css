@@ -2536,6 +2536,37 @@ body.has-selection .walk-keys {
   height: 150px;
   color: var(--accent-ink);
 }
+/* «Форма этажей» и «Углы здания» */
+.shape-pic-tall {
+  height: 210px;
+}
+.mass-table {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 2px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.mass-table > :nth-child(3n) {
+  text-align: right;
+}
+.mass-warn {
+  color: var(--danger);
+}
+.mass-corner {
+  cursor: pointer;
+  outline: none; /* рамка считалась бы в метрах чертежа и закрыла бы его */
+}
+.mass-corner:focus-visible .mass-dot {
+  stroke: var(--danger);
+}
+.mass-dot {
+  fill: var(--surface);
+  stroke: currentColor;
+}
+.mass-corner[aria-checked='true'] .mass-dot {
+  fill: currentColor;
+}
 .shape-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr) auto;

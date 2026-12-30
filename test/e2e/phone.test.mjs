@@ -165,6 +165,30 @@ test('меню ☰: до последнего пункта можно долис
   await page.evaluate(() => houseplan.state.clearSelection());
 });
 
+test('форма этажей на телефоне: окно помещается, «Поворот» меняет этаж; «Контур» есть в лотке', async () => {
+  await page.evaluate(() => {
+    houseplan.setViewMode('plan');
+    if (houseplan.project.levels.length < 2) houseplan.commands.addLevel('exterior');
+  });
+  await page.locator('.bottombar button', { hasText: 'Стены' }).tap();
+  await page.locator('.tool-tray button', { hasText: 'Контур' }).tap();
+  assert.equal(await page.evaluate(() => houseplan.state.toolId), 'outline');
+  await page.evaluate(async () => {
+    houseplan.editor.setTool('select');
+    (await import('./js/ui/MassingDialogs.js')).openFloorsDialog(houseplan);
+  });
+  await page.locator('.modal').getByRole('button', { name: 'Поворот', exact: true }).tap();
+  const box = await page.evaluate(() => {
+    const m = document.querySelector('.modal').getBoundingClientRect();
+    return { left: m.left, right: m.right, wide: document.querySelector('.modal-body').scrollWidth - document.querySelector('.modal-body').clientWidth };
+  });
+  assert.ok(box.left >= 0 && box.right <= 390 && box.wide <= 0, JSON.stringify(box));
+  const was = await page.evaluate(() => houseplan.project.walls.map((w) => w.x1).join());
+  await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).tap();
+  assert.notEqual(await page.evaluate(() => houseplan.project.walls.map((w) => w.x1).join()), was);
+  await page.evaluate(() => houseplan.commands.undo());
+});
+
 test('в 3D своя нижняя панель: «Вид» переключает разрез, карточка предмета одна', async () => {
   await page.evaluate(() => houseplan.setViewMode('3d'));
   await page.waitForFunction(() => houseplan.view3d?.root);

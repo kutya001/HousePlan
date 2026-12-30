@@ -5,7 +5,7 @@
  * оказывается под кровлей главного объёма. Контур не из прямых углов (круг, восьмиугольник,
  * скос, эркер) — крыша, обрезанная по самому контуру.
  */
-import { levelFootprints } from './roomDetect.js';
+import { levelFootprints, levelYards } from './roomDetect.js';
 import { toLocal, toWorld, pointInPolygon, simplifyPolygon, bboxOf, DEG } from '../core/geometry.js';
 import { MAX_CONTOUR } from './roofGeometry.js';
 
@@ -22,19 +22,19 @@ function mainAngle(walls) {
 }
 
 /** Сетка ячеек по координатам вершин (контур в осях дома). */
-function cellGrid(polys) {
+function cellGrid(polys, yards = []) {
   const uniq = (arr) => {
     const s = [...arr].sort((a, b) => a - b);
     return s.filter((v, i) => i === 0 || v - s[i - 1] > 0.02);
   };
-  const xs = uniq(polys.flat().map((p) => p.x));
-  const ys = uniq(polys.flat().map((p) => p.y));
+  const xs = uniq([...polys, ...yards].flat().map((p) => p.x));
+  const ys = uniq([...polys, ...yards].flat().map((p) => p.y));
   const filled = [];
   for (let i = 0; i < xs.length - 1; i++) {
     filled.push([]);
     for (let j = 0; j < ys.length - 1; j++) {
       const c = { x: (xs[i] + xs[i + 1]) / 2, y: (ys[j] + ys[j + 1]) / 2 };
-      filled[i].push(polys.some((poly) => pointInPolygon(c, poly)));
+      filled[i].push(polys.some((poly) => pointInPolygon(c, poly)) && !yards.some((y) => pointInPolygon(c, y)));
     }
   }
   return { xs, ys, filled };
@@ -116,16 +116,19 @@ function shapeWings(rects) {
 /**
  * Прямоугольники крыш по контуру наружных стен этажа.
  * @param flat — крыша плоская: Г- и П-образный дом накрывает одна, по контуру, а не несколько внахлёст
- * @returns {Array<{x, y, w, d, rotation, contour?}>} w — вдоль конька; contour — см. roofGeometry.js
+ * @returns {Array<{x, y, w, d, rotation, contour?, flat?}>} w — вдоль конька; contour — см. roofGeometry.js;
+ *   flat — вокруг двора не из прямых углов возможна только плоская крыша
  */
 export function autoRoofRects(project, levelId, { flat = false } = {}) {
   const ext = project.walls.filter((w) => w.levelId === levelId && w.kind === 'exterior');
   const walls = ext.length ? ext : project.walls.filter((w) => w.levelId === levelId);
   if (!walls.length) return [];
   const rot = mainAngle(walls);
-  const polys = levelFootprints(walls).map((poly) => poly.map((p) => toLocal(p, 0, 0, rot)));
+  const rooms = project.rooms.filter((r) => r.levelId === levelId);
+  const polys = levelFootprints(walls, { rooms }).map((poly) => poly.map((p) => toLocal(p, 0, 0, rot)));
   if (!polys.length) return [];
-  const ortho = polys.every((poly) =>
+  const yards = levelYards(project, levelId).map((y) => y.open.map((p) => toLocal(p, 0, 0, rot)));
+  const ortho = [...polys, ...yards].every((poly) =>
     poly.every((p, i) => {
       const q = poly[(i + 1) % poly.length];
       return Math.abs(p.x - q.x) < 0.02 || Math.abs(p.y - q.y) < 0.02;
@@ -133,9 +136,9 @@ export function autoRoofRects(project, levelId, { flat = false } = {}) {
   );
   let rects;
   const simple = polys.map((poly) => simplifyPolygon(poly, 0.01)).filter((poly) => poly.length >= 3);
-  const bent = !ortho || (flat && simple.some((poly) => poly.length > 4));
-  if (bent && simple.length <= MAX_ROOFS && simple.every((poly) => poly.length <= MAX_CONTOUR)) return simple.map((poly) => contourRoof(poly, rot));
-  if (ortho) rects = shapeWings(coverRects(cellGrid(polys)));
+  const bent = !ortho || (flat && (yards.length > 0 || simple.some((poly) => poly.length > 4)));
+  if (bent && simple.length <= MAX_ROOFS && simple.every((poly) => poly.length <= MAX_CONTOUR)) return simple.map((poly) => ({ ...contourRoof(poly, rot), flat: yards.length > 0 }));
+  if (ortho) rects = shapeWings(coverRects(cellGrid(polys, yards)));
   if (!rects?.length) {
     const all = polys.flat();
     const minX = Math.min(...all.map((p) => p.x));

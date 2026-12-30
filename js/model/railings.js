@@ -15,6 +15,10 @@ export const RAIL_HEIGHT_DEFAULT = 0.9;
 /** Ограждение проёма в перекрытии, м. */
 export const VOID_RAIL = 1.05;
 
+/** Чем огорожены террасы на уступах: стили перил, глухой парапет или ничего. */
+export const TERRACE_RAILS = { ...RAIL_STYLE_NAMES, parapet: 'Парапет', none: 'Без ограждения' };
+export const terraceRail = (level) => (Object.hasOwn(TERRACE_RAILS, level?.terraceRail) ? level.terraceRail : 'glass');
+
 const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 
 /**

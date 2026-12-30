@@ -6,7 +6,7 @@
 import { autoRoofRects } from '../geometry/roofAuto.js';
 import { uid } from '../core/ids.js';
 import { dist, projectOnSegment, polygonArea, pointInPolygon, polygonLabelPoint } from '../core/geometry.js';
-import { findFaces } from '../geometry/roomDetect.js';
+import { findFaces, floorFaces, levelYards } from '../geometry/roomDetect.js';
 import { createWall, createRoom, createOpening, createRoof } from './factories.js';
 import { createLevel, getLevel, levelIndex, COLLECTION, getEntity, SITE_LEVEL, isBasement, isAttic, renumberLevels, repeatOf, groundLevel, stretchVoids, voidsOf } from './project.js';
 import { DEFAULTS } from './defaults.js';
@@ -99,7 +99,7 @@ function copyShell(project, fromId, toId, roomName) {
   for (const w of project.walls.filter((x) => x.levelId === fromId && x.kind === 'exterior')) {
     project.walls.push({ ...w, id: uid('wall'), levelId: toId, height: null });
   }
-  for (const f of findFaces(project.walls.filter((x) => x.levelId === toId))) project.rooms.push(createRoom(toId, f.poly, { name: roomName }));
+  for (const f of floorFaces(project.walls.filter((x) => x.levelId === toId), levelYards(project, fromId).map((y) => y.axis))) project.rooms.push(createRoom(toId, f, { name: roomName }));
 }
 
 /**
@@ -161,7 +161,7 @@ export function addFloorLevel(project, mode = 'exterior') {
   stretchVoids(project, at);
   project.levels.splice(at, 0, lvl);
   if (mode !== 'empty') copyLevelLayout(project, from.id, lvl.id, { exteriorOnly: mode === 'exterior', rooms: mode === 'all' });
-  if (mode === 'exterior') for (const f of findFaces(project.walls.filter((w) => w.levelId === lvl.id))) project.rooms.push(createRoom(lvl.id, f.poly, { name: 'Комната' }));
+  if (mode === 'exterior') for (const f of floorFaces(project.walls.filter((w) => w.levelId === lvl.id), levelYards(project, from.id).map((y) => y.axis))) project.rooms.push(createRoom(lvl.id, f, { name: 'Комната' }));
   // крыша переезжает на новый верхний этаж (у мансарды она остаётся своей)
   if (atticIdx < 0) {
     for (const r of project.roofs) if (r.levelId === from.id) r.levelId = lvl.id;
@@ -274,7 +274,7 @@ export function setAutoRoofs(project, levelId, opts = {}) {
   const rects = autoRoofRects(project, levelId, { flat: opts.type === 'flat' });
   if (!rects.length) return [];
   project.roofs = project.roofs.filter((r) => r.levelId !== levelId);
-  const out = rects.map((r) => createRoof(levelId, r.x, r.y, r.w, r.d, { ...opts, rotation: r.rotation, contour: r.contour }));
+  const out = rects.map((r) => createRoof(levelId, r.x, r.y, r.w, r.d, { ...opts, ...(r.flat && { type: 'flat' }), rotation: r.rotation, contour: r.contour }));
   project.roofs.push(...out);
   return out;
 }

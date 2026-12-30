@@ -3,9 +3,9 @@
  * нескольких плоскостей (горизонтальный верх стены и скаты), поэтому контур
  * стены в плане делится на участки, где «работает» одна плоскость.
  */
-import { clipPolygonHalfPlane, convexParts, intersectConvex, lowerEnvelope, polygonArea, toWorld } from '../core/geometry.js';
+import { clipPolygonHalfPlane, convexParts, intersectConvex, lowerEnvelope, pointInPolygon, polygonArea, toWorld } from '../core/geometry.js';
 import { levelIndex } from '../model/project.js';
-import { levelFootprints } from './roomDetect.js';
+import { levelFootprints, levelYards } from './roomDetect.js';
 import { roofOutline, roofPlanes } from './roofGeometry.js';
 
 /**
@@ -14,7 +14,7 @@ import { roofOutline, roofPlanes } from './roofGeometry.js';
  */
 export function storeysAbove(project, roof) {
   const own = levelIndex(project, roof.levelId);
-  return project.levels.filter((_, i) => i > own).flatMap((l) => levelFootprints(project.walls.filter((w) => w.levelId === l.id))).flatMap(convexParts);
+  return project.levels.filter((_, i) => i > own).flatMap((l) => levelFootprints(project.walls.filter((w) => w.levelId === l.id), { rooms: project.rooms.filter((r) => r.levelId === l.id) })).flatMap(convexParts);
 }
 
 /**
@@ -73,3 +73,10 @@ export function splitByLowestPlane(poly, top, planes) {
 export const planeAt = (pl, p) => pl.a * p.x + pl.b * p.y + pl.c;
 
 
+
+/** Внутренние дворы под плоской крышей: над ними кровли нет. Скаты двор не прорезает — над ним кладут отдельные крыши. */
+export function roofYards(project, roof) {
+  if (roof.type !== 'flat') return [];
+  const outline = roofOutline(roof);
+  return levelYards(project, roof.levelId).map((y) => y.open).filter((q) => q.every((p) => pointInPolygon(p, outline)));
+}

@@ -24,6 +24,7 @@ import { createItem, createRoom, createWall } from './factories.js';
 import { ITEM_MATERIALS, setItemProp } from './itemProps.js';
 import { addStackedBox, ensureLevel, setAutoRoofs } from './operations.js';
 import { getLevel, isBasement, levelIndex, levelWallHeight } from './project.js';
+import { refitRoofs } from './massing.js';
 import { WALL_TYPES } from './wallTypes.js';
 
 /** Стены по контуру и одна комната на этаже. */
@@ -41,11 +42,12 @@ export function addOutline(project, levelId, pts, opts = {}) {
 
 /**
  * Дом любой формы на floors этажей, при желании с крышей. x, y — левый верхний угол, w × d — размер по осям стен.
+ * opts.points — свой контур вместо готовой формы.
  * @returns {{ levels: string[], points }}
  */
 export function addStackedShape(project, startLevelId, x, y, w, d, opts = {}) {
-  if (!opts.shape || opts.shape === 'rect') return { ...addStackedBox(project, startLevelId, x, y, w, d, opts), points: null };
-  const points = shapeOutline(opts.shape, w, d, opts.sides).map((p) => ({ x: p.x + x + w / 2, y: p.y + y + d / 2 }));
+  if (!opts.points && (!opts.shape || opts.shape === 'rect')) return { ...addStackedBox(project, startLevelId, x, y, w, d, opts), points: null };
+  const points = opts.points || shapeOutline(opts.shape, w, d, opts.sides).map((p) => ({ x: p.x + x + w / 2, y: p.y + y + d / 2 }));
   const start = Math.max(0, levelIndex(project, startLevelId));
   const levels = [];
   for (let i = 0; i < Math.max(1, opts.floors || 1); i++) {
@@ -55,14 +57,6 @@ export function addStackedShape(project, startLevelId, x, y, w, d, opts = {}) {
   }
   if (opts.roof && opts.roof !== 'none') setAutoRoofs(project, levels[levels.length - 1], { type: opts.roof });
   return { levels, points };
-}
-
-/** Крыши этажа — заново по изменившемуся контуру, вид и уклон прежние. */
-function refitRoofs(project, levelId) {
-  const old = project.roofs.find((r) => r.levelId === levelId);
-  if (!old) return;
-  const { id, levelId: lid, x, y, w, d, rotation, contour, ...look } = old;
-  setAutoRoofs(project, levelId, look);
 }
 
 const ON = 0.06; // точка лежит на оси стены

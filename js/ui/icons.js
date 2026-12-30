@@ -3,6 +3,7 @@ export const ICONS = {
   select: '<path d="M5 3.5l13 7.2-5.6 1.4L9.6 18z"/><path d="M12.4 12.1l4.2 6.2"/>',
   wall: '<path d="M3 7h18v10H3z"/><path d="M3 12h18M8 7v5M14 7v5M11 12v5M17 12v5"/>',
   box: '<path d="M4 6.5h16v11H4z"/><path d="M4 6.5h16v11H4z" stroke-width="3.2" stroke-opacity=".28"/>',
+  outline: '<path d="M4 19V9l6-4h3a7 7 0 0 1 7 7v7z"/><circle cx="4" cy="19" r="1.4"/><circle cx="10" cy="5" r="1.4"/><circle cx="20" cy="19" r="1.4"/>',
   box2: '<path d="M5 3.5h14v17H5z"/><path d="M5 12h14"/><path d="M5 3.5h14v17H5z" stroke-width="3" stroke-opacity=".25"/>',
   room: '<path d="M4 4h16v16H4z" stroke-dasharray="2.5 2.5"/><path d="M8 15l2.5-3 2 2 3.5-4"/>',
   door: '<path d="M4 20h4V5"/><path d="M8 5a15 15 0 0 1 12 15"/><path d="M20 20h-4" />',

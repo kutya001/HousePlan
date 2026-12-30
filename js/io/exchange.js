@@ -22,7 +22,7 @@ import { WALL_TYPES, WALL_FINISHES } from '../model/wallTypes.js';
 import { foundationOf, FOUNDATION_TYPES, PLINTH_FINISHES, BLIND_AREA } from '../model/foundation.js';
 import { DOOR_LEAVES, SIDELIGHTS, WINDOW_DRESSINGS, isGate, canArchDoor } from '../model/openings.js';
 import { FENCE_TYPES } from '../model/fence.js';
-import { RAIL_STYLES } from '../model/railings.js';
+import { RAIL_STYLES, TERRACE_RAILS, terraceRail } from '../model/railings.js';
 import { ESCALATOR_DIRS, fitBelt, isEscalator, isMovingWalk } from '../geometry/escalator.js';
 import { LIFT_KINDS, liftKind } from '../geometry/lift.js';
 import { PODIUM_EDGES } from '../geometry/podium.js';
@@ -123,6 +123,7 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
       height: r3(level.height),
       slab: r3(level.slab),
       ...(repeatOf(project, level) > 1 ? { repeat: repeatOf(project, level) } : {}),
+      ...(terraceRail(level) !== 'glass' ? { terraceRail: terraceRail(level) } : {}),
       ...(level.kind === 'attic' ? { kneeWall: r3(level.kneeWall ?? 1.2) } : {}),
       walls: walls.map((w) => {
         const id = pick('w', w, wallIds, wallCount);
@@ -444,6 +445,7 @@ export function fromExchange(data) {
       slab: clamp(num(l.slab, DEFAULTS.slab / k) * k, 0.1, 0.6),
       ...(kind === 'attic' ? { kneeWall: clamp(num(l.kneeWall, 1.2 / k) * k, 0.3, 2.5) } : {}),
     });
+    if (Object.hasOwn(TERRACE_RAILS, l.terraceRail) && l.terraceRail !== 'glass') lvl.terraceRail = l.terraceRail;
     const times = Math.round(num(l.repeat, 1));
     if (kind === 'floor' && times > 1) lvl.repeat = clamp(times, 2, MAX_REPEAT);
     project.levels.push(lvl);

@@ -7,10 +7,11 @@ import { unpackPhotos } from '../io/photoStore.js';
 import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel, levelAbove } from '../model/project.js';
 import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel, addTypicalLevel, detachTopStorey, settleGround } from '../model/operations.js';
 import { arcWall, columnGrid, outwardSign, setGlassFacade } from '../model/shapes.js';
+import { combineOutline, lostText, massLevels, roundCorners, transformFloors } from '../model/massing.js';
 import { fmtLen } from '../core/format.js';
 import { addBridge, twinLift, voidOverRoom } from '../model/atrium.js';
 import { createRoom } from '../model/factories.js';
-import { findFaces } from '../geometry/roomDetect.js';
+import { findFaces, levelYards } from '../geometry/roomDetect.js';
 import { pointInPolygon, polygonLabelPoint, normalizeDeg, rotate, DEG, bboxOf } from '../core/geometry.js';
 import { buildHousePreset, HOUSE_PRESETS } from '../model/presets.js';
 import { DEFAULTS } from '../model/defaults.js';
@@ -346,7 +347,9 @@ export class Commands {
   }
 
   autoRooms(levelId = this.state.activeLevelId) {
-    const faces = findFaces(this.project.walls.filter((w) => w.levelId === levelId));
+    // внутренний двор — не комната, а пол вокруг него уже разделён на куски без дыр: их не трогаем
+    const yards = levelYards(this.project, levelId).map((y) => y.axis);
+    const faces = findFaces(this.project.walls.filter((w) => w.levelId === levelId)).filter((f) => !yards.some((y) => pointInPolygon(polygonLabelPoint(y), f.poly)));
     if (!faces.length) return this.app.toast('Замкнутых контуров стен не найдено', 'warn');
     let created = 0;
     let updated = 0;
@@ -412,6 +415,41 @@ export class Commands {
     this.state.setSelection(res.ids.map((id) => ({ kind: 'item', id })));
     const lost = res.skipped ? `. Пропущено мест: ${res.skipped} — там мебель, лестница или проём` : '';
     this.app.toast(`Колонн: ${res.columns}, балок: ${res.beams}${lost}`, 'info', this._undoAction());
+  }
+
+  /** Этажи разной формы: уступы, расширение, сдвиг, поворот (opts — см. planFloors). */
+  shapeFloors(opts) {
+    let res = null;
+    this.store.commit((p) => (res = transformFloors(p, opts)));
+    if (!res) return this.app.toast('Форма не изменилась: задайте шаг, а типовых этажей пусть будет поменьше', 'warn');
+    if (!this.project.levels.some((l) => l.id === this.state.activeLevelId)) this.state.setLevel(res.levels[0]);
+    const lost = lostText(res.lost);
+    const split = res.split ? ' Типовой этаж разобран на отдельные.' : '';
+    this.app.toast(`Этажей с новой формой: ${res.levels.length}.${split}${lost ? ` Не поместилось — ${lost}` : ''}`, lost ? 'warn' : 'info', this._undoAction());
+  }
+
+  /** Скруглить или срезать углы контура на этажах levels. */
+  softenCorners(corners, radius, { chamfer = false, levels = [this.state.activeLevelId] } = {}) {
+    let res = null;
+    this.store.commit((p) => (res = roundCorners(p, levels, corners, radius, { chamfer })));
+    if (!res.done.length) return this.app.toast('Углы не изменились: рядом слишком короткие стены', 'warn');
+    const lost = lostText(res.lost);
+    const missed = res.missed ? ` Этажей без такого угла: ${res.missed}.` : '';
+    this.app.toast(`${chamfer ? 'Срезано' : 'Скруглено'} углов: ${res.corners}, этажей: ${res.done.length}.${missed}${lost ? ` Не поместилось — ${lost}` : ''}`, lost ? 'warn' : 'info', this._undoAction());
+  }
+
+  /** Пристроить контур к зданию (mode 'add') или вырезать его ('cut'); all — на всех надземных этажах. */
+  combineShape(points, mode, all = true) {
+    const levels = all ? [groundLevel(this.project), ...massLevels(this.project)].map((l) => l.id) : [this.state.activeLevelId];
+    let res = null;
+    this.store.commit((p) => (res = combineOutline(p, levels, points, mode)));
+    if (!res.done.length) {
+      const why = mode === 'add' ? 'Пристроить не к чему: контур внутри дома или на этаже нет стен' : 'Вырезать нечего: контур мимо дома, или от этажа ничего не останется';
+      return this.app.toast(why, 'warn');
+    }
+    const lost = lostText(res.lost);
+    const what = mode === 'add' ? 'Пристроено' : res.yard ? 'Внутренний двор готов' : 'Вырезано';
+    this.app.toast(`${what}, этажей: ${res.done.length}.${lost ? ` Не поместилось — ${lost}` : ''}`, lost ? 'warn' : 'info', this._undoAction());
   }
 
   // ── Проект ─────────────────────────────────────────────────────────────

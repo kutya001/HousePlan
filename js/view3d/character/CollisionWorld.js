@@ -30,7 +30,8 @@ import { fenceRuns } from '../../geometry/fence.js';
 import { isFenceGate } from '../../model/fence.js';
 import { openingLook } from '../../model/openings.js';
 import { roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
-import { storeysAbove } from '../../geometry/roofClip.js';
+import { roofYards, storeysAbove } from '../../geometry/roofClip.js';
+import { TERRACE_RAIL_H, openSlabs } from '../../geometry/openSlabs.js';
 import { stairStyle, TREAD } from '../../model/defaults.js';
 import { stairRails, RAIL_HEIGHT, GUARD_HEIGHT, stairFootprintsAbove, stairFootprintsOverOpening } from '../../geometry/stairRails.js';
 import { stairRise3D, wallPolys } from '../builders/buildStructure.js';
@@ -83,7 +84,7 @@ export class CollisionWorld {
     // самое низкое место, где можно стоять: ниже него манекен считается провалившимся
     this.minY = Math.min(0, this.terrain?.min ?? 0, ...this.levels.map((l) => l.base));
     // скаты крыш — «потолок» мансарды: под низким скатом не пройти во весь рост
-    this.roofs = project.roofs.map((r) => ({ ...roofPlanes(r, levelTop(project, r.levelId)), above: storeysAbove(project, r) }));
+    this.roofs = project.roofs.map((r) => ({ ...roofPlanes(r, levelTop(project, r.levelId)), above: [...storeysAbove(project, r), ...roofYards(project, r)] }));
     const ground = groundLevel(project);
     this.groundId = ground?.id ?? project.levels[0]?.id ?? null;
     project.levels.forEach((level, i) => {
@@ -176,6 +177,14 @@ export class CollisionWorld {
       // повторы типового этажа — те же тела выше на шаг этажа
       const own = this.solids.slice(from);
       for (let k = 1; k < repeatOf(project, level); k++) for (const s of own) this.solids.push({ ...s, y0: s.y0 + k * levelStep(level), y1: s.y1 + k * levelStep(level) });
+      // террасы на уступах с оградой и низ нависающей части — только у нижнего из повторов
+      const slabs = openSlabs(project, level.id);
+      if (slabs) {
+        for (const p of slabs.decks) this._add(p.outer, y0, base, { kind: 'floor', holes: p.holes, noSide: true });
+        for (const p of slabs.coping) this._add(p.outer, y0, base + 0.03, { kind: 'floor', holes: p.holes, noSide: true });
+        for (const p of slabs.lips) this._add(p.outer, y0, base, { kind: 'floor', holes: p.holes, noSide: true });
+        for (const l of slabs.rails) this._addRail(l.map((p) => ({ ...p, h: 0 })), base, TERRACE_RAIL_H + 0.05);
+      }
     });
 
     // зоны участка (терраса чуть выше газона) и объекты участка, забор — это земля первого этажа

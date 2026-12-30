@@ -29,7 +29,8 @@ import { DOOR_LEAF_NAMES, DOOR_SIZE, SIDELIGHTS, WINDOW_DRESSINGS, doorLeaf, isG
 import { FENCE_NAMES, fenceOf, setFenceSide, setFenceType } from './fence.js';
 import { floorShare } from '../geometry/floorHoles.js';
 import { PODIUM_EDGES, isPodium, podiumEdge } from '../geometry/podium.js';
-import { RAIL_STYLE_NAMES, VOID_RAIL, railLook } from './railings.js';
+import { RAIL_STYLE_NAMES, TERRACE_RAILS, VOID_RAIL, railLook, terraceRail } from './railings.js';
+import { openSlabs } from '../geometry/openSlabs.js';
 import { ESCALATOR_DIRS, escalatorAngle, escalatorLength, fitBelt, isEscalator, isMovingWalk } from '../geometry/escalator.js';
 import { LIFT_KINDS, isLift, liftKind } from '../geometry/lift.js';
 import { roofSurfaceAt, slopeAngle } from '../geometry/roofSurface.js';
@@ -517,6 +518,12 @@ export const LEVEL_SCHEMA = [
     visible: (l) => l.kind === 'basement',
   }),
   num('slab', 'Толщина перекрытия', { min: 0.1, max: 0.6 }),
+  select('terraceRail', 'Ограда террасы на уступе', TERRACE_RAILS, {
+    get: (l) => terraceRail(l),
+    set: (l, v) => (v === 'glass' ? delete l.terraceRail : (l.terraceRail = v)),
+    hint: 'Этаж меньше нижнего — вокруг него остаётся открытая терраса',
+    visible: (l, p) => !!openSlabs(p, l.id)?.decks.length,
+  }),
   { type: 'readonly', label: 'Отметка пола', get: (l, p) => `${fmtElev(levelElevation(p, l.id))} м` },
   { type: 'readonly', label: 'Верх последнего повтора', visible: (l, p) => repeatOf(p, l) > 1, get: (l, p) => `${fmtElev(levelTop(p, l.id))} м` },
 ];

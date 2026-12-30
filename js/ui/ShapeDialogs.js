@@ -8,13 +8,13 @@ import { arcLength, arcPoints } from '../geometry/shapeOutline.js';
 import { fmtLen } from '../core/format.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
-const svg = (tag, attrs) => {
+export const svg = (tag, attrs) => {
   const el = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
 };
 
-const num = (label, value, min, max, step, onInput) => {
+export const num = (label, value, min, max, step, onInput) => {
   const out = h('output', {}, '');
   const input = h('input', { type: 'range', min, max, step, value, 'aria-label': label });
   const sync = () => {
