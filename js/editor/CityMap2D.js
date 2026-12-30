@@ -163,7 +163,7 @@ export class CityMap2D {
       const seen = (x, y, r) => x + r > x0 && y + r > y0 && x - r < x0 + this.w * px && y - r < y0 + this.h * px;
       const list = [...doc.tiles.values()].filter((t) => seen(t.x + t.size / 2, t.y + t.size / 2, t.size / 2 + 60));
       if (cam.k >= VECTOR_FROM) {
-        for (const tile of list) drawCityGround(ctx, tile, px);
+        for (const tile of list) drawCityGround(ctx, tile, px, tile, { map: true });
         for (const tile of list) paintBuildings(ctx, doc.views(tile.key).filter((b) => seen(b.rect.x, b.rect.y, b.rect.w)), px, cam.k > 1.5);
       } else this._tiles(list, k);
       for (const m of doc.marks()) if (m.parts === 'rows' && seen(m.x, m.y, m.r)) paintRows(ctx, m, px);
@@ -310,7 +310,7 @@ export class CityMap2D {
     }
     const named = new Set();
     for (const tile of doc.tiles.values()) {
-      for (const r of tile.roads) {
+      for (const r of [...tile.roads, ...tile.bridges]) {
         if (!r.name || named.has(r.name) || r.points.length < 2) continue;
         const [x, y] = at(r.points[r.points.length >> 1]);
         if (x < 40 || y < 20 || x > this.w - 40 || y > this.h - 20) continue;
@@ -459,7 +459,7 @@ function paintTile(tile, views, px) {
   const ctx = canvas.getContext('2d');
   const k = px / tile.size;
   ctx.setTransform(k, 0, 0, k, -tile.x * k, -tile.y * k);
-  drawCityGround(ctx, tile, 1 / k);
+  drawCityGround(ctx, tile, 1 / k, tile, { map: true });
   paintBuildings(ctx, views, 1 / k, false);
   return canvas;
 }

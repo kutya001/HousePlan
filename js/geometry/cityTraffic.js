@@ -21,10 +21,16 @@ const KINDS = [
 
 const keyOf = (p) => `${Math.round(p.x)}:${Math.round(p.y)}`;
 
-/** Сеть больших улиц: [{ path, width, speed, only }] и вершины, по которым с одной сворачивают на другую. */
+/** Сеть больших улиц: [{ path, width, speed, only, bridge }] и вершины, по которым с одной сворачивают на другую. */
 export function trafficNet(tiles) {
   const ways = [];
+  const seen = new Set(); // мост записан в каждом квадрате, который задевает
   for (const t of tiles) {
+    for (const b of t.bridges || []) {
+      if (!BUSY[b.cls] || seen.has(b.id)) continue;
+      seen.add(b.id);
+      ways.push({ path: b.path, width: b.width, speed: BUSY[b.cls], only: 0, bridge: b });
+    }
     for (const road of t.roads) {
       if (!BUSY[road.cls] || road.cut?.length) continue;
       const path = new StreetPath(road.points);

@@ -23,6 +23,7 @@ import { CityMaterials } from './facades.js';
 import { CityTerrain } from './CityTerrain.js';
 import { CityInterior } from './CityInterior.js';
 import { CityRoads } from './CityRoads.js';
+import { CityBridges } from './CityBridges.js';
 import { CityStreets } from './CityStreets.js';
 import { CityTraffic } from './CityTraffic.js';
 import { CityTrees } from './CityTrees.js';
@@ -154,6 +155,7 @@ export class CityView3D {
     this.root = new THREE.Group();
     this.terrain = new CityTerrain(doc.meta, this.ground, { low: this.low || coarse });
     this.scene.add(this.root, this.terrain.group);
+    this.bridges = new CityBridges(this); // эстакады и путепроводы
     const grade = this.low ? 'low' : coarse ? 'coarse' : quality;
     this.streets = new CityStreets(this, geometryOf); // машины, фонари, заборы, площадки
     this.trees = new CityTrees(this.root, (x, y) => this.streets.standAt(x, y), grade);
@@ -237,7 +239,10 @@ export class CityView3D {
         if (px > q.px || px < q.px / 2 || q.rev !== t.tile.rev) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
         if (q.trees && dq > R.trees * 1.5) this._dropTrees(t, q);
         else if ((!q.trees || q.treesRev !== t.tile.rev) && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
-        for (const { c, d: dc } of this.roads.around(q, x, y)) if (this.roads.want(t, c, dc)) jobs.push({ id: `${key} дороги ${c.key}`, key, d: dc + 60, run: () => this.roads.job(t, q, c) });
+        for (const { c, d: dc } of this.roads.around(q, x, y)) {
+          if (this.roads.want(t, c, dc)) jobs.push({ id: `${key} дороги ${c.key}`, key, d: dc + 60, run: () => this.roads.job(t, q, c) });
+          if (this.bridges.want(t, c, dc)) jobs.push({ id: `${key} мосты ${c.key}`, key, d: dc + 70, run: () => this.bridges.job(t, q, c) });
+        }
         if (this.streets.want(t, q, dq)) jobs.push({ id: `${key} улицы ${i}`, key, d: dq + 120, run: () => this.streets.job(t, q) });
       });
     }
@@ -328,6 +333,7 @@ export class CityView3D {
     for (const q of t.quarters) {
       this._dropTrees(t, q);
       this.streets.drop(t, q);
+      this.bridges.dropAll(t, q);
       this.roads.dropAll(t, q);
       q.fresh?.dispose();
       q.mesh.material.map?.dispose();

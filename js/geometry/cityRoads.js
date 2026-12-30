@@ -52,12 +52,14 @@ export class RoadTris extends Tris {
 
 /** Земля куска: высота и раскладка выпуклого контура по треугольникам её сетки. */
 export class Draper {
-  constructor(ground) {
+  constructor(ground, grid = GRID) {
     this.at = ground;
+    this.grid = grid;
   }
 
   /** Ровная ли земля под рамкой: тогда куску хватит своих вершин. */
   _flat(b) {
+    const { grid: GRID } = this;
     const [i0, i1] = [Math.floor(b.minX / GRID), Math.ceil(b.maxX / GRID)];
     const [j0, j1] = [Math.floor(b.minY / GRID), Math.ceil(b.maxY / GRID)];
     const h = (i, j) => this.at(i * GRID, j * GRID);
@@ -69,6 +71,7 @@ export class Draper {
 
   /** Куски контура, каждый — в одном треугольнике сетки земли. */
   split(poly) {
+    const { grid: GRID } = this;
     const b = bboxOf(poly);
     if (this._flat(b)) return [poly];
     let list = [poly];
@@ -251,13 +254,13 @@ const deadEnds = (r) =>
 /**
  * Дороги куска города, по порциям: между yield можно отдать кадр.
  * @param doc — CityDoc; streets — из tileStreetsSteps; part { x, y, size } — кусок квадрата
- * @param ground(x, y) — высота земли; detail — люки, стрелки, места на стоянках
+ * @param ground(x, y) — высота земли; detail — люки, стрелки, места на стоянках; grid — шаг сетки, на которой лежит покрытие
  * @returns {{ base: RoadTris, paint: RoadTris, slabs: Pieces, drives: Pieces, paths: Pieces, liftAt(x, y) }}
  *   base — покрытия, paint — разметка и люки; liftAt — на сколько покрытие выше земли
  */
-export function* cityRoadsSteps(doc, streets, part, ground, { detail = true } = {}) {
+export function* cityRoadsSteps(doc, streets, part, ground, { detail = true, grid = GRID } = {}) {
   const { tile, net, builds, drives, angles } = streets;
-  const drape = new Draper(meshGround(ground, GRID));
+  const drape = new Draper(meshGround(ground, grid), grid);
   const out = { base: new RoadTris(), paint: new RoadTris() };
   const REACH = 4; // м: дальше края куска тротуары ни на что внутри не влияют
   const box = { minX: part.x - REACH, minY: part.y - REACH, maxX: part.x + part.size + REACH, maxY: part.y + part.size + REACH };

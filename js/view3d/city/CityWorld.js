@@ -22,9 +22,10 @@ export class CityWorld extends CollisionWorld {
    * @param entries — CityEntries: крыльца зданий
    * @param houseAt(id) → { outline, top } — вместо здания стоит проект дома
    * @param streets(x, z, r) → [{ poly, y0, y1, kind }] — машины, столбы, заборы вокруг точки
+   * @param bridges — CityBridges: полотна мостов, перила и опоры
    * @param surface(x, z) — высота дороги или тротуара; без неё под ногами земля
    */
-  constructor(doc, ground, entries, houseAt = () => null, streets = () => [], surface = null) {
+  constructor(doc, ground, entries, houseAt = () => null, streets = () => [], surface = null, bridges = null) {
     super(null);
     this.doc = doc;
     this.ground = ground;
@@ -32,6 +33,7 @@ export class CityWorld extends CollisionWorld {
     this.houseAt = houseAt;
     this.streets = streets;
     this.surface = surface;
+    this.bridges = bridges;
     this.minY = -1;
     this.at = null;
     this.around = []; // здания рядом: { view, poly, top }
@@ -45,8 +47,20 @@ export class CityWorld extends CollisionWorld {
     this.reset();
   }
 
+  /** Полотна мостов над точкой (CityBridges.decks); соседние вопросы кадра — про одно и то же место. */
+  decksAt(x, z) {
+    const { _deck: d, bridges } = this;
+    if (!bridges) return [];
+    if (d?.x === x && d.z === z) return d.list;
+    this._deck = { x, z, list: bridges.decks(x, z) };
+    return this._deck.list;
+  }
+
+  /** Земля под ногами; насыпь моста — тоже земля, а под пролётом она внизу. */
   groundAt(x, z) {
     const { ground, surface } = this;
+    const bank = this.decksAt(x, z).find((d) => d.solid);
+    if (bank) return bank.y;
     if (surface) return surface(x, z);
     return ground ? ground(x, z) : 0;
   }
@@ -63,6 +77,7 @@ export class CityWorld extends CollisionWorld {
   /** Здания поменялись или догрузились. */
   reset() {
     this.at = null;
+    this._deck = null;
   }
 
   /** Собрать тела вокруг точки. @returns true — мир новый */
@@ -84,6 +99,7 @@ export class CityWorld extends CollisionWorld {
     }
     for (const m of this.doc.marks()) if (Math.hypot(m.x - x, m.y - z) < REACH + (m.r || REACH)) this._addMark(m, null);
     for (const s of this.streets(x, z, REACH)) this.solids.push({ poly: s.poly, holes: null, y0: s.y0, y1: s.y1, bb: bboxOf(s.poly), ref: null, drape: null, noSide: false, kind: s.kind });
+    for (const s of this.bridges?.solidsAround(x, z, REACH) || []) this.solids.push({ poly: s.poly, holes: null, y0: s.y0, y1: s.y1, bb: s.bb, ref: null, drape: null, noSide: false, kind: s.kind });
     return true;
   }
 
@@ -150,6 +166,7 @@ export class CityWorld extends CollisionWorld {
       const y = from.y + dir.y * d;
       const z = from.z + dir.z * d;
       if (y < this.groundAt(x, z) + 0.25) return d - step;
+      if (this.decksAt(x, z).some((k) => y > k.low - 0.2 && y < k.y + 0.25)) return d - step;
       if (!groundOnly && this.inside({ x, y, z })) return d - step;
     }
     return far;
@@ -165,7 +182,8 @@ export class CityWorld extends CollisionWorld {
   }
 
   supportAt(x, z, maxY) {
-    const out = super.supportAt(x, z, maxY);
+    let out = super.supportAt(x, z, maxY);
+    for (const d of this.decksAt(x, z)) if (d.y <= maxY + 1e-4 && d.y > out.y) out = { y: d.y, solid: null };
     const own = this._in(x, z, (w, u, v, h) => {
       const s = w.supportAt(u, v, maxY - h);
       return s.y > NONE ? { ...s, y: s.y + h } : null;
@@ -174,7 +192,8 @@ export class CityWorld extends CollisionWorld {
   }
 
   ceilingAt(x, z, fromY) {
-    return Math.min(super.ceilingAt(x, z, fromY), this._in(x, z, (w, u, v, h) => w.ceilingAt(u, v, fromY - h) + h, Infinity));
+    const deck = Math.min(Infinity, ...this.decksAt(x, z).filter((d) => !d.solid && d.low >= fromY).map((d) => d.low));
+    return Math.min(deck, super.ceilingAt(x, z, fromY), this._in(x, z, (w, u, v, h) => w.ceilingAt(u, v, fromY - h) + h, Infinity));
   }
 
   headroom(x, z, feetY) {

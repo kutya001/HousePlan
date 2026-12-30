@@ -4,6 +4,8 @@
  * поэтому рисовать удобно и пальцем. Правки уходят в план города (CityDoc.changePlan).
  */
 import { bboxOf, isSimplePolygon, projectOnSegment, rectCorners, toLocal } from '../core/geometry.js';
+import { overpassShape } from '../geometry/cityBridges.js';
+import { StreetPath } from '../geometry/streetSpace.js';
 import { uid } from '../core/ids.js';
 import { fillQuarter } from '../model/cityFill.js';
 import { facingSide, styleEdit } from '../model/cityStyles.js';
@@ -29,7 +31,7 @@ export class CityDraw {
     this.doc = doc;
     this.on = on;
     this.mode = 'select'; // 'select' | 'road' | 'area' | 'building'
-    this.opts = {}; // road: { cls }; area: { kind, fill, describe(points) — вместо застройки по fill }; building: { kind, floors, w, d, … }
+    this.opts = {}; // road: { cls, width, lift — это эстакада }; area: { kind, fill, describe(points) — вместо застройки по fill }; building: { kind, floors, w, d, … }
     this.points = [];
     this.cursor = null;
     this._acted = -Infinity; // когда рисование последний раз приняло нажатие
@@ -175,8 +177,13 @@ export class CityDraw {
     if (!this.ready) return;
     const { points, mode, opts } = this;
     const rec = { id: uid(mode), points };
-    if (mode === 'road') Object.assign(rec, { cls: opts.cls, width: ROAD_KINDS[opts.cls].width, name: '' });
-    else {
+    if (mode === 'road') {
+      Object.assign(rec, { cls: opts.cls, width: opts.width || ROAD_KINDS[opts.cls].width, name: '' });
+      if (opts.lift) {
+        if (overpassShape(new StreetPath(points).L, opts.lift, opts.cls).height < 1) return this.on.warn('Эстакаде негде подняться: протяните её дальше');
+        rec.lift = opts.lift;
+      }
+    } else {
       if (!isSimplePolygon(points)) return this.on.warn('Граница пересекает сама себя: уберите лишнюю точку');
       const problem = opts.kind === 'quarter' && quarterProblem(points);
       if (problem) return this.on.warn(problem);
@@ -348,7 +355,7 @@ export class CityDraw {
       zone(rectCorners(this.cursor.x, this.cursor.y, o.w, o.d, this._along(this.cursor)));
     } else if (this.points.length) {
       const all = this.cursor ? [...this.points, this.cursor] : this.points;
-      if (this.mode === 'road') ribbon(all, ROAD_KINDS[this.opts.cls].width);
+      if (this.mode === 'road') ribbon(all, this.opts.width || ROAD_KINDS[this.opts.cls].width);
       else if (all.length > 2) zone(all);
       else ribbon(all, 0);
       this.points.forEach((p, i) => dot(p, i ? '#ffffff' : '#9db8ff', i ? 5.5 : 7.5));

@@ -64,16 +64,8 @@ export class CityRoads {
     const stamp = this._stamp(c);
     const plan = yield* cityRoadsSteps(city.doc, yield* this._streets(q.tile), c, city.ground, { detail: this.level.detail });
     yield;
-    const meshes = [];
-    for (const [i, tris] of [plan.base, plan.paint].entries()) {
-      if (!tris.pos.length) continue;
-      const mesh = new THREE.Mesh(roadGeometry(tris), this.mats[i]);
-      mesh.receiveShadow = true;
-      mesh.renderOrder = i; // разметка — после асфальта
-      mesh.raycast = () => {}; // клик — по земле и зданиям
-      meshes.push(mesh);
-      yield;
-    }
+    const meshes = roadMeshes(plan, this.mats);
+    yield;
     this.drop(t, c);
     if (meshes.length) t.group.add(...meshes);
     this.cells.set(c.key, { stamp, meshes, liftAt: plan.liftAt });
@@ -141,6 +133,18 @@ export class CityRoads {
     for (const m of this.mats) m.dispose();
     this.grain.dispose();
   }
+}
+
+/** Сетки куска: покрытия и разметка над ними. */
+export function roadMeshes(plan, mats) {
+  return [plan.base, plan.paint].flatMap((tris, i) => {
+    if (!tris.pos.length) return [];
+    const mesh = new THREE.Mesh(roadGeometry(tris), mats[i]);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = i; // разметка — после асфальта
+    mesh.raycast = () => {}; // клик — по земле и зданиям
+    return [mesh];
+  });
 }
 
 /** Четверть квадрата — на куски. */

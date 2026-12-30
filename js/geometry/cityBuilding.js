@@ -240,6 +240,10 @@ export function cityTrees(tile, limit = 700, part = tile) {
   const boxes = tile.buildings.map((b) => ({ b, r: Math.hypot(b.rect.w, b.rect.d) / 2 + 7 })).filter(({ b, r }) => touches({ minX: b.x - r, maxX: b.x + r, minY: b.y - r, maxY: b.y + r }));
   const roads = tile.roads
     .flatMap((r) => r.points.slice(1).map((q, i) => ({ a: r.points[i], b: q, bb: bboxOf([r.points[i], q]), half: r.width / 2, street: ['primary', 'secondary', 'tertiary', 'residential'].includes(r.cls) })))
+    .concat(
+      // под мостом и у самых перил деревья не растут
+      (tile.bridges || []).flatMap((b) => b.points.slice(1).map((q, i) => ({ a: b.points[i], b: q, bb: bboxOf([b.points[i], q]), half: b.side + 1.6, street: false }))),
+    )
     .filter((s) => touches(s.bb));
   const areas = tile.areas.map((a) => ({ ...a, bb: bboxOf(a.points) })).filter((a) => touches(a.bb));
   const green = areas.filter((a) => ['park', 'grass', 'yard'].includes(a.kind));

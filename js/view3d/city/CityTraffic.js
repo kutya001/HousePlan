@@ -101,7 +101,11 @@ export class CityTraffic {
     const { position, color } = this.lamps.geometry.attributes;
     let n = 0;
     for (const car of this.sim.cars) {
-      const h = (d) => this.city.streets.roadAt(car.x + car.ux * d, car.y + car.uy * d);
+      const { bridge } = car.way;
+      const h = (d) => {
+        const [x, y] = [car.x + car.ux * d, car.y + car.uy * d];
+        return bridge ? this.city.bridges.roadOn(bridge, x, y) : this.city.streets.roadAt(x, y);
+      };
       const half = CARS[car.kind].L * 0.35;
       nose.set(car.ux, (h(half) - h(-half)) / (half * 2), car.uy).normalize();
       side.set(-car.uy, 0, car.ux);
