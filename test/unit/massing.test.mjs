@@ -294,3 +294,25 @@ test('потери заранее: типовой этаж разбираетс�
   cancel();
   while (queue.length) queue.shift()();
 });
+
+test('«Шире кверху»: висящее на стене едет за ней наружу, стоящее на полу и на столешнице остаётся; пристройка крыла картину не сдвигает', () => {
+  const { p, levels } = house(3);
+  const [, id] = levels;
+  const add = (type, x, y, more = {}) => p.items.push(Object.assign(createItem(id, type, x, y), more)) && p.items.at(-1);
+  const wall = p.walls.find((w) => w.levelId === id && w.kind === 'exterior');
+  const inner = 7 - wall.thickness / 2;
+  const picture = add('picture', 5, inner - 0.02);
+  const side = add('picture', 10 - wall.thickness / 2 - 0.02, 2, { rotation: 90 });
+  const radiator = add('radiator', -5, inner - 0.05);
+  const across = add('picture', 0.1, inner - 0.45, { rotation: 90 }); // на перегородке у самого фасада
+  const counter = add('kitchen', -7, inner - 0.3);
+  const oven = add('microwave', -7, inner - 0.2, { elevation: counter.h });
+  const was = new Map(p.items.map((i) => [i, { x: i.x, y: i.y }]));
+  const moved = (i) => [i.x - was.get(i).x, i.y - was.get(i).y].map((v) => Math.round(v * 1000) / 1000 + 0);
+  const wing = structuredClone(p);
+  assert.deepEqual(transformFloors(p, { from: id, to: levels[2], inset: -0.6 }).lost.items, 0);
+  assert.deepEqual([picture, side, radiator, across, counter, oven].map(moved), [[0, 0.6], [0.6, 0], [0, 0.6], [0, 0], [0, 0], [0, 0]]);
+  combineOutline(wing, [id], box(2, 7, 8, 11), 'add');
+  const same = wing.items.find((i) => i.id === picture.id);
+  assert.deepEqual([same.x, same.y], [was.get(picture).x, was.get(picture).y]);
+});

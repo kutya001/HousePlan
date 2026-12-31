@@ -227,23 +227,32 @@ export class Commands {
   /** mode: 'exterior' — копировать наружные стены, 'all' — всю планировку, 'empty' — пустой. */
   addLevel(mode = 'exterior') {
     let lvl;
+    let lost = '';
     this.store.commit((p) => {
       lvl = addFloorLevel(p, mode);
-      if (mode === 'all') seatOnLean(p, lvl.id);
+      if (mode === 'all') lost = this._seat(p, lvl);
     });
     this.state.setLevel(lvl.id);
-    this.app.toast(mode === 'empty' ? 'Добавлен пустой этаж' : 'Этаж добавлен, наружные стены скопированы');
+    this.app.toast((mode === 'empty' ? 'Добавлен пустой этаж' : 'Этаж добавлен, наружные стены скопированы') + lost, lost ? 'warn' : 'info');
+  }
+
+  /** Скопированный этаж — на верх наклонных стен под ним. @returns чем при этом пришлось поступиться, для сообщения */
+  _seat(project, level) {
+    const lost = seatOnLean(project, level.id);
+    const text = lost ? lostText(lost) : '';
+    return text ? `. На верх наклонных стен не поместилось — ${text}` : '';
   }
 
   /** Типовой этаж: рисуется один раз, а в доме повторяется. */
   addTypicalLevel() {
     let lvl;
+    let lost = '';
     this.store.commit((p) => {
       lvl = addTypicalLevel(p);
-      seatOnLean(p, lvl.id);
+      lost = this._seat(p, lvl);
     });
     this.state.setLevel(lvl.id);
-    this.app.toast('Типовой этаж добавлен и повторён 5 раз. Сколько их — «Повторов по высоте» в свойствах этажа', 'info', this._undoAction());
+    this.app.toast('Типовой этаж добавлен и повторён 5 раз. Сколько их — «Повторов по высоте» в свойствах этажа' + lost, lost ? 'warn' : 'info', this._undoAction());
   }
 
   /** Верхний из типовых — отдельным этажом. */
