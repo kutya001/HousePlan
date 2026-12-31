@@ -255,7 +255,7 @@ export class CharacterController {
         }
       }
       const top = Math.max(p.y, ny) + 0.02;
-      const sup = this.world.supportAt(x, z, overGround ? Math.max(top, this.world.landAt(x, z)) : top);
+      const sup = this.world.supportAt(x, z, overGround ? Math.max(top, this.world.landAt(x, z, p.y)) : top);
       if (ny <= sup.y) {
         ny = sup.y;
         this.vy = 0;

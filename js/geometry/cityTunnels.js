@@ -5,7 +5,7 @@
  * Глубину на карте считает tools/city/tunnels.py, у своего тоннеля — ownTunnel(). Координаты — метры города. Без DOM и без three.
  */
 import { bboxOf, clipPolygonHalfPlane, convexHull, polygonArea } from '../core/geometry.js';
-import { EDGE, RAIL_H, bar, bridgeKind, cutPath, deckField, deckRoads, follow, heightAt, makeBridge, merge, quad, railing, rim, stairs, stations } from './cityBridges.js';
+import { DECK_GRID, EDGE, RAIL_H, bar, bridgeKind, cutPath, deckField, deckRoads, follow, heightAt, makeBridge, merge, quad, railing, rim, stairs, stations } from './cityBridges.js';
 import { LIFT } from './cityRoads.js';
 import { inConvex, positive } from './cityRoadNet.js';
 import { Tris, rgb } from './cityTris.js';
@@ -41,11 +41,18 @@ export function makeTunnel(raw) {
   if (!b || b.kind === 'rail') return null;
   // на стыке под землёй перекрытие доходит до самого конца: в данных оно округлено и оставило бы щель в улице
   const under = [0, b.path.L].map((s) => heightAt(b.z, s) > ROOF[b.kind] + 1.5);
-  b.cover = merge(b.under)
+  const cover = merge(b.under)
     .filter(([p, q]) => q - p > 0.5)
     .map(([p, q]) => [under[0] && p < SNAP ? 0 : p, under[1] && q > b.path.L - SNAP ? b.path.L : q]);
   b.under = [];
   b.sunk = true;
+  return roofed(b, cover);
+}
+
+/** Записать тоннелю перекрытия: остальное — открытая выемка. */
+function roofed(b, cover) {
+  b.cover = cover;
+  b.top = Math.max(...b.z.map(([, h]) => h));
   b.open = [];
   let at = 0;
   for (const [p, q] of [...b.cover, [b.path.L, b.path.L]]) {
@@ -119,14 +126,65 @@ export function tunnelPits(tunnels) {
 }
 const NONE = [];
 
+/** Тоннели, которые сходятся или пересекаются под землёй, — один слой: между ними проход, а не стена. Map: номер → [тоннель]. */
 export function layersOf(tunnels) {
+  const of = tunnels.map((_, i) => i);
+  const root = (i) => (of[i] === i ? i : (of[i] = root(of[i])));
+  for (let i = 1; i < tunnels.length; i++) for (let j = 0; j < i; j++) if (root(i) !== root(j) && touch(tunnels[i], tunnels[j])) of[root(i)] = root(j);
   const out = new Map();
-  for (const b of tunnels) {
-    if (!out.has(b.level)) out.set(b.level, []);
-    out.get(b.level).push(b);
+  tunnels.forEach((b, i) => out.set(root(i), [...(out.get(root(i)) || []), b]));
+  return out;
+}
+
+const apart = (a, b) => a.bb.minX > b.bb.maxX || a.bb.maxX < b.bb.minX || a.bb.minY > b.bb.maxY || a.bb.maxY < b.bb.minY;
+/** Тоннели карты уже увязаны между собой: хватит того, что они рядом. Свой ещё должен сойтись и по глубине. */
+const touch = (a, b) => !apart(a, b) && overlaps(a, b, 0).some((c) => (!a.own && !b.own) || c.list.some((v) => Math.abs(v.h - v.g) < 0.6));
+
+/** Где a под землёй (не мельче least) занимает то же место, что b: [{ from, to, list: [{ s, h, g, roof }] }] — h и g — их глубины, roof — закрыт ли там b, portal — не весь ли. */
+function overlaps(a, b, least = 0.05) {
+  const out = [];
+  const n = Math.max(1, Math.ceil(a.path.L));
+  for (let i = 0; i <= n; i++) {
+    const s = (a.path.L * i) / n;
+    const near = b.path.near(a.path.at(s));
+    if (near.d > a.side + b.side + EDGE) continue;
+    const [h, g] = [heightAt(a.z, s), heightAt(b.z, near.s)];
+    if (h < least || g < least) continue;
+    if (!out.length || s - out.at(-1).to > 4) out.push({ from: s, to: s, list: [] });
+    const last = out.at(-1);
+    last.to = s;
+    const roof = isCovered(b, near.s);
+    // край своего полотна уже под чужим перекрытием, а середина нет — здесь портал
+    const portal = [-a.side, a.side].some((o) => {
+      const e = b.path.near(rim(a.path, s, o));
+      return e.d < b.side && isCovered(b, e.s) !== roof;
+    });
+    last.list.push({ s, h, g, roof, portal });
   }
   return out;
 }
+
+/** Мост, чья лестница начинается прямо над открытой выемкой (на карте она поднимается со дна), — с её края: бортик не висит поперёк прохода. */
+export function offPits(b, tunnels) {
+  const near = tunnels.filter((u) => !apart(b, u));
+  if (b.kind !== 'foot' || !near.length) return b;
+  const over = (s) => {
+    const p = b.path.at(s);
+    return heightAt(b.z, s) < 0.7 && near.some((u) => {
+      const n = u.path.near(p);
+      return n.d < u.side + b.side && heightAt(u.z, n.s) > 0.12 && !isCovered(u, n.s);
+    });
+  };
+  let [from, to] = [0, b.path.L];
+  while (from < to - 1 && over(from)) from += 0.25;
+  while (to > from + 1 && over(to)) to -= 0.25;
+  if (from === 0 && to === b.path.L) return b;
+  const z = [[0, from ? 0 : heightAt(b.z, 0)], ...b.z.filter(([s]) => s > from + 0.5 && s < to - 0.5).map(([s, h]) => [s - from, h]), [to - from, to < b.path.L ? 0 : heightAt(b.z, to)]];
+  return makeBridge({ ...b, points: cutPath(b.path, from, to), z, under: b.under.map(([p, q]) => [p - from, q - from]) });
+}
+
+/** Шаг сетки, по которой лежит пол слоя: на лестнице излом круче — сетка мельче. */
+export const gridOf = (tunnels) => (tunnels.some((b) => b.kind === 'foot') ? 1 : DECK_GRID);
 
 /** Открытые части тоннелей — как широкие дороги: там не стоят дома, деревья и столбы. */
 export const openStretches = (tunnels) => tunnels.flatMap((b) => b.open.map(([p, q]) => ({ cls: b.cls, width: b.side * 2, side: b.side, points: cutPath(b.path, p, q) })));
@@ -191,7 +249,18 @@ export function ownTunnel(road, level) {
   const n = kind === 'foot' ? 1 : 10;
   const fall = Array.from({ length: n + 1 }, (_, i) => [(ramp * i) / n, depth * (n === 1 ? i : (i / n) ** 2 * (3 - (2 * i) / n))]);
   const z = [[0, 0], ...fall.map(([s, h]) => [flat + s, h]), ...fall.map(([s, h]) => [path.L - flat - s, h]).reverse(), [path.L, 0]].filter(([s], i, a) => !i || s > a[i - 1][0] + 1e-6);
-  // перекрытие — везде, где под него хватает глубины
+  const { deep, ...plain } = road; // eslint-disable-line no-unused-vars
+  const tunnel = makeTunnel({ ...plain, points: path.pts, z, cover: coverOf(z, kind), level, own: true });
+  if (!tunnel) return null;
+  const stubs = [
+    [0, flat, [false, true]],
+    [path.L - flat, path.L, [true, false]],
+  ].map(([a, b, open]) => ({ ...plain, points: cutPath(path, a, b), open }));
+  return { tunnel, stubs };
+}
+
+/** Перекрытие — везде, где под него хватает глубины. */
+function coverOf(z, kind) {
   const least = ROOF[kind] + HEAD[kind];
   const cover = [];
   for (let i = 1; i < z.length; i++) {
@@ -200,14 +269,81 @@ export function ownTunnel(road, level) {
     const at = (h) => a + ((h - p) / (q - p)) * (b - a);
     cover.push([p < least ? at(least) : a, q < least ? at(least) : b]);
   }
-  const { deep, ...plain } = road; // eslint-disable-line no-unused-vars
-  const tunnel = makeTunnel({ ...plain, points: path.pts, z, cover: merge(cover), level, own: true });
-  if (!tunnel) return null;
-  const stubs = [
-    [0, flat, [false, true]],
-    [path.L - flat, path.L, [true, false]],
-  ].map(([a, b, open]) => ({ ...plain, points: cutPath(path, a, b), open }));
-  return { tunnel, stubs };
+  return merge(cover);
+}
+
+const MATCH = 1.5; // м: при такой разнице глубин свой тоннель ещё подстроится под встречный
+
+/**
+ * Свои тоннели вместе с теми, что на карте. Где пути пересекаются под землёй, свой подстраивает глубину и проходит насквозь,
+ * как перекрёсток; если глубины далеки или на пересечении портал, честного прохода нет — тогда это обычная улица.
+ * @param roads — свои дороги с deep, по порядку; tunnels — тоннели карты; level(road) — номер слоя
+ * @returns Map id → { tunnel, stubs } | { clash: { name, depth, portal } } | null — коротко, опуститься негде
+ */
+export function settleTunnels(roads, tunnels, level = () => 10) {
+  const out = new Map();
+  const others = [...tunnels];
+  for (const road of roads) {
+    const made = ownTunnel(road, level(road));
+    if (made) {
+      const near = others.filter((o) => !apart(made.tunnel, o));
+      const clash = near.reduce((bad, o) => bad || adapt(made, o), null) || near.reduce((bad, o) => bad || agrees(made.tunnel, o), null);
+      if (clash) {
+        out.set(road.id, { clash });
+        continue;
+      }
+      others.push(made.tunnel);
+    }
+    out.set(road.id, made);
+  }
+  return out;
+}
+
+const refuse = (o, list, portal = false) => ({ name: o.name, own: o.own, depth: Math.round(Math.max(...list.map((v) => v.g)) * 10) / 10, portal });
+
+/** Почему свой тоннель не построить — словами для пользователя. */
+export function clashText({ name, own, depth, portal }) {
+  const other = name ? `тоннель «${name}»` : own ? 'ваш другой тоннель' : 'другой тоннель';
+  const m = String(depth).replace('.', ',');
+  if (portal) return `На пути ${other}: пересечь его можно только там, где оба уже под землёй. Сдвиньте линию.`;
+  return `На пути ${other}, он на глубине ${m} м, и разойтись с ним негде. Сделайте глубину ближе к ${m} м или протяните линию дальше.`;
+}
+
+/** Сошлись ли глубины и перекрытия на пересечении; null — да. */
+function agrees(b, o) {
+  for (const { list } of overlaps(b, o)) {
+    if (list.some((v) => Math.abs(v.h - v.g) > 0.3)) return refuse(o, list);
+    if (list.some((v) => v.portal || v.roof !== isCovered(b, v.s))) return refuse(o, list, true);
+  }
+  return null;
+}
+
+/** Подстроить свой тоннель made под встречный o: глубина на пересечении — как у него, дальше плавно возвращается к своей. */
+function adapt(made, o) {
+  const b = made.tunnel;
+  const { L } = b.path;
+  for (const { from, to, list } of overlaps(b, o)) {
+    const gap = Math.max(...list.map((v) => Math.abs(v.h - v.g)));
+    if (gap > MATCH) return refuse(o, list);
+    const foot = b.kind === 'foot';
+    const [short, long] = foot ? [2, 4] : [10, 20];
+    if (gap > 0.02) {
+      if (Math.min(from, L - to) < gap * short) return refuse(o, list);
+      const was = b.z;
+      const want = list.map((v) => [v.s, v.g - v.h]);
+      const [p, q] = [from, L - to].map((v) => Math.min(v, Math.max(foot ? 2 : 12, gap * long)));
+      const fade = (k) => Math.max(0, 1 - k) ** 2 * (1 + 2 * Math.min(1, k));
+      const at = (s) => heightAt(was, s) + heightAt(want, s) * (s < from ? fade((from - s) / p) : s > to ? fade((s - to) / q) : 1);
+      const n = Math.ceil(L);
+      const marks = [...was.map(([s]) => s), ...Array.from({ length: n + 1 }, (_, i) => (L * i) / n)].sort((x, y) => x - y);
+      b.z = marks.filter((s, i) => !i || s - marks[i - 1] > 1e-3).map((s) => [s, Math.max(0, at(s))]);
+    }
+    let cover = coverOf(b.z, b.kind);
+    // над встречной выемкой крыши нет
+    for (const c of overlaps(b, o)) if (c.list.every((v) => !v.roof)) cover = cover.flatMap(([p, q]) => [[p, Math.min(q, c.from - 1)], [Math.max(p, c.to + 1), q]].filter(([x, y]) => y - x > 1));
+    roofed(b, cover);
+  }
+  return null;
 }
 
 // ── Постройка ───────────────────────────────────────────────────────────
@@ -253,6 +389,9 @@ export function* tunnelSteps(b, layer, field, ground, part) {
   const reach = (r) => r.bb.minX < b.bb.maxX && r.bb.maxX > b.bb.minX && r.bb.minY < b.bb.maxY && r.bb.maxY > b.bb.minY;
   const others = [...layer.rooms.filter((r) => r.tunnel !== b), ...layer.joints].filter(reach);
   const [first, last] = [0, path.L].map((s) => follow(b, layer.tunnels, s));
+  // переход кольцом: его конец приходит к своему же началу, и стенка там не нужна
+  const [head, tail] = [path.at(0), path.at(path.L)];
+  const ring = path.L > 12 && Math.hypot(head.x - tail.x, head.y - tail.y) < 0.4 ? layer.rooms.filter((r) => r.tunnel === b) : [];
   /** Край; на стыке с продолжением — по биссектрисе. */
   const rimAt = (s, o) => {
     const q = s < 0.01 ? first : s > path.L - 0.01 ? last : null;
@@ -270,10 +409,11 @@ export function* tunnelSteps(b, layer, field, ground, part) {
     const mid = path.at((s0 + s1) / 2);
     if (!mine(mid)) continue;
     const covered = isCovered(b, (s0 + s1) / 2);
+    const rooms = ring.length ? [...others, ...ring.filter((r) => Math.max(r.s0 - s1, s0 - r.s1) > path.L / 2)] : others;
     for (const k of [1, -1]) {
       const [a, c] = [s0, s1].map((s) => rimAt(s, side * k));
       const [A, C] = [s0, s1].map((s) => rimAt(s, (side + EDGE) * k));
-      wallRun(out, a, c, A, C, { covered, kind, low, ground, others });
+      wallRun(out, a, c, A, C, { covered, kind, low, ground, others: rooms });
     }
     if (covered) ceiling(out.inner, [s0, s1].flatMap((s, j) => (j ? [rimAt(s, side), rimAt(s, -side)] : [rimAt(s, -side), rimAt(s, side)])), ground, ROOF[kind]);
     if (kind === 'foot') stairs(covered ? out.inner : out.base, b, s0, s1, low);

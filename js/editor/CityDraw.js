@@ -5,7 +5,7 @@
  */
 import { bboxOf, isSimplePolygon, projectOnSegment, rectCorners, toLocal } from '../core/geometry.js';
 import { overpassShape } from '../geometry/cityBridges.js';
-import { tunnelShape } from '../geometry/cityTunnels.js';
+import { clashText, tunnelShape } from '../geometry/cityTunnels.js';
 import { StreetPath } from '../geometry/streetSpace.js';
 import { uid } from '../core/ids.js';
 import { fillQuarter } from '../model/cityFill.js';
@@ -187,6 +187,8 @@ export class CityDraw {
       if (opts.deep) {
         if (tunnelShape(new StreetPath(points).L, opts.deep, opts.cls).depth < 1) return this.on.warn('Тоннелю негде опуститься: протяните его дальше');
         rec.deep = opts.deep;
+        const clash = this.doc.tunnelClash(rec);
+        if (clash) return this.on.warn(clashText(clash));
       }
     } else {
       if (!isSimplePolygon(points)) return this.on.warn('Граница пересекает сама себя: уберите лишнюю точку');

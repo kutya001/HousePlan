@@ -236,6 +236,41 @@ class Low:
         return net, [min(p, c) for p, c in zip(z, cap)]
 
 
+def aside(r, half, homes, built, ids):
+    """Угол дома чуть заходит в открытую выемку: ось плавно обходит его, дом остаётся на месте."""
+    axis = r['axis']
+    zone = lambda g: g.buffer(half + 0.3, cap_style='flat')
+    hits = lambda g: {int(j): homes[j].intersection(zone(g)).area for j in built.query(zone(g), predicate='intersects') if ids[j][1] != 'roof'}
+    for j, area in sorted(hits(axis).items()):
+        body = homes[j].intersection(zone(r['axis']))
+        L = r['axis'].length
+        push = half + 0.5 - r['axis'].distance(body)
+        if area < 0.3 or body.is_empty or r['axis'].distance(body) < 1 or push > 2.5:
+            continue  # едва касается — или дом стоит прямо на дороге, обойти его нельзя
+        at = [r['axis'].project(shapely.Point(c)) for part in getattr(body, 'geoms', [body]) if part.geom_type == 'Polygon' for c in part.exterior.coords]
+        a, b = min(at), max(at)
+        ease = min(18, a - 1, L - 1 - b)
+        # под домом хватит глубины на перекрытие, или до конца выемки не успеть вернуться
+        if ease < push * 5 or min(np.interp([a, b], *zip(*r['z']))) >= TIGHT + ROOF['road'] - 0.5:
+            continue
+        m = body.representative_point()
+        p, q = (np.array(r['axis'].interpolate(r['axis'].project(m) + d).coords[0]) for d in (-0.5, 0.5))
+        left = np.sign((q - p)[0] * (m.y - p[1]) - (q - p)[1] * (m.x - p[0]))  # с какой стороны дом
+        marks = sorted({0.0, L, *(r['axis'].project(shapely.Point(c)) for c in r['axis'].coords), *np.arange(a - ease, b + ease, 2), b + ease})
+        line = []
+        for d in marks:
+            x = np.array(r['axis'].interpolate(d).coords[0])
+            k = min(1, max(0, 1 - max(a - d, d - b, 0) / ease))
+            if k:
+                u, v = (np.array(r['axis'].interpolate(min(L, max(0, d + e))).coords[0]) for e in (-0.5, 0.5))
+                t = (v - u) / np.linalg.norm(v - u)
+                x = x + np.array([t[1], -t[0]]) * left * push * k * k * (3 - 2 * k)
+            line.append(x)
+        new = shapely.LineString(line)
+        if sum(hits(new).values()) < sum(hits(r['axis']).values()) - 0.3:
+            r['axis'], r['z'] = new, [(d * new.length / L, h) for d, h in r['z']]
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('id')
@@ -308,6 +343,8 @@ def main():
         k = s['k']
         r['w'] = max(WIDE, s['w']) if k == 'foot' else s['w']
         half = r['w'] / 2 + walk(s['c'])
+        if k == 'road':
+            aside(r, half, homes, built, ids)
         deck = r['axis'].buffer(half + 0.2, cap_style='flat')
         spans = []
         # что над выемкой: там перекрытие, если под него хватает глубины

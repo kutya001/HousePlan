@@ -79,7 +79,10 @@ export class CityWorld extends CollisionWorld {
     return ground ? ground(x, z) : 0;
   }
 
-  landAt(x, z) {
+  /** На что приземляются, поднявшись с высоты y: в тоннеле — на его пол, а не на улицу над ним. */
+  landAt(x, z, y = Infinity) {
+    const low = this.floorAt(x, z);
+    if (low && y < low.roof) return low.y;
     return inExcavation(this.pits, { x, y: z }) ? -Infinity : this.groundAt(x, z);
   }
 

@@ -141,6 +141,18 @@ test('камера внизу остаётся внизу, машина — на
   assert.equal(await ev(() => [...houseplan.city.view.tiles.values()].flatMap((t) => t.quarters).reduce((n, q) => n + q.mesh.children.length, 0)), 0);
 });
 
+test('тоннель поперёк чужой глубины: карточка объясняет, почему он остался улицей', async () => {
+  await ev(() => {
+    const c = houseplan.city;
+    c.setMode('plan');
+    const road = (id, points, deep) => ({ id, cls: 'tertiary', width: 10, name: id === 'x1' ? 'Нижняя' : '', points, deep });
+    c.doc.changePlan((p) => p.roads.push(road('x1', [{ x: 100, y: 300 }, { x: 500, y: 300 }], 8), road('x2', [{ x: 300, y: 100 }, { x: 300, y: 500 }], 4)));
+    c.select('x2');
+  });
+  const text = await page.waitForSelector('p[role=status]:has-text("Нижняя")').then((e) => e.textContent());
+  assert.match(text, /на глубине 8 м.*Пока это обычная улица/);
+});
+
 test('в консоли нет ошибок', () => {
   assert.deepEqual(app.errors, []);
 });

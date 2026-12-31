@@ -6,8 +6,8 @@
  */
 import * as THREE from 'three';
 import { GRID, LIFT, cityRoadsSteps, tileStreetsSteps } from '../../geometry/cityRoads.js';
-import { DECK_GRID, heightAt } from '../../geometry/cityBridges.js';
-import { ROOF, inPits, jointTris, layersOf, tunnelLayer, tunnelSteps } from '../../geometry/cityTunnels.js';
+import { heightAt } from '../../geometry/cityBridges.js';
+import { ROOF, gridOf, inPits, jointTris, layersOf, tunnelLayer, tunnelSteps } from '../../geometry/cityTunnels.js';
 import { meshGround } from '../../geometry/cityStreetModels.js';
 import { inConvex } from '../../geometry/cityRoadNet.js';
 import { roadMeshes } from './CityRoads.js';
@@ -45,7 +45,8 @@ export class CityTunnels {
     const layers = [];
     for (const tunnels of layersOf(tile.tunnels || NONE).values()) {
       const layer = tunnelLayer(tunnels);
-      layer.depth = meshGround(layer.field, DECK_GRID);
+      layer.grid = gridOf(tunnels);
+      layer.depth = meshGround(layer.field, layer.grid);
       layer.top = (x, y) => this.ground(x, y) - layer.depth(x, y);
       layer.streets = yield* tileStreetsSteps(NOWHERE, { ...tile, areas: [], objects: [], pits: [], roads: layer.roads }, { walk: false });
       layers.push(layer);
@@ -64,7 +65,7 @@ export class CityTunnels {
     for (const l of yield* this._layers(t.tile)) {
       const here = l.tunnels.filter((b) => meets(b.bb, box));
       if (!here.length) continue;
-      const plan = yield* cityRoadsSteps(NOWHERE, l.streets, c, l.top, { detail: false, grid: DECK_GRID });
+      const plan = yield* cityRoadsSteps(NOWHERE, l.streets, c, l.top, { detail: false, grid: l.grid });
       yield;
       const rooms = l.rooms.filter((r) => meets(r.bb, box));
       const joints = l.joints.filter((j) => meets(j.bb, box));

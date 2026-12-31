@@ -9,7 +9,7 @@ import { openQuarterDialog } from './CityQuarterDialog.js';
 import { fillQuarter } from '../model/cityFill.js';
 import { AREA_KINDS, BUILDING_PRESETS, QUARTER_STYLES, QUARTER_TALL, ROAD_KINDS, rebuildQuarter, removeFromPlan } from '../model/cityPlan.js';
 import { OVERPASS, bridgeKind, overpassShape } from '../geometry/cityBridges.js';
-import { TUNNEL, tunnelShape } from '../geometry/cityTunnels.js';
+import { TUNNEL, clashText, tunnelShape } from '../geometry/cityTunnels.js';
 import { bboxOf, polygonArea } from '../core/geometry.js';
 import { floorCount } from '../model/project.js';
 import { uid } from '../core/ids.js';
@@ -250,6 +250,8 @@ export class CityBuild {
       const m = (v) => v.toFixed(1).replace('.', ',');
       const short = up && up < rec.lift - 0.05 && (up < 1 ? 'Слишком коротко: подняться негде, пока это обычная улица. Растяните эстакаду.' : `Для подъёма мало места: выйдет ${m(up)} м. Растяните эстакаду — станет выше.`);
       const tight = down && down < rec.deep - 0.05 && (down < 1 ? 'Слишком коротко: опуститься негде, пока это обычная улица. Растяните тоннель.' : `Для спуска мало места: выйдет ${m(down)} м. Растяните тоннель — станет глубже.`);
+      const clash = down >= 1 ? this.doc.tunnelClash(rec) : null;
+      const problem = (clash && `${clashText(clash)} Пока это обычная улица.`) || short || tight;
       // или высота, или глубина: одно обнуляет другое
       const level = (field, { min, max }, other) => h('input', { type: 'number', min: 0, max, step: 0.5, value: rec[field] || 0, dataset: { field }, onchange: (e) => {
         const v = Number(e.target.value);
@@ -262,7 +264,7 @@ export class CityBuild {
       return [
         head(rec.name || `${rec.lift ? 'Эстакада: ' : rec.deep ? 'Тоннель: ' : ''}${ROAD_KINDS[rec.cls].name}`),
         h('p', { class: 'muted small' }, `${nf.format(L)} м · узлы на карте можно тянуть`),
-        short || tight ? h('p', { class: 'small', role: 'status' }, short || tight) : null,
+        problem ? h('p', { class: 'small', role: 'status' }, problem) : null,
         h(
           'div',
           { class: 'form' },

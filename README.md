@@ -459,7 +459,7 @@ js/
     cityRoadNet.js      сеть улиц квадрата: перекрёстки, скругления, ширина тротуара, куски без перекрытий
     cityRoads.js        покрытия → треугольники и liftAt(x, y), высоты слоёв — LIFT; cityRoadPaint.js — разметка, люки, стоянки
     cityBridges.js      мосты: высота вдоль оси, срез дорог с земли (cutRoads), своя эстакада (ownBridge), плита, опоры, стенки, перила
-    cityTunnels.js      тоннели и переходы: вырез в земле (tunnelPits, splitByPits), стенки, порталы, потолок, свой тоннель (ownTunnel)
+    cityTunnels.js      тоннели и переходы: вырез в земле (tunnelPits, splitByPits), стенки, порталы, потолок, свой тоннель (ownTunnel), пересечения своих с другими (settleTunnels: близкая глубина — общий проход, далёкая — отказ)
     cityCars.js         модели машин; cityTraffic.js — движение: сеть улиц и шаг по времени
     cityForms.js        форма здания: контуры ярусов; cityFormMesh.js — её стены, крыши и тела
     cityPartKinds.js    виды элементов здания; cityParts.js — их рисунок и тела

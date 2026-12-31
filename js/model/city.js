@@ -27,12 +27,12 @@ import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, si
 import { cleanForm, cleanGlass, formTiers, rectAlong } from '../geometry/cityForms.js';
 import { cleanParts } from '../geometry/cityPartKinds.js';
 import { cutRoads, makeBridge } from '../geometry/cityBridges.js';
-import { makeTunnel } from '../geometry/cityTunnels.js';
+import { makeTunnel, offPits } from '../geometry/cityTunnels.js';
 import { StreetPath } from '../geometry/streetSpace.js';
 import { cityFacts } from './cityCenters.js';
 import { marketFacts } from './cityMarkets.js';
 import { LANDMARKS } from './landmarks.js';
-import { MARGIN, boxesMeet, composeTile, findInPlan, indexPlan, normalizePlan, planDiff, planFits } from './cityPlan.js';
+import { MARGIN, boxesMeet, composeTile, findInPlan, indexPlan, normalizePlan, ownTunnels, planDiff, planFits } from './cityPlan.js';
 
 export const CITY_VERSION = 2;
 export const MAX_FLOORS = 60;
@@ -143,7 +143,7 @@ export function decodeTile(raw, key, size) {
   }
   const { bridges, rails, lines } = unpackBridges(raw.v || [], ox, oy);
   const { tunnels, roads, roofs } = unpackTunnels(raw.d || [], lines, ox, oy);
-  for (const b of buildings) if (roofs.has(b.id)) Object.assign(b, { kind: 'roof', floors: 1, est: 0, height: ROOF_OVER });
+  for (const b of buildings) if (roofs.has(b.id)) Object.assign(b, { kind: 'roof', floors: 1, est: 0, height: ROOF_OVER, over: true });
   return {
     key,
     x: ox,
@@ -151,7 +151,7 @@ export function decodeTile(raw, key, size) {
     size,
     buildings,
     roads: cutRoads([...(raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })), ...roads], lines),
-    bridges,
+    bridges: bridges.map((b) => offPits(b, tunnels) || b),
     tunnels,
     rails,
     areas: (raw.a || []).map((a) => ({ kind: a.k, points: unpack(a.p, ox, oy) })),
@@ -298,7 +298,8 @@ function defaultLook(b) {
 
 /** Здание с правками пользователя — таким его рисуют карта и 3D. */
 export function buildingView(b, edit = null) {
-  const e = edit || {};
+  // навес над съездом в тоннель: стен у него быть не может — от правок остаются название и цвет
+  const e = b.over ? { name: edit?.name, color: edit?.color } : edit || {};
   const v = { ...b, edited: !!edit && Object.keys(edit).length > 0 };
   if (CITY_KINDS[e.kind]) Object.assign(v, { kind: e.kind, kindGuess: false, zone: '' });
   if (e.floors) Object.assign(v, { floors: e.floors, floorsGuess: false, est: 0, height: 0 });
@@ -426,7 +427,8 @@ export class CityDoc {
     this.tiles.set(key, tile);
     this._compose(tile);
     // чужая своя эстакада на границе узнала о дорогах этого квадрата: пролёты у неё общие на всех
-    const wide = this._own.roads.filter((r) => r.lift && reaches(tile, r.bb));
+    // а свой тоннель — о тоннелях карты, с которыми он пересекается
+    const wide = this._own.roads.filter((r) => (r.lift || (r.deep && tile.map.tunnels.length)) && reaches(tile, r.bb, 40));
     if (wide.length) for (const t of this.tiles.values()) if (t !== tile && wide.some((r) => reaches(t, r.bb, MARGIN))) this._compose(t);
     return tile;
   }
@@ -513,6 +515,13 @@ export class CityDoc {
     return id ? findInPlan(this.plan, id) : null;
   }
 
+  /** С каким тоннелем не разойтись своей дороге rec (новой или исправленной): { name, own, depth, portal } или null. */
+  tunnelClash(rec) {
+    const roads = this.plan.roads.some((r) => r.id === rec.id) ? this.plan.roads.map((r) => (r.id === rec.id ? rec : r)) : [...this.plan.roads, rec];
+    const index = indexPlan({ buildings: [], areas: [], roads }, this.meta.tile);
+    return ownTunnels(index, [...this.tiles.values()]).get(rec.id)?.clash || null;
+  }
+
   /** Поменять своё: fn правит копию плана. @returns изменилось ли что-нибудь */
   changePlan(fn) {
     const next = structuredClone(this.plan);
@@ -530,6 +539,13 @@ export class CityDoc {
 
   _setPlan(plan, edits = []) {
     const { ids, boxes } = planDiff(this.plan, plan);
+    // убрали или сдвинули тоннель — изменится и тот, что с ним пересекался, и дальше по цепочке
+    const deep = [...this.plan.roads, ...plan.roads].filter((r) => r.deep).map((r) => bboxOf(r.points));
+    for (let n = -1; n !== deep.length; ) {
+      n = deep.length;
+      for (const bb of deep.splice(0)) if (boxes.some((b) => boxesMeet(b, bb))) boxes.push(bb);
+      else deep.push(bb);
+    }
     this.plan = plan;
     this._own = indexPlan(plan, this.meta.tile);
     this._changed(edits, ids, boxes);

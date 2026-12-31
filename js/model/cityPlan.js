@@ -15,7 +15,7 @@
 import { bboxOf, distToPolygonEdges, isSimplePolygon, pointInPolygon, polygonArea, polygonSignedArea, polygonsOverlap, rectCorners } from '../core/geometry.js';
 import { uid } from '../core/ids.js';
 import { OVERPASS, ownBridge } from '../geometry/cityBridges.js';
-import { TUNNEL, inPits, openStretches, ownTunnel, tunnelPits } from '../geometry/cityTunnels.js';
+import { TUNNEL, inPits, openStretches, settleTunnels, tunnelPits } from '../geometry/cityTunnels.js';
 
 export const ROAD_KINDS = {
   primary: { name: 'Проспект', width: 18 },
@@ -184,6 +184,19 @@ function streetsUnder(road, index, tiles) {
 
 export const MARGIN = 80; // м: дом или тротуар с соседнего квадрата может заходить на этот
 
+/** Свои тоннели с оглядкой друг на друга и на тоннели карты: Map id → см. settleTunnels. Один расчёт на план и набор квадратов. */
+export function ownTunnels(index, tiles) {
+  const deep = index.roads.filter((r) => r.deep);
+  if (!deep.length) return new Map();
+  const near = tiles.filter((t) => t.map.tunnels?.length && deep.some((r) => boxesMeet(r.bb, { minX: t.x - 40, minY: t.y - 40, maxX: t.x + t.size + 40, maxY: t.y + t.size + 40 })));
+  const key = near.map((t) => t.key).sort().join();
+  if (index.sunk?.key !== key) {
+    const map = new Map(near.flatMap((t) => t.map.tunnels).map((b) => [b.id, b]));
+    index.sunk = { key, made: settleTunnels(deep, [...map.values()].sort((a, b) => (a.id < b.id ? -1 : 1)), (r) => 10 + index.roads.indexOf(r)) };
+  }
+  return index.sunk.made;
+}
+
 /** Квадрат карты и своё поверх него: что скрыть, что добавить. tile.map — квадрат как на карте. gone(id) — здание снесли, tiles — все загруженные квадраты. */
 export function composeTile(tile, index, gone, tiles = [tile]) {
   const { map } = tile;
@@ -192,11 +205,11 @@ export function composeTile(tile, index, gone, tiles = [tile]) {
   const roads = index.roads.filter((r) => boxesMeet(r.bb, box));
   const near = index.buildings.filter((b) => boxesMeet(b.bb, box));
   const deck = (r) => 10 + index.roads.findIndex((q) => q.id === r.id); // своё — в своём слое, отдельно от того, что на карте
-  const sunk = new Map(roads.filter((r) => r.deep).map((r) => [r.id, ownTunnel(r, deck(r))]));
+  const sunk = ownTunnels(index, tiles);
   /** Где дорога занимает землю: у тоннеля — только съезды. */
   const onLand = roads.flatMap((r) => {
     const made = sunk.get(r.id);
-    return made ? [...openStretches([made.tunnel]), ...made.stubs].map((v) => ({ ...v, q: r.q, bb: grow(bboxOf(v.points), v.width / 2 + 2) })) : [r];
+    return made?.tunnel ? [...openStretches([made.tunnel]), ...made.stubs].map((v) => ({ ...v, q: r.q, bb: grow(bboxOf(v.points), v.width / 2 + 2) })) : [r];
   });
   const covers = (list, p) => list.some((a) => within(a.bb, p) && pointInPolygon(p, a.points));
   /** Участки, нарисованные позже квартала: они важнее его застройки. */
