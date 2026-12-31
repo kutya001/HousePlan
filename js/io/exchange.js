@@ -11,7 +11,7 @@
 import { ITEM_PROP_KEYS, hasProp, ownProps, setItemProp } from '../model/itemProps.js';
 import { roofSurfaceAt, slopeRotation } from '../geometry/roofSurface.js';
 import { isMansardRoof, MANSARD, HALF_HIP } from '../geometry/roofGeometry.js';
-import { createEmptyProject, createLevel, normalizeProject, renumberLevels, repeatOf, MAX_REPEAT, SITE_LEVEL, getLevel } from '../model/project.js';
+import { cleanLean, createEmptyProject, createLevel, normalizeProject, renumberLevels, repeatOf, MAX_REPEAT, SITE_LEVEL, getLevel } from '../model/project.js';
 import { createWall, createOpening, createRoom, createStair, createItem, createRoof, createVoid, createZone } from '../model/factories.js';
 import { CATALOG, catalogItem } from '../model/catalog.js';
 import { DESCENTS } from '../geometry/cellarEntry.js';
@@ -124,12 +124,13 @@ export function toExchange(project, { ids: withIds = false, idMap = null, keep =
       slab: r3(level.slab),
       ...(repeatOf(project, level) > 1 ? { repeat: repeatOf(project, level) } : {}),
       ...(terraceRail(level) !== 'glass' ? { terraceRail: terraceRail(level) } : {}),
+      ...(level.lean ? { lean: r3(level.lean) } : {}),
       ...(level.kind === 'attic' ? { kneeWall: r3(level.kneeWall ?? 1.2) } : {}),
       walls: walls.map((w) => {
         const id = pick('w', w, wallIds, wallCount);
         ids.set(w.id, id);
         idMap?.set(w.id, { id, level: li });
-        return { id, from: [r3(w.x1), r3(w.y1)], to: [r3(w.x2), r3(w.y2)], type: w.kind, thickness: r3(w.thickness), ...(w.height ? { height: r3(w.height) } : {}), ...(isColor(w.color) ? { color: w.color } : {}), ...(WALL_TYPES[w.type] ? { material: w.type } : {}), ...sideOut(w, 'A'), ...sideOut(w, 'B') };
+        return { id, from: [r3(w.x1), r3(w.y1)], to: [r3(w.x2), r3(w.y2)], type: w.kind, thickness: r3(w.thickness), ...(w.height ? { height: r3(w.height) } : {}), ...(Number.isFinite(w.lean) ? { lean: r3(w.lean) } : {}), ...(isColor(w.color) ? { color: w.color } : {}), ...(WALL_TYPES[w.type] ? { material: w.type } : {}), ...sideOut(w, 'A'), ...sideOut(w, 'B') };
       }),
       openings: [],
       rooms: project.rooms
@@ -446,6 +447,7 @@ export function fromExchange(data) {
       ...(kind === 'attic' ? { kneeWall: clamp(num(l.kneeWall, 1.2 / k) * k, 0.3, 2.5) } : {}),
     });
     if (Object.hasOwn(TERRACE_RAILS, l.terraceRail) && l.terraceRail !== 'glass') lvl.terraceRail = l.terraceRail;
+    if (cleanLean(num(l.lean, 0) * k)) lvl.lean = cleanLean(num(l.lean, 0) * k); // где наклона не бывает, его уберёт normalizeProject
     const times = Math.round(num(l.repeat, 1));
     if (kind === 'floor' && times > 1) lvl.repeat = clamp(times, 2, MAX_REPEAT);
     project.levels.push(lvl);
@@ -503,6 +505,7 @@ function importLevel(project, lvl, l, k, warnings, mark = (e) => e) {
       height: w.height ? num(w.height, 0) * k || null : null,
       color: isColor(w.color) ? w.color : null,
     });
+    if (w.lean != null && Number.isFinite(num(w.lean, NaN))) wall.lean = cleanLean(num(w.lean, 0) * k);
     for (const side of ['A', 'B']) {
       const sd = w[`side${side}`];
       if (!sd || typeof sd !== 'object') continue;

@@ -3,6 +3,7 @@
  * Функции меняют переданный project и не знают об интерфейсе — их вызывают
  * инструменты, команды и пресеты (внутри store.commit).
  */
+import { topWalls } from '../geometry/lean.js';
 import { autoRoofRects } from '../geometry/roofAuto.js';
 import { uid } from '../core/ids.js';
 import { dist, projectOnSegment, polygonArea, pointInPolygon, polygonLabelPoint } from '../core/geometry.js';
@@ -161,6 +162,7 @@ export function addFloorLevel(project, mode = 'exterior') {
   stretchVoids(project, at);
   project.levels.splice(at, 0, lvl);
   if (mode !== 'empty') copyLevelLayout(project, from.id, lvl.id, { exteriorOnly: mode === 'exterior', rooms: mode === 'all' });
+  // над наклонными стенами новый этаж стоит на их верхнем контуре
   if (mode === 'exterior') for (const f of floorFaces(project.walls.filter((w) => w.levelId === lvl.id), levelYards(project, from.id).map((y) => y.axis))) project.rooms.push(createRoom(lvl.id, f, { name: 'Комната' }));
   // крыша переезжает на новый верхний этаж (у мансарды она остаётся своей)
   if (atticIdx < 0) {
@@ -253,9 +255,9 @@ function copyLevelAll(project, fromId, toId, { opening = () => true, item = () =
 /** Копия стен (и при желании комнат) одного этажа на другой. */
 export function copyLevelLayout(project, fromLevelId, toLevelId, { exteriorOnly = true, rooms = false } = {}) {
   const map = new Map();
-  for (const w of project.walls.filter((x) => x.levelId === fromLevelId)) {
+  for (const w of exteriorOnly ? topWalls(project, fromLevelId) : project.walls.filter((x) => x.levelId === fromLevelId)) {
     if (exteriorOnly && w.kind !== 'exterior') continue;
-    const copy = { ...w, id: uid('wall'), levelId: toLevelId };
+    const { lean, ...copy } = { ...w, id: uid('wall'), levelId: toLevelId }; // наклон у каждого этажа свой
     map.set(w.id, copy.id);
     project.walls.push(copy);
   }

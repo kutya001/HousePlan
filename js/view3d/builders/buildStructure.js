@@ -26,6 +26,8 @@ import { railingMesh } from './railing.js';
 import { railLook, VOID_RAIL } from '../../model/railings.js';
 import { foundationOf } from '../../model/foundation.js';
 import { wallType } from '../../model/wallTypes.js';
+import { levelLean } from '../../geometry/lean.js';
+import { geometrySolid, moveGeometry, solidsGeometry } from '../leanMesh.js';
 
 /** Подъём чистого пола над отметкой этажа в 3D — против мерцания совпадающих граней. */
 export const FLOOR_LIFT = 0.006;
@@ -46,6 +48,15 @@ export function stairRise3D(project, stair) {
   return lvl ? levelWallHeight(lvl) : 3;
 }
 
+/**
+ * Край перекрытия над наклонными стенами: плита лежит в их толще, и ниже пола её торец отступает вместе с ними.
+ * @returns функция для moveGeometry или null — стены нижнего этажа вертикальны
+ */
+export function underLean(project, below) {
+  const lean = below && levelLean(project, below.id);
+  return lean && ((q) => (q[1] < lean.base + lean.H - 1e-4 ? lean.along(q, 1, lean.part(q[1])) : q));
+}
+
 /** Полы комнат. На этажах выше первого — с вырезами под лестницы снизу. */
 export function buildFloors(project, level, base, index) {
   const group = new THREE.Group();
@@ -55,10 +66,11 @@ export function buildFloors(project, level, base, index) {
   // на сваях под домом просвет: пол первого этажа — плита, а не засыпка
   const open = index === 0 && foundationOf(project).info.open && !isBasement(level);
   const y0 = index === 0 ? (base > 0.01 ? (open ? Math.max(0, base - 0.25) : 0) : base - 0.1) : base - ((repeatOf(project, level) > 1 ? level : below)?.slab ?? 0.25);
+  const lean = index > 0 && underLean(project, below);
   for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
     // проёмы, лестницы и шахты могут разрезать пол комнаты на несколько кусков или убрать его совсем
     const parts = cut(room.points);
-    const slab = (from, to) => mergeGeometries(parts.map((p) => extrudePolygon(p.outer, from, to, p.holes)).filter(Boolean));
+    const slab = (from, to) => ((g) => (lean ? moveGeometry(g, lean) : g))(mergeGeometries(parts.map((p) => extrudePolygon(p.outer, from, to, p.holes)).filter(Boolean)));
     // чистый пол на несколько миллиметров выше верха стен этажа ниже и цоколя: иначе
     // их верхние грани лежат в одной плоскости с полом и «моргают» (z-fighting)
     // перекрытие над этажом ниже: снизу — белый потолок, а не пол этого этажа
@@ -99,6 +111,7 @@ export function buildTopCeilings(project) {
     const upperRooms = above ? project.rooms.filter((r) => r.levelId === above.id) : [];
     const y0 = base + level.height;
     const geos = [];
+    const lean = levelLean(project, level.id);
     const lights = skylightHoles(project, level.id);
     for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
       // открытая часть крыши-террасы — под небом: потолок только там, где над ней крыша
@@ -107,7 +120,8 @@ export function buildTopCeilings(project) {
         const cuts = [...lights, ...upperRooms.map((u) => u.points)];
         for (const p of cuts.length ? cutPolygon(part, cuts) : [{ outer: part, holes: [] }]) {
           const g = extrudePolygon(p.outer, y0, y0 + Math.max(0.05, level.slab ?? 0.25) - 0.01, p.holes);
-          if (g) geos.push(g);
+          // верх плиты — на стенах, которые за её толщину ушли дальше
+          if (g) geos.push(lean ? moveGeometry(g, (q) => (q[1] > y0 + 1e-4 ? lean.along(q, lean.part(y0), lean.part(q[1])) : q)) : g);
         }
       }
     }
@@ -234,6 +248,7 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
     if (!doorsOf.has(o.wallId)) doorsOf.set(o.wallId, []);
     doorsOf.get(o.wallId).push(o);
   }
+  const lean = levelLean(project, level.id);
   const geos = [];
   const TOL = 0.015;
   for (const room of rooms) {
@@ -279,8 +294,11 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
       }
       cuts.sort((p, q) => p[0] - q[0]);
       // ребро идёт по осям стен — концы подгоняем под грани соседних стен
-      let from = corner(i) * halfOf(i - 1);
-      const to = L - corner(i + 1) * halfOf(i + 1);
+      const shell = lean && host.map((w) => lean.edgeOf(w.id)).find(Boolean);
+      // полоса вдоль перегородки дотягивается до стены, уходящей наружу; лишнее срежет сама стена
+      const more = (p, k) => (lean && !shell ? lean.extension(p, { x: dx * k, y: dy * k }) : 0);
+      let from = corner(i) * halfOf(i - 1) - more(a, -1);
+      const to = L - corner(i + 1) * halfOf(i + 1) + more(b, 1);
       const runs = [];
       for (const [c0, c1] of cuts) {
         if (c1 <= from) continue;
@@ -299,7 +317,12 @@ function alongRoomWalls(project, level, walls, cutsAt, thickness, make, y, rooms
         g.rotateY(-Math.atan2(dy, dx));
         const mid = (r0 + r1) / 2;
         g.translate(a.x + dx * mid + nx * off, y, a.y + dy * mid + ny * off);
-        geos.push(g);
+        if (!lean) geos.push(g);
+        else if (shell) geos.push(moveGeometry(g, (q) => lean.move(shell, q)));
+        else {
+          const cut = solidsGeometry(lean.trim(geometrySolid(g), [r0, r1].map((s) => ({ x: a.x + dx * s + nx * off, y: a.y + dy * s + ny * off }))));
+          if (cut) geos.push(cut);
+        }
       }
     }
   }

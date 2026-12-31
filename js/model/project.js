@@ -149,6 +149,7 @@ export function normalizeProject(raw) {
   const levelIds = new Set(p.levels.map((l) => l.id));
   // Удаляем «висящие» объекты
   p.walls = p.walls.filter((w) => levelIds.has(w.levelId));
+  p.levels.forEach((l) => settleLean(p, l));
   const wallIds = new Set(p.walls.map((w) => w.id));
   p.openings = p.openings.filter((o) => wallIds.has(o.wallId));
   p.voids = p.voids.map(cleanVoid).filter(Boolean);
@@ -167,6 +168,27 @@ export function normalizeProject(raw) {
   if (!FACADE_DECORS[p.facadeDecor]) p.facadeDecor = 'none';
   p.materials = normalizeMaterials(p.materials);
   return p;
+}
+
+/** Больше этого верх наклонной стены за этаж не уходит, м. */
+export const MAX_LEAN = 3;
+
+/** Наклон из файла или поля: число в пределах; 0 — стена отвесная. */
+export const cleanLean = (v) => (Number.isFinite(v) && Math.abs(v) >= 0.005 ? Math.max(-MAX_LEAN, Math.min(MAX_LEAN, v)) : 0);
+
+/** Может ли этаж быть с наклонными стенами: обычный, один. Типовой стоял бы пилой, мансарду срезают скаты, подвал держит грунт. */
+export const canLean = (project, level) => !!level && !isBasement(level) && !isAttic(level) && repeatOf(project, level) === 1;
+
+/** Убрать наклон там, где его не бывает, и неверные числа. */
+export function settleLean(project, level) {
+  const can = canLean(project, level);
+  if ('lean' in level && !(can && cleanLean(level.lean))) delete level.lean;
+  else if ('lean' in level) level.lean = cleanLean(level.lean);
+  for (const w of project.walls) {
+    if (w.levelId !== level.id || !('lean' in w)) continue;
+    if (can && Number.isFinite(w.lean)) w.lean = cleanLean(w.lean);
+    else delete w.lean;
+  }
 }
 
 // ── Этажи ────────────────────────────────────────────────────────────────

@@ -735,6 +735,19 @@ test('форма здания: уступы из окна «Форма этаж�
   });
   assert.deepEqual(await span(), [24, 24, 24]);
 
+  // наклонные стены: пол этажа — верх предыдущего, уступов и лишних ползунков нет
+  await page.getByRole('button', { name: 'Форма этажей', exact: true }).click();
+  await page.getByRole('button', { name: 'Пирамида', exact: true }).click();
+  assert.equal(await page.getByLabel('Поворот', { exact: true }).last().isVisible(), false);
+  assert.match(await page.locator('.mass-table').textContent(), /24,0 × 16,0 м.*22,0 × 14,0 м.*20,0 × 12,0 м/);
+  await page.locator('.mass-loss[data-state="ready"]').waitFor();
+  assert.match(await page.locator('.mass-loss').textContent(), /лестниц: 1|Всё поместится/);
+  await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).click();
+  assert.deepEqual(await span(), [24, 22, 20]);
+  assert.deepEqual(await page.evaluate(() => houseplan.project.levels.map((l) => l.lean)), [-1, -1, -1]);
+  await page.evaluate(() => houseplan.commands.undo());
+  assert.deepEqual(await page.evaluate(() => houseplan.project.levels.map((l) => l.lean ?? null)), [null, null, null]);
+
   await page.getByRole('button', { name: 'Углы', exact: true }).click();
   await page.locator('.mass-corner').first().click();
   await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).click();

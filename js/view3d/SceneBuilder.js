@@ -20,6 +20,7 @@ import { buildBelts, hasBelts } from './builders/buildEscalator.js';
 import { buildLiftCar } from './builders/buildLift.js';
 import { glassShaft, isGlassLift, liftShafts } from '../geometry/lift.js';
 import { modelReady } from './models.js';
+import { moveGeometry } from './leanMesh.js';
 import { edgeMaterial, TEX, getQuality } from './materials.js';
 import { buildLawnDetail, buildFarTrees } from './scenery.js';
 import { copyStoreys } from './storeyCopies.js';
@@ -215,6 +216,10 @@ function addEdges(part) {
     const src = obj.userData.edgesFrom || obj.geometry;
     const eg = new THREE.EdgesGeometry(src, 28);
     if (obj.userData.edgesSkipY) dropEdges(eg, obj.userData.edgesSkipY, obj.userData.edgesSkipAt || []);
+    if (obj.userData.edgesMove) {
+      moveGeometry(eg, obj.userData.edgesMove); // лишние линии убраны, пока стена была вертикальной
+      delete obj.userData.edgesMove;
+    }
     const edges = new THREE.LineSegments(eg, edgeMaterial);
     if (obj.userData.edgesFrom) {
       obj.userData.edgesFrom.dispose();

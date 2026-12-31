@@ -11,10 +11,13 @@ import {
 import { clipPolygon, cutPolygon, joinPolygons, partsArea, simpleLoops } from '../geometry/polygonCut.js';
 import { findFaces, levelFootprints, levelYards } from '../geometry/roomDetect.js';
 import { stairLayout } from '../geometry/stairGeometry.js';
+import { topShape } from '../geometry/lean.js';
+import { autoRoofRects } from '../geometry/roofAuto.js';
 import { uid } from '../core/ids.js';
 import { createOpening, createRoom, createWall } from './factories.js';
+import { MIN_OPEN, fitLean, setLevelLean, touchingItems } from './leanFit.js';
 import { detachTopStorey, setAutoRoofs } from './operations.js';
-import { getLevel, groundLevel, isAttic, isBasement, levelIndex, levelWallHeight, repeatOf } from './project.js';
+import { MAX_LEAN, canLean, getLevel, groundLevel, isAttic, isBasement, levelIndex, levelWallHeight, repeatOf } from './project.js';
 
 /** Точка лежит на оси стены, м. */
 const ON = 0.05;
@@ -25,7 +28,6 @@ const FACET = 0.9;
 /** Отдельных этажей в проекте после разбора типовых — не больше: иначе 3D и список этажей не потянут. */
 export const MAX_SPLIT = 40;
 /** Уже этого проём не сужают: окно и дверь, м. */
-const MIN_OPEN = { window: 0.4, door: 0.7 };
 /** Отступ проёма от угла, м. */
 const OPEN_PAD = 0.12;
 
@@ -144,6 +146,7 @@ export function reshapeLevel(project, levelId, next, { carry = (p) => p, reach =
         const w = createWall(levelId, a, b, { kind: 'exterior' });
         const { id, x1, y1, x2, y2 } = w;
         if (f) Object.assign(w, f.w, { id, x1, y1, x2, y2, kind: 'exterior' });
+        if (!run.f) delete w.lean; // вид стены взят у другой стороны дома, а наклон — её собственный
         fresh.push(w);
       }
       run = null;
@@ -422,6 +425,15 @@ export function refitRoofs(project, levelId) {
   setAutoRoofs(project, levelId, look);
 }
 
+/** Правка, меняющая верх этажа: крыша, стоявшая точно по контуру, переезжает за ним; поставленная руками остаётся на месте. */
+export function withRoofs(project, levelId, change) {
+  const roofs = project.roofs.filter((r) => r.levelId === levelId);
+  const rects = roofs.length ? autoRoofRects(project, levelId, { flat: roofs[0].type === 'flat' }) : [];
+  const auto = roofs.length > 0 && rects.length === roofs.length && rects.every((r, i) => ['x', 'y', 'w', 'd'].every((k) => Math.abs(r[k] - roofs[i][k]) < 0.05));
+  change();
+  if (auto) refitRoofs(project, levelId);
+}
+
 // ── Этажи разной формы ─────────────────────────────────────────────────────
 
 /** Этажи, форму которых можно менять по высоте: обычные выше первого надземного. */
@@ -435,11 +447,13 @@ const turned = (p, c, k, { dx, dy, angle }) => {
 /**
  * Расчёт этажей разной формы — без изменений проекта, для чертёжика и чисел в окне.
  * @param opts from, to — id этажей списка; inset — на сколько меньше каждая сторона на шаг, м (минус — шире);
- *   dx, dy — сдвиг на шаг, м; angle — поворот на шаг, °; every — шаг раз в столько этажей
+ *   dx, dy — сдвиг на шаг, м; angle — поворот на шаг, °; every — шаг раз в столько этажей;
+ *   lean — наклонные стены вместо уступов: 'sides' — все стороны, 'facets' — только срезанные углы (шаг — каждый этаж)
  * @returns {{ base, steps: [{ levelId, k, n, inset, shape, area, w, h }], stopped, split }}
  *   base — контур этажа под первым шагом, n — этажей на шаге, stopped — с какого шага уменьшать уже некуда
  */
 export function planFloors(project, opts) {
+  if (opts.lean) return planLean(project, opts);
   const { from, to, inset = 0, dx = 0, dy = 0, angle = 0 } = opts;
   const every = Math.max(1, Math.round(opts.every || 1));
   const list = massLevels(project);
@@ -474,6 +488,82 @@ export function planFloors(project, opts) {
   }
   const split = steps.length - new Set(steps.map((s) => s.levelId)).size;
   return { base, steps, stopped, split, centre, same: !inset && !dx && !dy && !angle };
+}
+
+/** Этажи, которым можно задать наклон стен: и первый тоже. */
+export const leanLevels = (project) => project.levels.filter((l) => !isBasement(l) && !isAttic(l));
+
+/** Контур со срезанными наружными углами; t — сколько снято с каждой стороны. null — срезать столько не выйдет. */
+function facet(loop, t) {
+  const n = loop.length;
+  const cut = loop.map((p, i) => {
+    const [u, v] = [unit(loop[(i + n - 1) % n], p), unit(p, loop[(i + 1) % n])];
+    return u.x * v.y - u.y * v.x > 0.35 ? { u, v } : null; // почти прямые и внутренние углы не трогаем
+  });
+  if (!cut.some(Boolean)) return null;
+  for (let i = 0; i < n; i++) if (dist(loop[i], loop[(i + 1) % n]) - (cut[i] ? t : 0) - (cut[(i + 1) % n] ? t : 0) < MIN_EDGE) return null;
+  return loop.flatMap((p, i) => (cut[i] ? [{ x: p.x - cut[i].u.x * t, y: p.y - cut[i].u.y * t }, { x: p.x + cut[i].v.x * t, y: p.y + cut[i].v.y * t }] : [p]));
+}
+
+/** Расчёт этажей с наклонными стенами: пол каждого — верх предыдущего. Ответ — как у planFloors, у шагов ещё top (верх) и lean. */
+function planLean(project, { from, to, inset = 0, lean }) {
+  const list = leanLevels(project);
+  const [i0, i1] = [list.findIndex((l) => l.id === from), list.findIndex((l) => l.id === to)];
+  const range = list.slice(Math.max(0, i0), (i1 < 0 ? list.length - 1 : Math.max(i0, i1)) + 1);
+  const cuts = lean === 'facets';
+  const d = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, cuts ? Math.abs(inset) : inset));
+  const steps = [];
+  let stopped = null;
+  let k = 0;
+  const base = range.length ? levelShape(project, range[0].id) : [];
+  for (const level of range) {
+    const own = levelShape(project, level.id);
+    if (!own.length) continue;
+    // дворы остаются отвесными
+    const at = (m) => {
+      const outer = own.map((p) => (cuts ? facet(p.outer, d * (m + 1)) : shrink(p.outer, d * m)));
+      const next = outer.every(Boolean) && own.map((p, i) => ({ outer: outer[i], holes: p.holes }));
+      return next && (cuts ? shapeFits(next) && next.every((p) => p.holes.every((h) => h.every((q) => pointInPolygon(q, p.outer) && distToPolygonEdges(q, p.outer) > 1))) : valid(own, next)) ? next : null;
+    };
+    for (let i = 0; i < repeatOf(project, level); i++, k++) {
+      let m = k;
+      while (m > 0 && !at(m)) m--;
+      const shape = at(m) || own;
+      const top = m === k && at(m) ? at(m + 1) : null;
+      if (!top) stopped ??= k + 1;
+      const b = bboxOf(shape.flatMap((p) => p.outer));
+      steps.push({ levelId: level.id, k: k + 1, n: 1, inset: d, shape, top, area: partsArea(shape), w: b.w, h: b.h, cut: cuts && !!at(m) });
+    }
+  }
+  return { base, steps, stopped, split: steps.length - new Set(steps.map((s) => s.levelId)).size, centre: null, same: !d || !steps.some((s) => s.top) };
+}
+
+/** Задать этажу наклон из расчёта и подогнать под него окна, мебель и крышу. */
+function leanLevel(project, levelId, step, mode, touching) {
+  const level = getLevel(project, levelId);
+  setLevelLean(level, mode === 'sides' && step.top ? -step.inset : 0);
+  const walls = project.walls.filter((w) => w.levelId === levelId);
+  for (const w of walls) delete w.lean;
+  if (mode === 'facets' && step.top) {
+    // срезы идут парами вершин: сторона, у которой нет такой же в верхнем контуре по длине, и есть срез
+    step.shape.forEach((p, i) => edges(p.outer).forEach((e, j) => {
+      const t = edges(step.top[i].outer)[j];
+      const n = { x: unit(e.a, e.b).y, y: -unit(e.a, e.b).x };
+      const out = (t.a.x - e.a.x) * n.x + (t.a.y - e.a.y) * n.y;
+      if (Math.abs(out) > 1e-3) for (const w of walls) if (ends(w).every((q) => projectOnSegment(q, e.a, e.b).dist < ON)) w.lean = out;
+    }));
+  }
+  const lost = fitLean(project, levelId, touching);
+  refitRoofs(project, levelId);
+  return lost;
+}
+
+/** Поставить этаж на верхний контур наклонных стен под ним (после копирования планировки снизу). @returns потери или null — стены отвесные */
+export function seatOnLean(project, levelId) {
+  const under = project.levels[levelIndex(project, levelId) - 1];
+  const shape = under && canLean(project, under) && topShape(project, under.id);
+  if (!shape || !levelShape(project, levelId).length) return null;
+  return reshapeLevel(project, levelId, shape, { reach: MAX_LEAN });
 }
 
 /** Контур, сжатый на d (минус — расширенный); двор при этом не меняется в размере наружу дома — он сжимается сам. */
@@ -514,6 +604,14 @@ function* floorSteps(project, opts) {
   }
   for (const s of plan.steps) {
     yield lost;
+    if (opts.lean) {
+      const id = target.get(s);
+      const touching = touchingItems(project, id);
+      const now = levelShape(project, id);
+      if (Math.abs(partsArea(now) - s.area) > 1e-3) addLost(lost, reshapeLevel(project, id, s.shape, { reach: Math.abs(s.inset) * s.k * 1.5 + 0.1 }));
+      addLost(lost, leanLevel(project, id, s, opts.lean, touching));
+      continue;
+    }
     const c = plan.centre;
     addLost(lost, reshapeLevel(project, target.get(s), s.shape, { carry: (p) => turned(p, c, s.k, { dx, dy, angle }), reach: Math.abs(s.inset) * 1.5 + 0.1 }));
   }

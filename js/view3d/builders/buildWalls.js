@@ -1,7 +1,7 @@
 /**
  * Стены этажа в 3D: куски между проёмами, перемычки, крыльцо.
  * В мансарде стены срезаются скатами крыши — фронтоны и «колено» получаются сами.
- * Наружные стены подвала — бетонные, как цоколь.
+ * Наружные стены подвала — бетонные, как цоколь. Наклонные стены — geometry/lean.js.
  */
 import * as THREE from 'three';
 import { computeWallGeometry, wallPieces3D, pointOnWall } from '../../geometry/wallGeometry.js';
@@ -18,6 +18,8 @@ import { wallSides } from '../../geometry/wallSides.js';
 import { WALL_TYPES, wallType, wallSideFinish } from '../../model/wallTypes.js';
 import { curtainFrame } from './curtainWall.js';
 import { foundationOf } from '../../model/foundation.js';
+import { levelLean } from '../../geometry/lean.js';
+import { moveGeometry, skewed, solidsGeometry } from '../leanMesh.js';
 
 /** Концы стены, где её продолжает другая по прямой: вертикальной линии на фасаде там быть не должно. */
 function straightJoints(g, walls) {
@@ -74,6 +76,7 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
     return mergeGeometries(parts);
   };
 
+  const lean = levelLean(project, levelId);
   const sides = wallSides(project, levelId, geoms);
   const underground = isBasement(level);
   // стены подвала снаружи отделаны как цоколь
@@ -82,7 +85,11 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
   for (const g of geoms.values()) {
     const w = g.wall;
     const h = wallHeight(project, w);
-    const ops = byWall.get(w.id) || [];
+    const own = byWall.get(w.id) || [];
+    // в наклонной стене проёмы стоят так, как помещаются наверху
+    const side3d = lean?.edgeOf(w.id);
+    const ops = side3d ? lean.fit(own) : own;
+    const lay = (geo) => (side3d ? moveGeometry(geo, (q) => lean.move(side3d, q)) : geo);
     // отделка сторон стены — и для самой стены, и для углов над арочными проёмами
     const type = wallType(w);
     const side = sides.get(w.id);
@@ -95,7 +102,9 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
     const hasNext = repeatOf(project, level) > 1 || !!project.levels[project.levels.indexOf(level) + 1];
     const buildWall = () => {
       const out = [];
-      const geo = mergeGeometries(wallPieces3D(g, ops, h, { overlap: 0.004 }).map((p) => piece(p.poly, base + p.y0, base + p.y1)));
+      const cuts = { overlap: 0.004 };
+      // наклонная стена режется на стороны ещё вертикальной; перегородка — уже срезанная ею
+      const geo = lean && !side3d ? solidsGeometry(lean.wallSolids(g, ops, h, cuts).map((s) => s.solid)) : mergeGeometries(wallPieces3D(g, ops, h, cuts).map((p) => piece(p.poly, base + p.y0, base + p.y1)));
       if (!geo) return out;
       // стена — четыре поверхности: две стороны со своей отделкой, верхний срез (видно,
       // из чего сложена) и откосы проёмов с торцами
@@ -103,13 +112,16 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
         // в мансарде стойки кончаются под скатом
         const planes = roofs.length ? coveringPlanes(roofs, roofBase, polygonCentroid(g.poly)) : [];
         const topAt = planes.length ? (s) => Math.min(...planes.map((pl) => planeAt(pl, pointOnWall(g, s)))) - base : null;
-        out.push(...curtainFrame(g, ops, h, base, { slab: level.slab, tall: h >= levelWallHeight(level) - 0.01, frame: w.color, topAt }));
+        const frame = curtainFrame(g, ops, h, base, { slab: level.slab, tall: h >= levelWallHeight(level) - 0.01, frame: w.color, topAt });
+        for (const m of frame) m.geometry = lay(m.geometry);
+        out.push(...frame);
       }
       const inner = side.A.outside ? fb : fa; // откосы — как сторона в помещении
       const faces = splitWallFaces(geo, g.n.x, g.n.y);
       const ref = { kind: 'wall', id: w.id };
       const add = (face, material, cast = true) => {
         if (!face) return null;
+        lay(face);
         const m = mesh(TEX.on ? planarUV(face) : face, material, ref, { cast });
         out.push(m);
         return m;
@@ -121,19 +133,23 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
       // контур стены целиком, без «швов» между кусками у проёмов
       const host = first || out.at(-1);
       if (host) {
-        host.userData.edgesFrom = piece(g.poly, base, base + h);
+        host.userData.edgesFrom = lean && !side3d ? solidsGeometry(lean.wallSolids(g, [], h).map((s) => s.solid)) : piece(g.poly, base, base + h);
+        if (side3d) host.userData.edgesMove = (q) => lean.move(side3d, q);
         host.userData.edgesSkipAt = [...joints, ...ridgeCuts(g, coveringPlanes(roofs, roofBase, polygonCentroid(g.poly)), base + h)];
         host.userData.edgesSkipY = [base, ...(hasNext ? [base + h] : [])];
       }
       return out;
     };
     // стена зависит от своих проёмов, стыков с соседями, отделки и скатов над ней — и больше ни от чего
-    const key = JSON.stringify([g, h, base, fa, fb, below, side.A.outside, joints, hasNext, roofs, roofBase, level.slab]);
+    const key = JSON.stringify([g, h, base, fa, fb, below, side.A.outside, joints, hasNext, roofs, roofBase, level.slab, ...(lean ? [lean.edges] : [])]);
     group.add(...part(`wall|${key}|${JSON.stringify(ops)}`, buildWall));
     const wallMats = { a: surface(fa), b: surface(fb) };
     // шторы — со стороны комнаты: у наружной стены та, что не смотрит на улицу
     const inside = side?.A.outside ? -1 : 1;
-    for (const o of ops) group.add(...part(`opening|${key}|${JSON.stringify(o)}`, () => [buildOpening(g, o, base, h, wallMats, { inside })]));
+    for (const o of ops) group.add(...part(`opening|${key}|${JSON.stringify(o)}`, () => {
+      const node = buildOpening(g, o, base, h, wallMats, { inside });
+      return [side3d ? skewed(node, lean.skew(side3d, o), base) : node];
+    }));
   }
   // крыльцо у наружных дверей, если пол поднят на цоколь
   if (porch) {

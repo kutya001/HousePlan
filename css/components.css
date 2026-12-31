@@ -2576,6 +2576,14 @@ body.has-selection .walk-keys {
   align-items: center;
   gap: 10px;
 }
+.seg-wrap {
+  flex-wrap: wrap;
+}
+
+.shape-row[hidden] {
+  display: none;
+}
+
 .shape-row output {
   min-width: 64px;
   text-align: right;

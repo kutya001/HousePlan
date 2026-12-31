@@ -9,7 +9,7 @@ import { THEME, font } from './theme.js';
 import { drawGrid } from './drawGrid.js';
 import { drawSite, drawSiteItems } from './drawSite.js';
 import { drawDecks, drawRooms, drawRoomLabels } from './drawRooms.js';
-import { drawWalls, drawLowerLevel } from './drawWalls.js';
+import { drawWalls, drawLeanTop, drawLowerLevel } from './drawWalls.js';
 import { drawOpenings } from './drawOpenings.js';
 import { drawStairs, drawStairwellsFromBelow, drawVoids, drawVoidLabels } from './drawStairs.js';
 import { drawItems, drawMepItems, drawFixtures } from './drawItems.js';
@@ -86,6 +86,7 @@ export class Renderer2D {
     drawItems(ctx, this);
     drawWalls(ctx, this);
     drawOpenings(ctx, this);
+    drawLeanTop(ctx, this);
     const mep = this.settings.mepView;
     if (mep) {
       drawMepVeil(ctx, this);

@@ -14,6 +14,7 @@ import { itemElevation } from '../../model/layers.js';
 import { openingLook } from '../../model/openings.js';
 import { SITE_LEVEL, groundLevel, isAttic, isBasement, levelElevation, levelIndex, levelTop, levelWallHeight, levelStep, repeatOf } from '../../model/project.js';
 import { computeWallGeometry } from '../../geometry/wallGeometry.js';
+import { levelLean } from '../../geometry/lean.js';
 import { porchSteps } from '../../geometry/porch.js';
 import { roofGeometry, roofPlanes, roofHeightAt } from '../../geometry/roofGeometry.js';
 import { roofGutters } from '../../geometry/roofGutters.js';
@@ -43,14 +44,17 @@ export function buildHouseDetails(project, { decor = true, small = true } = {}) 
   project.levels.forEach((level, i) => {
     if (isBasement(level) || !facades.get(level.id).length) return;
     const bins = newBins();
-    if (classic && decor) classicDecor(project, level, facades, bins);
-    if (!fine) return pushGroup(out, bins, i, false);
+    const lean = levelLean(project, level.id);
+    const move = lean && ((q) => lean.moveNear(q));
+    // лепнина рассчитана на отвесную стену: на наклонной её нет
+    if (classic && decor && !lean) classicDecor(project, level, facades, bins);
+    if (!fine) return pushGroup(out, bins, i, false, move);
     if (level === ground) {
       plinth(project, level, facades, bins);
       entrance(project, level, facades.get(level.id), bins);
     } else if (!classic) interfloorBelt(project, level, facades, bins);
     cornerBoards(project, level, facades.get(level.id), bins);
-    pushGroup(out, bins, i, false);
+    pushGroup(out, bins, i, false, move);
   });
   const rooms = new Set();
   for (const roof of project.roofs) {
@@ -76,7 +80,7 @@ export function buildHouseDetails(project, { decor = true, small = true } = {}) 
 /** Пояс на штукатурке в толще перекрытия: выступ 1,5 см и отлив сверху. */
 function interfloorBelt(project, level, facades, bins) {
   const below = project.levels[levelIndex(project, level.id) - 1];
-  if (!below || isBasement(below)) return;
+  if (!below || isBasement(below) || levelLean(project, below.id)) return; // пояс лежит на стене нижнего этажа: наклонной он не нужен
   const upper = facades.get(level.id);
   const lower = facades.get(below.id);
   // под полом — последний из повторов нижнего типового этажа

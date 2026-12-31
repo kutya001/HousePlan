@@ -4,6 +4,7 @@
  *
  *  - стены (куски между проёмами), цоколь, стекло окон, закрытые двери;
  *  - полы этажей с вырезами под лестницы, ступени лестниц и крыльца;
+ *  - наклонные стены — выпуклые тела: на высоте манекена берётся их тень на план (_shape);
  *  - мебель, стволы деревьев, стойки беседок, забор.
  *
  * Координаты: x, z — план (z = y плана), y — высота над землёй.
@@ -17,6 +18,8 @@ import { stairsUnder } from '../../geometry/stairHoles.js';
 import { floorAt, floorCutter, floorGuards } from '../../geometry/floorHoles.js';
 import { balustradeLines, escalatorSolids, HANDRAIL, isEscalator, isMovingWalk, walkAsBelt } from '../../geometry/escalator.js';
 import { railLook } from '../../model/railings.js';
+import { levelLean } from '../../geometry/lean.js';
+import { mapSolid, prism, solidRange, solidShadow } from '../../geometry/convexSolid.js';
 import { porchSteps } from '../../geometry/porch.js';
 import { pointInPolygon, projectOnSegment, rectCorners, circlePolygon, bboxOf, toWorld } from '../../core/geometry.js';
 import { levelElevation, wallHeight, levelBelow, levelTop, groundLevel, isBasement, levelStep, repeatOf, SITE_LEVEL } from '../../model/project.js';
@@ -71,6 +74,21 @@ export class CollisionWorld {
     this.solids.push({ poly, holes: info.holes || null, y0, y1, bb, kind: info.kind || 'solid', ref: info.ref || null, doorId: info.doorId || null, noSide: !!info.noSide, drape: info.drape ?? null, tilt: info.tilt || null, belt: info.belt || null, levelId: info.levelId ?? this._lvl, site: !!this._site });
   }
 
+  /** Выпуклое тело (наклонная стена, срезанная ею перегородка). */
+  _addSolid(solid, info) {
+    if (!solid.length) return;
+    const [y0, y1] = solidRange(solid);
+    const poly = solidShadow(solid, y0, y1);
+    const before = this.solids.length;
+    this._add(poly, y0, y1, info);
+    if (this.solids.length > before) this.solids.at(-1).solid = solid;
+  }
+
+  /** Контур тела в плане между высотами: у отвесных — всегда один. */
+  _shape(s, y0, y1) {
+    return s.solid ? solidShadow(s.solid, y0, y1) : s.poly;
+  }
+
   build(project) {
     this._project = project;
     this.solids = [];
@@ -93,6 +111,7 @@ export class CollisionWorld {
       this._lvl = level.id; // все тела этажа помнят свой этаж — по опоре под ногами видно, где манекен
       const walls = project.walls.filter((w) => w.levelId === level.id);
       const geoms = computeWallGeometry(walls);
+      const lean = levelLean(project, level.id);
       const ops = new Map();
       for (const o of project.openings) {
         if (!ops.has(o.wallId)) ops.set(o.wallId, []);
@@ -102,24 +121,29 @@ export class CollisionWorld {
       // стены и проёмы
       for (const g of geoms.values()) {
         const h = wallHeight(project, g.wall);
-        const list = ops.get(g.wall.id) || [];
-        for (const p of wallPieces3D(g, list, h)) this._add(p.poly, base + p.y0, base + p.y1, { kind: 'wall', ref: { kind: 'wall', id: g.wall.id } });
+        const side = lean?.edgeOf(g.wall.id);
+        const list = side ? lean.fit(ops.get(g.wall.id) || []) : ops.get(g.wall.id) || [];
+        const wall = { kind: 'wall', ref: { kind: 'wall', id: g.wall.id } };
+        if (lean) for (const p of lean.wallSolids(g, list, h)) this._addSolid(p.solid, wall);
+        else for (const p of wallPieces3D(g, list, h)) this._add(p.poly, base + p.y0, base + p.y1, wall);
+        // стёкла и полотна кренятся вместе со стеной
+        const fill = (poly, y0, y1, info) => (side ? this._addSolid(mapSolid(prism(poly, y0, y1), (q) => lean.move(side, q)), info) : this._add(poly, y0, y1, info));
         if (i === 0 && g.wall.kind === 'exterior' && base > 0.01) this._add(g.poly, 0, base, { kind: 'wall' });
         for (const o of list) {
           const poly = clipWallRange(g, o.t - o.width / 2, o.t + o.width / 2);
           const top = Math.min(o.sill + o.height, h);
           const ref = { kind: 'opening', id: o.id };
-          if (o.kind === 'window') this._add(poly, base + o.sill, base + top, { kind: 'glass', ref });
+          if (o.kind === 'window') fill(poly, base + o.sill, base + top, { kind: 'glass', ref });
           else if (o.kind === 'door') {
             // открывается только сама дверь: боковое остекление и фрамуга — глухое стекло
             const look = openingLook(o);
             const s0 = o.t - o.width / 2;
             const s1 = o.t + o.width / 2;
             const doorTop = top - look.transom;
-            this._add(clipWallRange(g, s0 + look.side.left, s1 - look.side.right), base + o.sill, base + doorTop, { kind: 'door', doorId: o.id, ref });
-            if (look.side.left) this._add(clipWallRange(g, s0, s0 + look.side.left), base + o.sill, base + doorTop, { kind: 'glass', ref });
-            if (look.side.right) this._add(clipWallRange(g, s1 - look.side.right, s1), base + o.sill, base + doorTop, { kind: 'glass', ref });
-            if (look.transom > 0) this._add(poly, base + doorTop, base + top, { kind: 'glass', ref });
+            fill(clipWallRange(g, s0 + look.side.left, s1 - look.side.right), base + o.sill, base + doorTop, { kind: 'door', doorId: o.id, ref });
+            if (look.side.left) fill(clipWallRange(g, s0, s0 + look.side.left), base + o.sill, base + doorTop, { kind: 'glass', ref });
+            if (look.side.right) fill(clipWallRange(g, s1 - look.side.right, s1), base + o.sill, base + doorTop, { kind: 'glass', ref });
+            if (look.transom > 0) fill(poly, base + doorTop, base + top, { kind: 'glass', ref });
           }
           // порог под дверью: пол между комнатами не обрывается в толще стены
           if (o.kind !== 'window' && o.sill < 0.05) {
@@ -365,10 +389,10 @@ export class CollisionWorld {
     return this.bands.get(k);
   }
 
-  _contains(s, x, z) {
+  _contains(s, x, z, y0 = null, y1 = y0) {
     if (x < s.bb.minX || x > s.bb.maxX || z < s.bb.minY || z > s.bb.maxY) return false;
     const p = { x, y: z };
-    if (!pointInPolygon(p, s.poly)) return false;
+    if (!pointInPolygon(p, s.solid && y0 != null ? this._shape(s, y0, y1) : s.poly)) return false;
     if (s.holes) for (const h of s.holes) if (pointInPolygon(p, h)) return false;
     return true;
   }
@@ -390,7 +414,7 @@ export class CollisionWorld {
       for (const s of list) {
         const top = s.tilt ? tiltTop(s, x, z) : s.drape == null ? s.y1 : g + s.drape;
         if (top > maxY + 1e-4 || top <= best.y || s.kind === 'rail' || !this._active(s)) continue;
-        if (this._contains(s, x, z)) best = { y: top, solid: s };
+        if (this._contains(s, x, z, s.y1 - 0.02, s.y1)) best = { y: top, solid: s };
       }
     };
     scan(from);
@@ -422,7 +446,7 @@ export class CollisionWorld {
     const scan = (list) => {
       for (const s of list) {
         if (s.y0 < fromY || s.y0 >= best || !this._active(s)) continue;
-        if (this._contains(s, x, z)) best = s.y0;
+        if (this._contains(s, x, z, s.y0, s.y0 + 0.02)) best = s.y0;
       }
     };
     scan(near);
@@ -460,7 +484,7 @@ export class CollisionWorld {
         if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
         const isDoor = s.kind === 'door';
         if (isDoor && !this._active(s)) continue;
-        const out = pushOut(x, z, r, s.poly);
+        const out = pushOut(x, z, r, this._shape(s, yLo, yHi));
         if (!out) continue;
         x = out.x;
         z = out.z;
@@ -478,7 +502,7 @@ export class CollisionWorld {
     for (const s of this._near(yLo, yHi)) {
       if (s.noSide || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
       if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
-      const out = pushOut(x, z, r, s.poly);
+      const out = pushOut(x, z, r, this._shape(s, yLo, yHi));
       if (out) depth = Math.max(depth, Math.hypot(out.x - x, out.z - z));
     }
     return depth;
@@ -489,7 +513,7 @@ export class CollisionWorld {
     const n = Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.04));
     for (const s of this._near(yLo, yHi)) {
       if (!BARRIER.has(s.kind) || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
-      for (let i = 0; i <= n; i++) if (this._contains(s, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n)) return true;
+      for (let i = 0; i <= n; i++) if (this._contains(s, a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n, yLo, yHi)) return true;
     }
     return false;
   }
@@ -499,7 +523,7 @@ export class CollisionWorld {
     for (const s of this._near(yLo, yHi)) {
       if (s.noSide || s.y1 <= yLo || s.y0 >= yHi || !this._active(s)) continue;
       if (x + r < s.bb.minX || x - r > s.bb.maxX || z + r < s.bb.minY || z - r > s.bb.maxY) continue;
-      if (pushOut(x, z, r, s.poly)) return false;
+      if (pushOut(x, z, r, this._shape(s, yLo, yHi))) return false;
     }
     return true;
   }
@@ -547,6 +571,7 @@ function tiltTop(s, x, z) {
 
 /** Выталкивает круг из многоугольника; null — если не пересекаются. */
 function pushOut(x, z, r, poly) {
+  if (poly.length < 3) return null;
   const p = { x, y: z };
   let best = Infinity;
   let bp = null;
