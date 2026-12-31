@@ -215,9 +215,10 @@ function overlapArea(A, B, step = 0.1) {
 // ── Проверка ─────────────────────────────────────────────────────────────
 
 /**
+ * @param only — проверить лишь этажи с этими id, без участка, удобства и дома в целом (быстрая проверка по ходу большой правки)
  * @returns {Array<Issue>} сначала ошибки, затем предупреждения
  */
-export function checkProject(project) {
+export function checkProject(project, { only = null } = {}) {
   const issues = [];
   const seen = new Set();
   const push = (iss) => {
@@ -252,6 +253,7 @@ export function checkProject(project) {
       });
 
   for (const level of project.levels) {
+    if (only && !only.includes(level.id)) continue;
     const lid = level.id;
     const geoms = geomsOf(lid);
     // инженерия (розетки, светильники, выводы, радиаторы) живёт на стенах и потолке — в столкновениях не участвует
@@ -278,7 +280,7 @@ export function checkProject(project) {
     checkWallsDuplicate(geoms, lid, push);
     checkWallCrossings(geoms, lid, push);
     checkBuildings(project, lid, push);
-    checkComfort(project, level, geoms, rooms, stairs, lid, push);
+    if (!only) checkComfort(project, level, geoms, rooms, stairs, lid, push);
 
     // мебель вне перекрытия этажа и этаж без пола
     const walls = [...geoms.values()];
@@ -295,10 +297,18 @@ export function checkProject(project) {
       });
     } else if (rooms.length) {
       const slabs = items.length ? openSlabs(project, lid) : null;
+      // у наклонных стен комната на каждой высоте своя: картина ушла наружу вместе со стеной, но она в доме
+      const lean = levelLean(project, lid);
+      const plans = new Map();
+      const roomsAt = (y) => {
+        const k = lean ? Math.max(0, Math.min(1, y / lean.H)) : 0;
+        if (!plans.has(k)) plans.set(k, rooms.flatMap((r) => (lean ? lean.room(r.points, k).map((p) => p.outer) : [r.points])));
+        return plans.get(k);
+      };
       for (const it of items) {
         const sh = shapes.get(it.id);
         const c = { x: it.x, y: it.y };
-        if (rooms.some((r) => pointInPolygon(c, r.points))) continue;
+        if (roomsAt(sh.y0).some((r) => pointInPolygon(c, r))) continue;
         if (catalogItem(it.type)?.skylight) continue; // фонарь — на кровле
         if (deckAt(slabs, c)) continue; // на террасе уступа
         if (isAttached(it)) continue; // балкон и козырёк и должны быть снаружи
@@ -332,11 +342,13 @@ export function checkProject(project) {
     }
   }
 
-  checkSite(project, ground, geomsOf, push);
-  checkLifts(project, push);
-  checkTypicalStairs(project, push);
-  checkCellarEntries(project, ground, push);
-  checkSetback(project, ground, push);
+  if (!only) {
+    checkSite(project, ground, geomsOf, push);
+    checkLifts(project, push);
+    checkTypicalStairs(project, push);
+    checkCellarEntries(project, ground, push);
+    checkSetback(project, ground, push);
+  }
 
   const rank = { error: 0, warn: 1 };
   return issues.sort((a, b) => rank[a.level] - rank[b.level]);
@@ -771,6 +783,7 @@ function checkAtticOpenings(project, level, geoms, openingsByWall, lid, push) {
           levelId: lid,
           refs: [{ kind: 'opening', id: o.id }],
           at: p,
+          lack: top - s.h + 0.2,
         });
         break;
       }

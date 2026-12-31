@@ -15,7 +15,8 @@ import { topShape } from '../geometry/lean.js';
 import { autoRoofRects } from '../geometry/roofAuto.js';
 import { uid } from '../core/ids.js';
 import { createOpening, createRoom, createWall } from './factories.js';
-import { MIN_OPEN, fitLean, setLevelLean, touchingItems } from './leanFit.js';
+import { MIN_OPEN, faces as alongside, fitLean, hung, setLevelLean, straighten, touchingItems } from './leanFit.js';
+import { seatStairs, sweep, troubles, underRoof } from './leanSettle.js';
 import { detachTopStorey, setAutoRoofs } from './operations.js';
 import { MAX_LEAN, canLean, getLevel, groundLevel, isAttic, isBasement, levelIndex, levelWallHeight, repeatOf } from './project.js';
 
@@ -97,10 +98,11 @@ function cutsBy(a, b, loops) {
  * @param next — части [{ outer, holes }] по осям стен; holes — внутренние дворы
  * @param opts carry(p) — куда на плане переехала точка прежнего фасада (поворот и сдвиг этажа);
  *   reach — на каком расстоянии от прежней стены искать её замену, м;
- *   keepWalls — прежние наружные стены внутри нового контура остаются внутренними (пристроенное крыло)
+ *   keepWalls — прежние наружные стены внутри нового контура остаются внутренними (пристроенное крыло);
+ *   stairsOut — список, куда сложить лестницы за новым контуром вместо того, чтобы их убрать
  * @returns сколько чего не поместилось: { openings, items, stairs, rooms, voids }
  */
-export function reshapeLevel(project, levelId, next, { carry = (p) => p, reach = 0.1, keepWalls = false, roomName = 'Комната' } = {}) {
+export function reshapeLevel(project, levelId, next, { carry = (p) => p, reach = 0.1, keepWalls = false, roomName = 'Комната', stairsOut = null } = {}) {
   const lost = EMPTY();
   const old = levelShape(project, levelId);
   const [oldLoops, loops] = [loopsOf(old), loopsOf(next)];
@@ -284,9 +286,12 @@ export function reshapeLevel(project, levelId, next, { carry = (p) => p, reach =
   // ── лестницы, проёмы в полу, предметы ──
   const level = getLevel(project, levelId);
   const out = (poly) => !poly.every((p) => inParts(p, next) || nearLoops(p, loops) < 0.02);
-  const before = project.stairs.length;
-  project.stairs = project.stairs.filter((s) => s.levelId !== levelId || !out(stairLayout(s, levelWallHeight(level)).outline));
-  lost.stairs = before - project.stairs.length;
+  const outside = project.stairs.filter((s) => s.levelId === levelId && out(stairLayout(s, levelWallHeight(level)).outline));
+  if (stairsOut) stairsOut.push(...outside);
+  else {
+    project.stairs = project.stairs.filter((s) => !outside.includes(s));
+    lost.stairs = outside.length;
+  }
   project.voids = (project.voids || []).flatMap((v) => {
     if (v.levelId !== levelId || !out(v.points)) return [v];
     const parts = within(v.points, next).filter((p) => polygonArea(p) > 0.5);
@@ -294,9 +299,10 @@ export function reshapeLevel(project, levelId, next, { carry = (p) => p, reach =
     return parts.map((points, i) => ({ ...v, id: i ? uid('void') : v.id, points }));
   });
   const skin = Math.max(0.05, ...fresh.map((w) => w.thickness / 2));
+  const hangers = new Set(project.items.filter((it) => it.levelId === levelId && hung(project, it)));
   project.items = project.items.filter((it) => {
     if (it.levelId !== levelId) return true;
-    const ok = settle(it, { old, oldLoops, next, loops, skin, carry, faces, fresh, reach });
+    const ok = settle(it, { hangs: hangers.has(it), old, oldLoops, next, loops, skin, carry, faces, fresh, reach });
     if (!ok) lost.items++;
     return ok;
   });
@@ -379,8 +385,27 @@ function reshapeRooms(project, levelId, old, next, lost, name) {
   project.rooms = [...project.rooms.filter((r) => r.levelId !== levelId), ...made];
 }
 
-/** Предмет на новом этаже: стоял у фасада — отъезжает внутрь вместе с ним. false — места нет. */
-function settle(it, { old, oldLoops, next, loops, skin, carry, faces, fresh, reach }) {
+/** На сколько наружу отъехала стена, на которой изнутри висит предмет: { x, y }; null — она на месте, ушла внутрь или её тут больше нет. */
+function follow(it, { loops, carry, faces, reach }) {
+  const corners = rectCorners(it.x, it.y, it.w, it.d, it.rotation || 0);
+  const held = faces.map((f) => {
+    const [a, b] = ends(f.w);
+    const far = Math.min(...corners.map((p) => projectOnSegment(p, a, b).dist)) - f.w.thickness / 2;
+    return { f, a, d: unit(a, b), far, past: projectOnSegment(it, a, b).dist > far + f.w.thickness / 2 + Math.max(it.w, it.d) };
+  }).filter((x) => x.far < 0.2 && !x.past && alongside(it, x.d)).sort((p, q) => p.far - q.far)[0];
+  if (!held) return null;
+  const n = held.f.left ? { x: held.d.y, y: -held.d.x } : { x: -held.d.y, y: held.d.x };
+  const most = reach + ON + dist(carry(held.a), held.a);
+  const steps = loops.flatMap(edges).filter((e) => Math.abs(unit(e.a, e.b).x * held.d.x + unit(e.a, e.b).y * held.d.y) > 0.9995).map((e) => {
+    const s = (e.a.x - held.a.x) * n.x + (e.a.y - held.a.y) * n.y;
+    const p = { x: it.x + n.x * s, y: it.y + n.y * s };
+    return { s, on: projectOnSegment(p, e.a, e.b).dist < 0.2 + held.f.w.thickness / 2 + Math.max(it.w, it.d) };
+  }).filter((x) => x.on && x.s < most).sort((p, q) => Math.abs(p.s) - Math.abs(q.s));
+  return steps[0]?.s > 0.005 ? { x: n.x * steps[0].s, y: n.y * steps[0].s } : null;
+}
+
+/** Предмет на новом этаже: стоял у фасада — отъезжает внутрь вместе с ним, висел на стене — едет за ней и наружу. false — места нет. */
+function settle(it, { hangs, old, oldLoops, next, loops, skin, carry, faces, fresh, reach }) {
   const c = { x: it.x, y: it.y };
   const poly = (x, y) => rectCorners(x, y, it.w, it.d, it.rotation || 0);
   if (!inParts(c, old)) {
@@ -401,7 +426,9 @@ function settle(it, { old, oldLoops, next, loops, skin, carry, faces, fresh, rea
   }
   const depth = (p, parts, ls) => (inParts(p, parts) ? 1 : -1) * nearLoops(p, ls);
   const need = poly(it.x, it.y).map((p) => Math.min(depth(p, old, oldLoops), skin + 0.02));
-  const pos = { ...c };
+  const off = hangs && follow(it, { loops, carry, faces, reach });
+  const pos = off ? { x: c.x + off.x, y: c.y + off.y } : { ...c };
+  const start = { ...pos };
   for (let k = 0; k < 6; k++) {
     const bad = poly(pos.x, pos.y).map((p, i) => ({ p, miss: need[i] - depth(p, next, loops) })).sort((a, b) => b.miss - a.miss)[0];
     if (bad.miss < 0.005) {
@@ -412,7 +439,7 @@ function settle(it, { old, oldLoops, next, loops, skin, carry, faces, fresh, rea
     const d = unit(e.a, e.b); // контур обходится так, что дом слева
     pos.x -= d.y * bad.miss;
     pos.y += d.x * bad.miss;
-    if (dist(pos, c) > reach + 1) return false;
+    if (dist(pos, start) > reach + 1) return false;
   }
   return false;
 }
@@ -423,6 +450,21 @@ export function refitRoofs(project, levelId) {
   if (!old) return;
   const { id, levelId: lid, x, y, w, d, rotation, contour, ...look } = old;
   setAutoRoofs(project, levelId, look);
+}
+
+/** Форму этажа поменять, а конёк единственной крыши оставить вдоль той же стороны: сама она встала бы вдоль длинной, и окна фронтона упёрлись бы в скат. */
+function* keepRidge(project, levelId, change) {
+  const own = () => project.roofs.filter((r) => r.levelId === levelId);
+  const was = own();
+  yield* change();
+  const [r, ...more] = own();
+  if (was.length !== 1 || !r || more.length) return;
+  const rotation = was[0].rotation || 0;
+  const turn = Math.sin(((rotation - (r.rotation || 0)) * Math.PI) / 180);
+  if (Math.abs(turn) < 0.9998) return;
+  const k = Math.sign(turn);
+  Object.assign(r, { w: r.d, d: r.w, rotation });
+  if (r.contour) r.contour = r.contour.map(([u, v]) => [v * k, -u * k]);
 }
 
 /** Правка, меняющая верх этажа: крыша, стоявшая точно по контуру, переезжает за ним; поставленная руками остаётся на месте. */
@@ -535,11 +577,27 @@ function planLean(project, { from, to, inset = 0, lean }) {
       steps.push({ levelId: level.id, k: k + 1, n: 1, inset: d, shape, top, area: partsArea(shape), w: b.w, h: b.h, cut: cuts && !!at(m) });
     }
   }
-  return { base, steps, stopped, split: steps.length - new Set(steps.map((s) => s.levelId)).size, centre: null, same: !d || !steps.some((s) => s.top) };
+  const same = !d || !steps.some((s) => s.top);
+  return { base, steps, stopped, split: steps.length - new Set(steps.map((s) => s.levelId)).size, centre: null, same, above: same ? null : overLean(project, steps) };
 }
 
-/** Задать этажу наклон из расчёта и подогнать под него окна, мебель и крышу. */
-function leanLevel(project, levelId, step, mode, touching) {
+/**
+ * Этаж над последним наклонённым: { levelId, seat }. seat — мансарда стояла ровно на его стенах и пересядет на новый верх;
+ * иначе этаж остаётся прежним, и на стыке будет уступ или нависание. null — над ним ничего нет.
+ */
+function overLean(project, steps) {
+  const last = steps.at(-1);
+  const level = project.levels[levelIndex(project, last.levelId) + 1];
+  const shape = level ? levelShape(project, level.id) : [];
+  if (!shape.length) return null;
+  const like = (a, b) => a.length === b.length && Math.abs(partsArea(a) - partsArea(b)) < 0.05 && loopsOf(a).flat().every((p) => nearLoops(p, loopsOf(b)) < ON);
+  if (like(shape, last.top || last.shape)) return null;
+  const under = topShape(project, last.levelId) || levelShape(project, last.levelId);
+  return { levelId: level.id, seat: isAttic(level) && like(shape, under) };
+}
+
+/** Задать этажу наклон из расчёта и подогнать под него окна, лестницы, мебель и крышу. */
+function* leanLevel(project, levelId, step, mode, { touching, stairsOut, known }) {
   const level = getLevel(project, levelId);
   setLevelLean(level, mode === 'sides' && step.top ? -step.inset : 0);
   const walls = project.walls.filter((w) => w.levelId === levelId);
@@ -553,9 +611,12 @@ function leanLevel(project, levelId, step, mode, touching) {
       if (Math.abs(out) > 1e-3) for (const w of walls) if (ends(w).every((q) => projectOnSegment(q, e.a, e.b).dist < ON)) w.lean = out;
     }));
   }
+  const above = project.levels[levelIndex(project, levelId) + 1];
+  const stairs = yield* seatStairs(project, levelId, { out: stairsOut, shape: step.shape, known: new Set([...known.get(levelId), ...(known.get(above?.id) || [])]) });
   const lost = fitLean(project, levelId, touching);
+  lost.stairs += stairs;
   refitRoofs(project, levelId);
-  return lost;
+  return addLost(lost, yield* sweep(project, levelId, known.get(levelId)));
 }
 
 /** Поставить этаж на верхний контур наклонных стен под ним (после копирования планировки снизу). @returns потери или null — стены отвесные */
@@ -602,20 +663,46 @@ function* floorSteps(project, opts) {
     for (const s of own.slice(1).reverse()) target.set(s, peel(project, id, s.n));
     target.set(own[0], id);
   }
+  // что проверка говорила о каждом этаже до перемен: новых бед наклон добавить не должен
+  const known = new Map();
+  const top = opts.lean && project.levels[levelIndex(project, target.get(plan.steps.at(-1))) + 1];
+  if (opts.lean) {
+    for (const id of [...plan.steps.map((s) => target.get(s)), ...(top ? [top.id] : [])]) {
+      yield lost;
+      known.set(id, troubles(project, id));
+    }
+  }
   for (const s of plan.steps) {
     yield lost;
     if (opts.lean) {
       const id = target.get(s);
+      const stairsOut = [];
+      straighten(project, id);
       const touching = touchingItems(project, id);
       const now = levelShape(project, id);
-      if (Math.abs(partsArea(now) - s.area) > 1e-3) addLost(lost, reshapeLevel(project, id, s.shape, { reach: Math.abs(s.inset) * s.k * 1.5 + 0.1 }));
-      addLost(lost, leanLevel(project, id, s, opts.lean, touching));
+      yield* keepRidge(project, id, function* () {
+        if (Math.abs(partsArea(now) - s.area) > 1e-3) addLost(lost, reshapeLevel(project, id, s.shape, { reach: Math.abs(s.inset) * s.k * 1.5 + 0.1, stairsOut }));
+        addLost(lost, yield* leanLevel(project, id, s, opts.lean, { touching, stairsOut, known }));
+      });
       continue;
     }
     const c = plan.centre;
     addLost(lost, reshapeLevel(project, target.get(s), s.shape, { carry: (p) => turned(p, c, s.k, { dx, dy, angle }), reach: Math.abs(s.inset) * 1.5 + 0.1 }));
   }
-  return { lost, levels: plan.steps.map((s) => target.get(s)), split: plan.split, stopped: plan.stopped };
+  if (top) {
+    yield lost;
+    // мансарда пересаживается на новый верх стен, крыша — вместе с ней
+    const { top: up, shape } = plan.steps.at(-1);
+    if (plan.above?.seat) {
+      yield* keepRidge(project, top.id, function* () {
+        yield;
+        addLost(lost, reshapeLevel(project, top.id, up || shape, { reach: MAX_LEAN * plan.steps.length }));
+      });
+      lost.openings += underRoof(project, top.id, known.get(top.id));
+    }
+    addLost(lost, yield* sweep(project, top.id, known.get(top.id)));
+  }
+  return { lost, levels: plan.steps.map((s) => target.get(s)), split: plan.split, stopped: plan.stopped, above: plan.above };
 }
 
 /**

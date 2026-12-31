@@ -95,9 +95,12 @@ export function addOpeningAt(project, wall, point, kind, opts = {}) {
   return op;
 }
 
-/** Наружные стены этажа — на другой этаж, высота «как у этажа»; пол по контуру. */
-function copyShell(project, fromId, toId, roomName) {
-  for (const w of project.walls.filter((x) => x.levelId === fromId && x.kind === 'exterior')) {
+/**
+ * Наружные стены этажа — на другой этаж, высота «как у этажа»; пол по контуру.
+ * @param walls — откуда взять контур: стены этажа по полу или по их верху (topWalls); наклон — дело самого этажа, он не копируется
+ */
+function copyShell(project, fromId, toId, roomName, walls = project.walls.filter((w) => w.levelId === fromId)) {
+  for (const { lean, ...w } of walls.filter((x) => x.kind === 'exterior')) {
     project.walls.push({ ...w, id: uid('wall'), levelId: toId, height: null });
   }
   for (const f of floorFaces(project.walls.filter((x) => x.levelId === toId), levelYards(project, fromId).map((y) => y.axis))) project.rooms.push(createRoom(toId, f, { name: roomName }));
@@ -136,7 +139,7 @@ export function addAtticLevel(project, { pitch = 40, knee = 1.2 } = {}) {
   const top = project.levels[project.levels.length - 1];
   const lvl = createLevel(project.levels.length, { name: 'Мансарда', kind: 'attic', height: 2.5, slab: DEFAULTS.slab, kneeWall: knee });
   project.levels.push(lvl);
-  copyShell(project, top.id, lvl.id, 'Мансарда');
+  copyShell(project, top.id, lvl.id, 'Мансарда', topWalls(project, top.id));
   let moved = 0;
   for (const r of project.roofs) {
     if (r.levelId !== top.id) continue;

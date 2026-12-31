@@ -1,21 +1,24 @@
 /** Наклонные наружные стены: оболочка без щелей, окна и перегородки, прогулка, смета, обмен, подгонка этажа. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { bboxOf, dist, insetPolygon, pointInPolygon, polygonArea } from '../../js/core/geometry.js';
 import { solidShadow } from '../../js/geometry/convexSolid.js';
 import { leanProblem, levelLean, topShape, topWalls } from '../../js/geometry/lean.js';
 import { openSlabs } from '../../js/geometry/openSlabs.js';
+import { roofOutline } from '../../js/geometry/roofGeometry.js';
+import { stairLayout } from '../../js/geometry/stairGeometry.js';
 import { computeWallGeometry } from '../../js/geometry/wallGeometry.js';
 import { fromExchange, toExchange } from '../../js/io/exchange.js';
 import { computeEstimate } from '../../js/model/estimate.js';
 import { createItem, createOpening, createWall } from '../../js/model/factories.js';
 import { leanIssues, setLevelLean, setWallLean } from '../../js/model/leanFit.js';
-import { levelShape, previewLosses, transformFloors, withRoofs } from '../../js/model/massing.js';
-import { addFloorLevel, setAutoRoofs } from '../../js/model/operations.js';
+import { levelShape, planFloors, previewLosses, transformFloors, withRoofs } from '../../js/model/massing.js';
+import { addAtticLevel, addBasementLevel, addFloorLevel, setAutoRoofs } from '../../js/model/operations.js';
 import { buildHousePreset } from '../../js/model/presets.js';
-import { createEmptyProject, levelElevation, levelWallHeight, normalizeProject } from '../../js/model/project.js';
+import { SITE_LEVEL, createEmptyProject, levelElevation, levelWallHeight, normalizeProject } from '../../js/model/project.js';
 import { addStackedShape } from '../../js/model/shapes.js';
-import { checkProject } from '../../js/model/validate.js';
+import { applyFix, canAutoFix, checkProject } from '../../js/model/validate.js';
 import { sectionCuts } from '../../js/app/drawings.js';
 import { CollisionWorld } from '../../js/view3d/character/CollisionWorld.js';
 import { buildScene } from '../../js/view3d/SceneBuilder.js';
@@ -241,4 +244,140 @@ test('разрез режет наклонную стену по её насто
   const at = (top) => wall.filter(([, y]) => (top ? y > base + 2 : y < base + 0.1)).map(([q]) => q.y);
   assert.ok(Math.abs(Math.max(...at(false)) - 8.2) < 0.01 && Math.abs(Math.max(...at(true)) - 7.2) < 0.01);
   assert.ok(!pointInPolygon({ x: 0, y: 7.9 }, topShape(p, p.levels[0].id)[0].outer));
+});
+
+const HOUSES = new URL('../../houses/', import.meta.url);
+const house = (file) => fromExchange(JSON.parse(readFileSync(new URL(file, HOUSES)))).project;
+const houseFiles = readdirSync(HOUSES).filter((f) => f.endsWith('.houseplan-ai.json'));
+const sizeOf = (p, id) => ((b) => [b.w, b.h].map((v) => +v.toFixed(2)))(bboxOf(levelShape(p, id)[0].outer));
+
+test('мансарда над наклонным этажом встаёт на верх стен, подвал — под пол; свой наклон стен не копируется', () => {
+  for (const v of [-1, 1]) {
+    const p = tower(1);
+    setAutoRoofs(p, p.levels[0].id, { type: 'gable' });
+    const [ground] = p.levels;
+    withRoofs(p, ground.id, () => setLevelLean(ground, v));
+    setWallLean(p, p.walls[0], v);
+    const attic = addAtticLevel(p);
+    assert.deepEqual(sizeOf(p, attic.id), [20 + 2 * v, 16 + 2 * v]);
+    assert.ok(!openSlabs(p, attic.id)?.decks.length, 'ни уступа, ни нависания');
+    const cellar = addBasementLevel(p);
+    assert.deepEqual(sizeOf(p, cellar.id), [20, 16]);
+    assert.ok(p.walls.every((w) => w.levelId === ground.id || !('lean' in w)));
+    assert.deepEqual(checkProject(p).map((i) => i.title), []);
+  }
+});
+
+test('картины, ушедшие наружу вместе со стеной, — в доме: «Исправить всё» не уносит их на участок', () => {
+  const p = tower(2);
+  for (const l of p.levels) p.items.push(createItem(l.id, 'picture', 5, 7.78), createItem(l.id, 'tv_wall', -5, 7.76));
+  lean(p, 'sides', -1);
+  assert.deepEqual(checkProject(p).map((i) => i.title), []);
+  // а по-настоящему вынесенное за стену проверка замечает на обоих этажах
+  for (const it of p.items) it.y += 1;
+  const bad = checkProject(p).filter((i) => /вне дома|висит в воздухе/.test(i.title));
+  assert.deepEqual(bad.map((i) => i.level).sort(), ['error', 'error', 'warn', 'warn']);
+  for (const file of ['barnhaus-6x12', 'dacha-6x8']) {
+    const q = house(`${file}.houseplan-ai.json`);
+    const onSite = () => q.items.filter((i) => i.levelId === SITE_LEVEL).length;
+    const was = onSite();
+    lean(q, 'sides', -0.6);
+    for (const i of checkProject(q).filter(canAutoFix)) applyFix(q, i.fix);
+    assert.equal(onSite(), was, file);
+  }
+});
+
+test('мебель не вдвигается в перегородку: отъезжает или считается потерянной', async () => {
+  const p = tower(1);
+  const { id } = p.levels[0];
+  p.walls.push(createWall(id, { x: -10, y: 6.7 }, { x: 10, y: 6.7 }, { kind: 'interior', thickness: 0.12 }));
+  // между перегородкой и завалившейся стеной шкафу места не остаётся, тумбочке — остаётся
+  p.items.push(Object.assign(createItem(id, 'wardrobe', 0, 7.3), { d: 0.6 }), Object.assign(createItem(id, 'nightstand', 5, 7.5), { d: 0.4, h: 0.5 }));
+  assert.deepEqual(checkProject(p).filter((i) => i.level === 'error'), []);
+  const opts = { from: id, to: id, lean: 'sides', inset: 1 };
+  assert.equal((await new Promise((done) => previewLosses(p, opts, done))).items, 1);
+  transformFloors(p, opts);
+  assert.deepEqual(p.items.map((i) => i.type), ['nightstand']);
+  assert.deepEqual(checkProject(p).filter((i) => i.level === 'error'), []);
+});
+
+for (const [label, mode, inset] of [['Пирамида', 'sides', 1], ['Раскрывается кверху', 'sides', -0.6], ['Огранённая', 'facets', 1]]) {
+  test(`готовые дома, «${label}»: новых ошибок проверки нет, а потери — те, что обещало окно`, async () => {
+    assert.ok(houseFiles.length > 8);
+    for (const file of houseFiles) {
+      const p = house(file);
+      const count = () => {
+        const n = {};
+        for (const i of checkProject(p)) if (i.level === 'error' || /вне дома/.test(i.title)) n[i.title] = (n[i.title] || 0) + 1;
+        return n;
+      };
+      const was = count();
+      const size = () => ({ openings: p.openings.length, items: p.items.length, stairs: p.stairs.length });
+      const had = size();
+      const range = p.levels.filter((l) => !l.kind || l.kind === 'floor');
+      const opts = { from: range[0].id, to: range.at(-1).id, lean: mode, inset };
+      const seen = await new Promise((done) => previewLosses(p, opts, done));
+      const res = transformFloors(p, opts);
+      assert.deepEqual(seen, res?.lost ?? null, file);
+      for (const [title, n] of Object.entries(count())) assert.ok(n <= (was[title] || 0), `${file}: ${title}`);
+      for (const [k, n] of Object.entries(size())) assert.equal(had[k] - n, seen?.[k] ?? 0, `${file}: ${k}`);
+    }
+  });
+}
+
+test('мансарда над наклонённым этажом пересаживается на новый верх, конёк — вдоль той же стороны; чужого размера — остаётся', () => {
+  for (const inset of [1, -0.6]) {
+    const p = house('mansardnyj-8x10.houseplan-ai.json');
+    const [ground, attic] = p.levels;
+    const { rotation } = p.roofs[0];
+    const opts = { from: ground.id, to: ground.id, lean: 'sides', inset };
+    assert.deepEqual(planFloors(p, opts).above, { levelId: attic.id, seat: true });
+    transformFloors(p, opts);
+    assert.deepEqual(sizeOf(p, attic.id), [8 - 2 * inset, 10 - 2 * inset]);
+    assert.deepEqual([p.roofs[0].w, p.roofs[0].d, p.roofs[0].rotation].map((v) => +v.toFixed(2)), [8.4 - 2 * inset, 10.4 - 2 * inset, rotation]);
+    assert.ok(!openSlabs(p, attic.id)?.decks.length);
+    assert.ok(!checkProject(p).some((i) => /скат/.test(i.title)), 'окна не торчат из кровли');
+  }
+  // срезанные углы: крыша уже по контуру, а конёк — всё там же
+  const cut = house('mansardnyj-8x10.houseplan-ai.json');
+  const { rotation } = cut.roofs[0];
+  transformFloors(cut, { from: cut.levels[0].id, to: cut.levels[0].id, lean: 'facets', inset: 1 });
+  assert.ok(cut.roofs[0].contour.length === 8 && cut.roofs[0].rotation === rotation);
+  const outline = roofOutline({ ...cut.roofs[0], overhang: 0 });
+  const eaves = levelShape(cut, cut.levels[1].id)[0].outer;
+  for (const c of eaves) assert.ok(outline.some((q) => dist(c, q) < 0.35), 'крыша над теми же углами');
+  assert.ok(!checkProject(cut).some((i) => /скат/.test(i.title)));
+  const q = tower(2);
+  transformFloors(q, { from: q.levels[1].id, to: q.levels[1].id, inset: 2 });
+  assert.deepEqual(planFloors(q, { from: q.levels[0].id, to: q.levels[0].id, lean: 'sides', inset: 1 }).above, { levelId: q.levels[1].id, seat: false });
+});
+
+test('лестница у завалившейся стены отъезжает внутрь на самое короткое расстояние, проём над ней — вместе с ней', () => {
+  for (const [key, most] of [['house2', 1.2], ['box2', 1.5]]) {
+    const built = buildHousePreset(key, {});
+    const p = built.project || built;
+    const [stair] = p.stairs;
+    const was = { x: stair.x, y: stair.y };
+    const { lost } = lean(p, 'sides', 1);
+    assert.equal(lost.stairs, 0, key);
+    assert.deepEqual([p.stairs.length, p.stairs[0].id], [1, stair.id]);
+    const far = dist(was, p.stairs[0]);
+    assert.ok(far > 0.3 && far < most, `${key}: ${far}`);
+    assert.deepEqual(checkProject(p).filter((i) => i.refs.some((r) => r.kind === 'stair')).map((i) => i.title), []);
+    const hole = stairLayout(p.stairs[0], levelWallHeight(p.levels[0])).outline;
+    assert.ok(p.rooms.some((r) => r.levelId === p.levels[1].id && hole.every((c) => pointInPolygon(c, r.points))), 'проём целиком в одной комнате');
+  }
+  // лестнице 2,3 м в холле 3 м между перегородкой и стеной деваться некуда
+  const tight = house('dvuhetazhnyj-9x9.houseplan-ai.json');
+  assert.equal(lean(tight, 'sides', 1).lost.stairs, 1);
+  assert.equal(tight.stairs.length, 0);
+});
+
+test('наклон поверх наклона: картина возвращается к стене, а не остаётся снаружи', () => {
+  const p = tower(2);
+  for (const l of p.levels) p.items.push(createItem(l.id, 'picture', 5, 7.78));
+  lean(p, 'sides', -1);
+  lean(p, 'sides', 0.5);
+  assert.equal(p.items.length, 2);
+  assert.deepEqual(checkProject(p).map((i) => i.title), []);
 });
