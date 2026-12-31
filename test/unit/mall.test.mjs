@@ -28,7 +28,7 @@ test('арендаторы узнаются по названию, сам цен
   assert.equal(tenantKind('Бакай банк'), 'bank');
   assert.equal(tenantKind('Dodo Pizza'), 'food');
   assert.equal(tenantKind('Архитектура'), null, '«тур» посреди слова — не турагентство');
-  const list = tenants({ id: 'x', name: 'ТЦ Весна', orgs: ['ТЦ Весна', 'Бизнес Центр Maximum', 'KFC', 'kfc', 'Аптека'] });
+  const list = tenants({ id: 'x', name: 'ТЦ Пример', orgs: ['ТЦ Пример', 'Бизнес Центр Maximum', 'KFC', 'kfc', 'Аптека'] });
   assert.deepEqual(list.map((t) => t.name), ['KFC', 'Аптека']);
 });
 
@@ -42,6 +42,33 @@ test('программа: этажей ровно столько, сколько
   }
   assert.equal(floorProgram({ id: 'a', floors: 5, area: 900 }, 'flats'), null);
   assert.equal(storeKind({ name: 'Аптека №5', orgs: [], area: 90 }).kind, 'pharmacy');
+});
+
+test('известный этаж: арендатор стоит именно там и только один раз, этажи не теряются', () => {
+  const where = (program, name) => {
+    const hits = [];
+    let floor = 1;
+    for (const f of program) {
+      if (f.anchors.some((a) => a.name === name) || f.tenants.some((t) => t.name === name)) hits.push(...Array.from({ length: f.repeat }, (_, i) => floor + i));
+      floor += f.repeat;
+    }
+    return hits;
+  };
+  const mall = (name, floors) => floorProgram({ id: 'x', name, orgs: ['KFC'], floors, area: 5000 }, 'retail');
+  const cases = [
+    ['Dordoi Plaza', 4, { Азия: [1], 'O!Store': [1], Cinematica: [3], Mamalak: [3], 'Фуд-корт': [3], Nike: [2] }],
+    ['ТРЦ Bishkek Park', 6, { Cinematica: [4], Koton: [2], 'Фуд-корт': [6] }],
+    ['ЦУМ 2', 6, { 'TSUM Cinema': [5], 'Magic Ocean': [6] }],
+    ['ГУМ «Чынар»', 7, { 'Луна-парк': [5] }],
+    ['Торговый центр «Таш Рабат»', 3, { 'Мир развлечений': [3] }], // по газете — четвёртый, на карте этажей три
+  ];
+  for (const [name, floors, want] of cases) {
+    const p = mall(name, floors);
+    assert.equal(p.reduce((s, f) => s + f.repeat, 0), floors, name);
+    for (const [shop, at] of Object.entries(want)) assert.deepEqual(where(p, shop), at, `${name}: ${shop}`);
+    assert.deepEqual(p.find((f) => f.anchors.some((a) => a.kind === 'foodcourt')).food, ['KFC'], 'прилавки — на этаже фуд-корта');
+  }
+  for (const f of mall('Asia Mall', 1)) assert.equal(f.repeat, 1, 'одноэтажному известный этаж не мешает');
 });
 
 test('«Ала-Арча»: Globus внизу, одежда выше, наверху фуд-корт и Sky Park; в проходах островки', () => {

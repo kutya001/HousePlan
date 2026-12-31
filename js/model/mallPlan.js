@@ -46,7 +46,7 @@ export const ISLANDS = ['Чехлы', 'Кофе', 'Аксессуары', 'Па�
 const WHO = [
   [/глобус|globus|народный|азия(?! молл)|фрунзе|spar|супермаркет|supermarket|гипермаркет|продукт|алма$/i, 'market'],
   [/cinema|кино|broadway|cinematica/i, 'cinema'],
-  [/sky ?park|mamalak|мамалак|батут|игров|детский (центр|парк)|flint/i, 'kidszone'],
+  [/sky ?park|mamalak|мамалак|smagic|иллюзион|луна-?парк|батут|игров|детский (центр|парк)|flint/i, 'kidszone'],
   [/фитнес|fitness|gym/i, 'fitness'],
   [/банк|bank|\bkicb\b|сберкасса|ломбард|инвест|страхов|insurance/i, 'bank'],
   [/o!? ?store|о!|mega|билайн|beeline|sulpak|iqos|техник|электрон|телефон|гаджет/i, 'tech'],
@@ -73,24 +73,42 @@ const NOT = /торговый|бизнес|(?<![а-яё])(бц|тр?ц|цум|г
 
 export const tenantKind = (name) => WHO.find(([re]) => re.test(name))?.[1] || null;
 
-/** О чём известно, но на карте этого нет: здание → организации. */
+/**
+ * О чём известно, но на карте этого нет: здание → [название, вид, этаж]. Этаж — только если его называет сам центр,
+ * арендатор или газета; без этажа место выбирает программа. Этаж выше крыши — значит, верхний.
+ */
 const KNOWN = {
-  '03edbb7c65ba': ['Globus'], // «Ала-Арча»: гипермаркет на первом этаже
+  '03edbb7c65ba': [['Globus', 'market', 1]], // «Ала-Арча»: гипермаркет на первом этаже
 };
 const KNOWN_NAMES = [
-  [/азия ?молл|asia ?mall/i, ['Broadway']],
-  [/dordoi ?plaza|дордой ?плаза/i, ['Cinematica', 'Mamalak', 'Sulpak']],
-  [/bishkek ?park|бишкек ?парк/i, ['Cinematica']],
+  [/азия ?молл|asia ?mall/i, [['Broadway', 'cinema'], ['Smagic', 'kidszone', 3], ['Фуд-корт', 'foodcourt', 3], ['Sela', 'clothes', 2]]],
+  [/dordoi ?plaza|дордой ?плаза/i, [
+    ['Азия', 'market', 1], ['O!Store', 'tech', 1], ['Cinematica', 'cinema', 3], ['Mamalak', 'kidszone', 3], ['Фуд-корт', 'foodcourt', 3],
+    ['Sulpak', 'tech'], ['Terranova', 'clothes'], ['Calliope', 'clothes'], ['Nike', 'sportswear'], ['Adidas', 'sportswear'],
+  ]],
+  [/bishkek ?park|бишкек ?парк/i, [
+    ['Cinematica', 'cinema', 4], ['Fun City', 'kidszone'], ['Koton', 'clothes'], ['Terranova', 'clothes'], ["Levi's", 'clothes'],
+    ['Gulliver', 'kidswear'], ['Puma', 'sportswear'], ['Crocs', 'shoes'], ['Ecco', 'shoes'],
+  ]],
+  [/цум ?2/i, [['TSUM Cinema', 'cinema', 5], ['Magic Ocean', 'kidszone', 6]]],
+  [/цум.*айч/i, [['Фуд-корт', 'foodcourt', 5]]],
+  [/гум.*чынар/i, [['Луна-парк', 'kidszone', 5]]],
+  [/таш ?-?рабат/i, [['Мир развлечений', 'kidszone', 4]]],
+  [/bulvar ?mall|vefa/i, [['Иллюзион', 'kidszone'], ['NegaSoap', 'cosmetics']]],
+  [/аламедин гранд|космо ?парк/i, [['Иллюзион', 'kidszone']]],
+  [/^технопарк/i, [['Magic City', 'kidszone', 2]]],
+  [/tommi ?mall|томми ?молл/i, [['Smagic', 'kidszone']]],
+  [/^(тц )?весна$/i, [['Алма', 'market', 1], ['Боорсок', 'food']]],
 ];
 
-/** Арендаторы здания: [{ name, kind }] без повторов и самого центра. */
+/** Арендаторы здания: [{ name, kind, floor }] без повторов и самого центра; floor — этаж с 1, если он известен. */
 export function tenants(b) {
-  const extra = KNOWN[b.id] || KNOWN_NAMES.find(([re]) => re.test(b.name || ''))?.[1] || [];
+  const known = KNOWN[b.id] || KNOWN_NAMES.find(([re]) => re.test(b.name || ''))?.[1] || [];
   const own = (b.name || '').toLowerCase();
-  const out = [];
-  for (const raw of [...extra, ...(b.orgs || [])]) {
+  const out = known.map(([name, kind, floor]) => ({ name, kind, ...(floor && { floor }) }));
+  for (const raw of b.orgs || []) {
     const name = String(raw).replace(/\s+/g, ' ').trim();
-    const kind = extra.includes(raw) || !NOT.test(name) ? tenantKind(name) : null;
+    const kind = NOT.test(name) ? null : tenantKind(name);
     const key = name.toLowerCase();
     if (!kind || name.length > 28 || own === key || out.some((t) => t.name.toLowerCase() === key)) continue;
     out.push({ name, kind });
@@ -152,11 +170,33 @@ export function floorProgram(b, use) {
       out = [floor('ground', 1, [anchor('market')]), floor('fashion', Math.ceil(mid / 2)), floor('home', Math.floor(mid / 2)), floor('top', 1, fun)].filter((f) => f.repeat);
     }
   }
-  const last = out.length - 1;
+  /** Этаж n отдельной записью: из повтора одинаковых этажей он выделяется. */
+  const at = (wanted) => {
+    let before = Math.min(wanted, n) - 1;
+    const i = out.findIndex((f) => before < f.repeat || ((before -= f.repeat), false));
+    const f = out[i];
+    if (f.repeat === 1) return f;
+    const part = (repeat) => ({ ...f, repeat, anchors: [...f.anchors], tenants: [], food: [] });
+    const mine = part(1);
+    out.splice(i, 1, ...[before && part(before), mine, f.repeat - before - 1 && part(f.repeat - before - 1)].filter(Boolean));
+    return mine;
+  };
+  for (const t of list) {
+    const from = t.floor && out.find((f) => f.anchors.some((a) => a.kind === t.kind && a.name === t.name));
+    if (!from) continue;
+    const a = from.anchors.find((x) => x.kind === t.kind);
+    from.anchors = from.anchors.filter((x) => x !== a);
+    at(t.floor).anchors.push(a);
+  }
+  // сначала те, чей этаж известен: разбивка этажей закончена до раздачи остальных
+  const placed = new Map(list.filter((t) => t.floor && !ANCHORS[t.kind]).map((t) => [t, at(t.floor)]));
+  const top = out.at(-1);
+  // магазин стоит на одном этаже, а не на каждом из одинаковых
+  const middle = () => (n > 2 ? at(2) : out[Math.min(1, out.length - 1)]);
   for (const t of list) {
     if (t.kind === 'food' || out.some((f) => f.anchors.some((a) => a.name === t.name))) continue;
-    if (t.kind === 'market' || t.kind === 'cinema') continue; // второй супермаркет в одном доме — та же вывеска на другом языке
-    (LOW.has(t.kind) || use === 'office' ? out[0] : HIGH.has(t.kind) ? out[last] : out[Math.min(1, last)]).tenants.push(t);
+    if (['market', 'cinema', 'foodcourt'].includes(t.kind)) continue; // второй супермаркет в одном доме — та же вывеска на другом языке
+    (placed.get(t) || (LOW.has(t.kind) || use === 'office' ? out[0] : HIGH.has(t.kind) ? top : middle())).tenants.push(t);
   }
   const court = out.find((f) => f.anchors.some((a) => a.kind === 'foodcourt'));
   if (court) court.food = food;
