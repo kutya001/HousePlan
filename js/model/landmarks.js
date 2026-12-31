@@ -12,6 +12,7 @@
 import { BISHKEK_CENTERS, KARAKOL_CENTERS } from './cityCenters.js';
 import { BISHKEK_MARKETS } from './cityMarkets.js';
 import { BISHKEK_SIGHTS } from './citySights.js';
+import { ASIA, BULVAR } from './mallFacades.js';
 
 /** Цвета секторов стадиона: так они названы на карте. */
 const RED = '#b5483f';
@@ -357,37 +358,23 @@ const BISHKEK = [
   {
     key: 'asiamall',
     name: 'Asia Mall',
-    about: 'Торговый центр в южной части города.',
+    about: 'Три торговых этажа и подземная парковка, открыт в 2017 году. Белые ломаные ленты с бирюзовым узором поверх яркого панно, перед входом — площадь. Панно меняют, поэтому рисунок здесь условный.',
     building: '1748f2f45fe4',
-    x: -1530.8, y: 2248.9, angle: 0,
-    patch: { name: 'Asia Mall', floors: 6, height: 30, look: 'glass', color: '#6d8796', kind: 'retail' },
-    parts: 'slabs',
-    params: {
-      bands: { out: 0.45, h: 0.7, color: '#eceae4', every: 2 },
-      cornice: { out: 1, h: 2.6, color: '#eceae4' },
-      canopies: [{ dir: 'W', w: 18, out: 5, h: 4.6, posts: 4 }],
-      fins: { step: 16, w: 1.6, out: 0.9, color: '#eceae4' },
-    },
+    x: -1530.8, y: 2248.9, angle: 0, front: 'E',
+    // высота — по пропорциям фасада на снимках: 108 м в длину
+    patch: { name: 'Asia Mall', floors: 3, height: 18.6, look: 'glass', color: '#4d565e', kind: 'retail' },
+    parts: 'mall',
+    params: ASIA,
   },
   {
     key: 'vefa',
     name: 'Bulvar Mall (бывшая Vefa)',
-    about: 'Торговый центр Vefa после перестройки: в декабре 2026 года открыт заново как Bulvar Mall. Гладкие светлые стены, вставки из терракотовых реек, стеклянный купол над атриумом.',
+    about: 'Торговый центр Vefa после перестройки: в декабре 2026 года открыт заново как Bulvar Mall. Светлые плиты, терракотовые рейки в белой кайме, на углу — стекло и большой экран, над атриумом — стеклянный купол.',
     building: '0f6b2923ac31',
     x: 479.9, y: 2048.2, angle: 0,
     patch: { name: 'Bulvar Mall (бывшая Vefa)', floors: 6, height: 26.5, look: 'glass', color: '#5f7683', kind: 'retail' },
-    parts: 'slabs',
-    params: {
-      fins: { step: 5, w: 4.95, out: 0.35, color: '#e9e2d3', from: 5.6 },
-      bands: { out: 0.8, h: 0.9, color: '#efe9dc', from: 1, every: 9 },
-      cornice: { out: 0.6, h: 1.2, color: '#efe9dc' },
-      boxes: ['N', 'E', 'S', 'W'].flatMap((dir) => [-17, 17].flatMap((s) => [
-        { dir, s, o: 0.5, w: 21, d: 0.5, y0: 8, y1: 19, color: '#f5f1e8' },
-        ...Array.from({ length: 12 }, (_, i) => ({ dir, s, o: 0.85, w: 19.6, d: 0.36, y0: 8.7 + i * 0.82, y1: 9.2 + i * 0.82, color: '#a8674c' })),
-      ])),
-      tops: [{ dir: 'S', o: -33, w: 24, h: 5, y: 1.2, round: true, color: '#8fb4c8' }],
-      signs: ['N', 'E', 'W'].map((dir) => ({ dir, text: 'BULVAR MALL', h: 1.7, o: 0.34, y: 21.2, color: '#2b2c30' })),
-    },
+    parts: 'mall',
+    params: BULVAR,
   },
   {
     key: 'orion',

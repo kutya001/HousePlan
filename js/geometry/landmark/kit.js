@@ -1,6 +1,6 @@
 /** Части фасадов из форм: пояса и карнизы по контуру, колоннады, рёбра, профили, арочные окна, статуи на парапете. */
 import { insetPolygon } from '../../core/geometry.js';
-import { arch, box, column, facet, frame, person, quad } from './shapes.js';
+import { arch, box, column, facade, facet, frame, person, quad } from './shapes.js';
 
 /** Проход в середине любой стены: ниже этой высоты над полом и уже этой полуширины ничего не ставим. */
 export const DOOR = { half: 1.9, high: 3.1 };
@@ -104,6 +104,9 @@ export const looks = (F, dir) => {
   const want = typeof dir === 'number' ? dir : { N: -90, E: 0, S: 90, W: 180 }[dir];
   return Math.abs(((((F.deg - want) % 360) + 540) % 360) - 180) <= 45;
 };
+
+/** Самая длинная стена, которая смотрит на сторону dir; вывеска не должна висеть перед уступом. */
+export const mainWall = (b, dir) => walls(b).filter((F) => looks(F, dir)).sort((p, q) => q.L - p.L)[0] || facade(b, dir);
 
 /** Дешёвое арочное окно: одно тёмное стекло без наличника — для барабанов и дальних стен. */
 export function pane(t, F, s, o, w, y0, h, color, seg = 5) {

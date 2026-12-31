@@ -27,10 +27,11 @@ export const hasPitchedRoof = (b) => b.look === 'private' && !b.tiers && b.floor
  * Коробка здания. simple — для средней дали: без цоколя, парапета, столбов и подшивки крыши;
  * open — без стен этажей: внутри здания гуляют, стены с окнами строит CityInterior; у здания необычной формы так открыты только нижние
  * этажи с одинаковым контуром.
+ * holes — вырезы в плоской крыше под стеклянные фонари.
  * pit(x, y) — здесь выемка тоннеля: столб навеса встанет у её края.
  * @returns {{ wall: Tris, plain: Tris }} wall — с окнами (материал облика), plain — всё остальное, цвет в вершинах
  */
-export function buildingShell(b, groundAt, { simple = false, open = false, pit = null } = {}) {
+export function buildingShell(b, groundAt, { simple = false, open = false, pit = null, holes = [] } = {}) {
   const out = { wall: new Tris(), plain: new Tris() };
   const { low, floor, top } = buildingLevels(b, groundAt);
   const color = rgb(b.color);
@@ -78,7 +79,7 @@ export function buildingShell(b, groundAt, { simple = false, open = false, pit =
     if (!simple) flat(out.plain, pts, top - 0.02, color); // контур бывает больше прямоугольника крыши — дыры сверху не видно
     return out;
   }
-  roofCap(out.plain, pts, top, parapet, b.look === 'industrial' ? '#9aa3a6' : '#77756f', b.color);
+  roofCap(out.plain, pts, top, parapet, b.look === 'industrial' ? '#9aa3a6' : '#77756f', b.color, holes);
   return out;
 }
 

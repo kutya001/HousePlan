@@ -2,7 +2,7 @@
 import { insetPolygon } from '../../core/geometry.js';
 import { blob, box, circle, domeProfile, drum, facade, facet, frame, kyrgyzFlag, lathe, pediment, prism, quad, ring, rod, sweep } from './shapes.js';
 import { letters, textWidth } from './letters.js';
-import { band, colonnade, loft, looks, pier, ribs, spread, walls } from './kit.js';
+import { band, colonnade, loft, looks, mainWall, pier, ribs, spread, walls } from './kit.js';
 
 const WHITE = '#efeee9';
 const DIRS = ['N', 'E', 'S', 'W'];
@@ -250,9 +250,6 @@ function mansard({ t, b, levels }, { h = 3.2, slope = 1.4, color = '#3e444c', st
     }
   }
 }
-
-/** Самая длинная стена, которая смотрит на сторону dir; вывеска не должна висеть перед уступом. */
-const mainWall = (b, dir) => walls(b).filter((F) => looks(F, dir)).sort((p, q) => q.L - p.L)[0] || facade(b, dir);
 
 /** Вывеска: буквы на стене под карнизом (y — низ букв над полом первого этажа) или на раме над крышей. */
 function sign(ctx, { dir = 'S', text, h = 1.6, s = 0, o = 0, y = null, color = '#f4f4f1', plate = null, roof = false, down = false }) {

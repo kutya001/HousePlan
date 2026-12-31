@@ -11,6 +11,9 @@ import { checkProject } from '../../js/model/validate.js';
 import { floorProgram, storeKind, tenantKind, tenants } from '../../js/model/mallPlan.js';
 import { catalogItem } from '../../js/model/catalog.js';
 import { pointInPolygon } from '../../js/core/geometry.js';
+import { buildingLevels, buildingShell } from '../../js/geometry/cityBuilding.js';
+import { skylightHoles } from '../../js/geometry/floorHoles.js';
+import { openMark } from '../../js/geometry/landmarkParts.js';
 
 const dir = new URL('../../cities/bishkek/', import.meta.url);
 const read = (f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'));
@@ -140,4 +143,36 @@ test('в офисах и магазинах нет спален, кухонь к
     }
   }
   assert.ok(n > 30, `проверено ${n}`);
+});
+
+test('Asia Mall: три этажа, вход со стороны площади на Айтматова, над атриумом стеклянный фонарь вместо глухой крыши', () => {
+  for (const key of ['-2_2', '-1_2']) if (!doc.tiles.has(key)) doc.addTile(key, JSON.parse(readFileSync(new URL(`../../cities/bishkek/${key}.json`, import.meta.url), 'utf8')));
+  const b = doc.view('1748f2f45fe4');
+  assert.equal(b.floors, 3);
+  const { front } = entries.of(b);
+  const [p, q] = [b.points[front], b.points[(front + 1) % b.points.length]];
+  assert.ok((p.x + q.x) / 2 > b.x + 40, 'главный вход — на восточной стене');
+  const { project, origin } = interiorProject(b, flat, front);
+  assert.equal(project.levels.length, 3);
+  const top = project.levels.at(-1).id;
+  const holes = skylightHoles(project, top);
+  assert.equal(holes.length, 1);
+  const hall = project.voids.find((v) => v.levelId === top).points;
+  const mid = hall.reduce((a, v) => ({ x: a.x + v.x / 4, y: a.y + v.y / 4 }), { x: 0, y: 0 });
+  assert.ok(pointInPolygon(mid, holes[0]), 'фонарь — над атриумом');
+  // в крыше города под фонарём вырез, а рядом крыша цела
+  const world = holes.map((h) => h.map((v) => ({ x: v.x + origin.x, y: v.y + origin.y })));
+  const { top: y } = buildingLevels(b, flat);
+  const covered = (tris, x, z) => {
+    for (let i = 0; i < tris.pos.length; i += 9) {
+      const t = [0, 3, 6].map((k) => ({ x: tris.pos[i + k], y: tris.pos[i + k + 2] }));
+      if ([1, 4, 7].every((k) => Math.abs(tris.pos[i + k] - y) < 1e-6) && pointInPolygon({ x, y: z }, t)) return true;
+    }
+    return false;
+  };
+  const at = [mid.x + origin.x, mid.y + origin.y];
+  assert.ok(covered(buildingShell(b, flat, { open: true }).plain, ...at));
+  const cut = buildingShell(b, flat, { open: true, holes: world }).plain;
+  assert.ok(!covered(cut, ...at) && covered(cut, at[0] - 30, at[1] + 1));
+  assert.ok(openMark(b.mark).params.lanterns.length < b.mark.params.lanterns.length, 'нарисованный фонарь не закрывает стеклянный');
 });

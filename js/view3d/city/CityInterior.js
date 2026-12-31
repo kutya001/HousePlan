@@ -19,7 +19,7 @@ import { collectMeshes, doorStoreys, nearMeshes } from '../nearMeshes.js';
 import { entranceSpawn } from '../character/spawn.js';
 import { CollisionWorld } from '../character/CollisionWorld.js';
 import { buildingDetails, buildingLevels, buildingShell } from '../../geometry/cityBuilding.js';
-import { landmarkParts } from '../../geometry/landmarkParts.js';
+import { landmarkParts, openMark } from '../../geometry/landmarkParts.js';
 import { userParts } from '../../geometry/cityParts.js';
 import { innerView } from '../../geometry/cityFacade.js';
 import { housePlacement } from '../../model/city.js';
@@ -27,6 +27,7 @@ import { interiorProject, moveProject } from '../../model/cityInterior.js';
 import { catalogItem } from '../../model/catalog.js';
 import { itemElevation } from '../../model/layers.js';
 import { levelElevation, repeatOf, SITE_LEVEL } from '../../model/project.js';
+import { skylightHoles } from '../../geometry/floorHoles.js';
 import { distToPolygonEdges, pointInPolygon } from '../../core/geometry.js';
 
 const COME = 9; // м до двери: пора открывать здание
@@ -236,7 +237,7 @@ export class CityInterior {
     out.group = new THREE.Group();
     out.group.add(root);
     out.group.userData.building = b.id;
-    if (!out.house) out.outside = this._outside(b, out.group);
+    if (!out.house) out.outside = this._outside(b, out);
     root.updateMatrixWorld(true);
   }
 
@@ -261,8 +262,9 @@ export class CityInterior {
   }
 
   /** Снаружи: цоколь, крыша, крыльцо и балконы — как у коробки, но без нарисованных стен. */
-  _outside(b, group) {
+  _outside(b, { group, project, origin }) {
     const { city } = this;
+    const holes = skylightHoles(project, project.levels.at(-1).id).map((q) => q.map((p) => ({ x: p.x + origin.x, y: p.y + origin.y })));
     const add = (tris, material = city.materials.plain) => {
       if (!tris.pos.length) return null;
       const m = new THREE.Mesh(city.geometryOf([tris]), material);
@@ -271,12 +273,12 @@ export class CityInterior {
       group.add(m);
       return m;
     };
-    const shell = buildingShell(b, city.ground, { open: true });
+    const shell = buildingShell(b, city.ground, { open: true, holes });
     const parts = [
       add(shell.plain),
       shell.wall.pos.length && add(shell.wall, city.materials.wall(b.glass ? 'curtain' : b.look)), // верхние ярусы необычной формы: внутрь них не попасть
       add(city.detailsOf(b, true)),
-      b.mark && add(landmarkParts(b.mark, b, city.ground)),
+      b.mark && add(landmarkParts(holes.length ? openMark(b.mark) : b.mark, b, city.ground)),
       b.parts && add(userParts(b, city.ground).t),
     ].filter(Boolean);
     // клик по стене выбирает здание: луч попадает в невидимую коробку
@@ -415,9 +417,10 @@ function ceiling(project) {
   const level = project.levels.at(-1);
   const y = levelElevation(project, level.id, repeatOf(project, level) - 1) + level.height;
   const g = new THREE.Group();
+  const lights = skylightHoles(project, level.id);
   for (const r of project.rooms) {
     if (r.levelId !== level.id) continue;
-    const geo = extrudePolygon(r.points, y, y + (level.slab ?? 0.25) - 0.02);
+    const geo = extrudePolygon(r.points, y, y + (level.slab ?? 0.25) - 0.02, lights.filter((q) => q.every((p) => pointInPolygon(p, r.points))));
     if (!geo) continue;
     const m = new THREE.Mesh(geo, mat('#f4f2ec', { roughness: 0.92 }));
     m.castShadow = m.receiveShadow = true;

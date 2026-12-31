@@ -12,9 +12,10 @@ import { HALLS } from './landmark/halls.js';
 import { TEMPLES } from './landmark/temples.js';
 import { MARKETS, marketPlan } from './landmark/market.js';
 import { TOWERS } from './landmark/towers.js';
+import { MALLS } from './landmark/malls.js';
 import { CIVIC } from './landmark/civic.js';
 
-export const LANDMARK_MODELS = { ...HALLS, ...TEMPLES, ...TOWERS, ...CIVIC, ...MARKETS, ...MONUMENTS };
+export const LANDMARK_MODELS = { ...HALLS, ...TEMPLES, ...TOWERS, ...MALLS, ...CIVIC, ...MARKETS, ...MONUMENTS };
 
 /**
  * Дорожки к возможным дверям. Вход — на самой длинной свободной стене (cityFacade.buildingFront) или на стороне главного фасада,
@@ -67,6 +68,9 @@ function build(mark, b, groundAt) {
 
 /** Украшения здания (b — здание с правками patch) или памятник целиком (b — null). @returns {Tris} */
 export const landmarkParts = (mark, b, groundAt) => build(mark, b, groundAt).t;
+
+/** То же место, когда открыт дом внутри: фонарь над атриумом — настоящий, стеклянный, нарисованный поверх него не нужен. */
+export const openMark = (mark) => ({ ...mark, params: { ...mark.params, lanterns: mark.params.lanterns?.filter((l) => !l.atrium) } });
 
 /** Тела для столкновений: колонны, постаменты, минареты. @returns [{ poly: [{x,y}], y0, y1 }] */
 export const landmarkSolids = (mark, b, groundAt) => facts(mark, b, groundAt).solids;

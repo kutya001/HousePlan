@@ -1,12 +1,12 @@
 /** Плоская крыша здания города с парапетом. Без DOM и без three. */
-import { insetPolygon, polygonSignedArea } from '../core/geometry.js';
+import { insetPolygon, polygonSignedArea, subtractConvex } from '../core/geometry.js';
 import { flat, rgb, wall } from './cityTris.js';
 
 export const PARAPET = 0.7; // м: борт плоской крыши
 
-/** Крыша по контуру pts; parapet — высота борта (0 — без него), wallColor — цвет стен. */
-export function roofCap(t, pts, y0, parapet, color, wallColor) {
-  flat(t, pts, y0, rgb(color));
+/** Крыша по контуру pts; parapet — высота борта (0 — без него), wallColor — цвет стен, holes — вырезы под стеклянные фонари. */
+export function roofCap(t, pts, y0, parapet, color, wallColor, holes = []) {
+  for (const part of holes.reduce((list, h) => list.flatMap((q) => subtractConvex(q, h)), [pts])) flat(t, part, y0, rgb(color));
   if (!parapet) return;
   const n = pts.length;
   const y = y0 + parapet;

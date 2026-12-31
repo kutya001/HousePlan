@@ -127,6 +127,11 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
       const xs = points.map((p) => p.x);
       const ys = points.map((p) => p.y);
       keep.push({ minX: Math.min(...xs) - 0.2, maxX: Math.max(...xs) + 0.2, minY: Math.min(...ys) - 0.2, maxY: Math.max(...ys) + 0.2 });
+      // над атриумом известного центра — стеклянный фонарь, а не глухая крыша
+      if (b.mark?.params?.skylight && level === project.levels.at(-1)) {
+        const [x0, x1, y0v, y1v] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+        project.items.push(createItem(level.id, 'atrium_roof', (x0 + x1) / 2, (y0v + y1v) / 2, { w: x1 - x0 + 0.7, d: y1v - y0v + 0.7, h: 2.2, color: '#eef0f0' }));
+      }
     }
     // наружные стены с окнами
     const balconies = f ? buildingBalconies(b, front) : [];
