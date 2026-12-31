@@ -5,7 +5,7 @@
  * Холст уже настроен на метры города.
  */
 import { minRect } from '../../model/city.js';
-import { isOpen } from '../../geometry/cityBridges.js';
+import { cutPath, isOpen, rim } from '../../geometry/cityBridges.js';
 import { BIG, LOCAL, WALKS, walkWidth } from '../../geometry/cityRoadNet.js';
 
 const AREA = { field: '#a9a87c', yard: '#c9c6ba', construction: '#c4b79f', park: '#7d9a62', grass: '#8aa56c', water: '#7fa9c4', parking: '#8d9194', pitch: '#7f9f7c', playground: '#cbb691', quarter: '#a9b08e' };
@@ -164,9 +164,48 @@ export function drawCityGround(ctx, tile, pixel = 0.25, part = tile, { map = fal
     }
     ctx.setLineDash([]);
   }
+  tunnels(ctx, tile, pixel, part, map);
   bridges(ctx, tile, pixel, part, map);
   ctx.restore();
 }
+
+/** Тоннели: выемка — как улица между стенками, под перекрытием — пунктир поверх верхней улицы, на границе — портал. */
+function tunnels(ctx, tile, pixel, part, map) {
+  const list = (tile.tunnels || []).filter((b) => meetsPart(b.bb, part) && (b.kind !== 'foot' || pixel < 2));
+  if (!list.length) return;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  const stroke = (path, color, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    path();
+    ctx.stroke();
+  };
+  const along = (points) => () => points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  for (const b of list) {
+    const foot = b.kind === 'foot';
+    const color = foot ? '#b9b3a5' : BIG.has(b.cls) ? STREET.big : LOCAL.has(b.cls) ? STREET.local : ASPHALT;
+    for (const [p, q] of b.open) {
+      const pts = along(cutPath(b.path, p, q));
+      if (map) stroke(pts, '#4a5157', b.side * 2 + 0.8 + pixel * 2);
+      if (pixel < 1 && !foot) stroke(pts, '#cfccc4', b.side * 2);
+      stroke(pts, color, foot ? b.side * 2 : b.width + Math.max(0, pixel * 0.8));
+      if (foot && pixel < 0.3) for (let s = p + 0.6; s < q; s += 0.6) stroke(along([rim(b.path, s, -b.side), rim(b.path, s, b.side)]), 'rgba(60,66,72,0.45)', 0.1);
+    }
+  }
+  if (!map) return;
+  for (const b of list)
+    for (const [p, q] of b.cover) {
+      ctx.setLineDash([2 + pixel * 3, 1.6 + pixel * 2.4]);
+      const n = Math.max(1, Math.ceil((q - p) / 6));
+      for (const o of pixel < 1.5 ? [-b.side, b.side] : [0]) stroke(along(Array.from({ length: n + 1 }, (_, i) => rim(b.path, p + ((q - p) * i) / n, o))), 'rgba(52,56,60,0.8)', 0.35 + pixel * 1.1);
+      ctx.setLineDash([]);
+      for (const s of [p, q]) if (s > 0.3 && s < b.path.L - 0.3) stroke(along([rim(b.path, s, -b.side - 0.8), rim(b.path, s, b.side + 0.8)]), '#33393f', 0.8 + pixel * 1.6);
+    }
+}
+
+const meetsPart = (bb, part) => bb.minX < part.x + part.size && bb.maxX > part.x && bb.minY < part.y + part.size && bb.maxY > part.y;
 
 /** Мосты — поверх улиц, верхние — последними. */
 function bridges(ctx, tile, pixel, part, map) {

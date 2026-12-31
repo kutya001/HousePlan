@@ -183,7 +183,7 @@ export class CharacterController {
     const p = this.pos;
     p.x += this.vel.x * dt;
     p.z += this.vel.z * dt;
-    p.y = Math.max(p.y + this.vy * dt, this.world.flyFloor?.(p.x, p.z) ?? this.world.minY);
+    p.y = Math.max(p.y + this.vy * dt, this.world.flyFloor?.(p.x, p.z, p.y) ?? this.world.minY);
     if (input.faceYaw != null) this.yaw = lerpAngle(this.yaw, input.faceYaw, Math.min(1, dt * 14));
     else if (Math.hypot(input.x, input.z) > 0.05) this.yaw = lerpAngle(this.yaw, Math.atan2(input.x, input.z), Math.min(1, dt * 8));
     this.visualY = p.y;

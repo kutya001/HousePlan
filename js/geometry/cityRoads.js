@@ -193,10 +193,16 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null, standsOf = 
     }
     yield;
   }
+  // над выемкой тоннеля нет ни асфальта, ни тротуара
+  const pits = new Pieces();
+  for (const { poly } of tile.pits || []) {
+    pits.add({ poly });
+    builds.add({ poly });
+  }
   // асфальт: фигуры дорог по старшинству
   const drives = new Pieces();
   const add = (shape, r) => {
-    const cut = cutsOf(r);
+    const cut = pits.list.length ? [...cutsOf(r), ...pits.near(bboxOf(shape.poly))] : cutsOf(r);
     for (const poly of cut.length ? carve(shape.poly, cut) : [shape.poly]) drives.add({ ...shape, poly: positive(poly), r });
   };
   const angles = net.nodes.flatMap((n) => corners(n).map((c) => ({ ...c, node: n })));
@@ -233,7 +239,7 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null, standsOf = 
     yield;
   }
   yield* planMarks(net, drives);
-  return { tile, net, builds, drives, angles };
+  return { tile, net, builds, drives, angles, pits };
 }
 
 /** Клин на стыке двух дорог, которые расходятся больше чем на полкруга; extra — насколько шире дороги. */
@@ -259,7 +265,7 @@ const deadEnds = (r) =>
  *   base — покрытия, paint — разметка и люки; liftAt — на сколько покрытие выше земли
  */
 export function* cityRoadsSteps(doc, streets, part, ground, { detail = true, grid = GRID } = {}) {
-  const { tile, net, builds, drives, angles } = streets;
+  const { tile, net, builds, drives, angles, pits } = streets;
   const drape = new Draper(meshGround(ground, grid), grid);
   const out = { base: new RoadTris(), paint: new RoadTris() };
   const REACH = 4; // м: дальше края куска тротуары ни на что внутри не влияют
@@ -380,7 +386,7 @@ export function* cityRoadsSteps(doc, streets, part, ground, { detail = true, gri
     if (++n % 40 === 0) yield;
   }
   yield;
-  yield* roadPaint({ out, roads, drives, slabs, paths, drape, tile, doc, detail, clipBox: (p) => clipBox(p, part) });
+  yield* roadPaint({ out, roads, drives, slabs, paths, drape, tile, doc, detail, clipBox: (p) => clipBox(p, part), pits });
 
   const liftAt = (x, y) => {
     const s = slabs.at(x, y);
@@ -455,6 +461,7 @@ function joined(r, q) {
 function sides(t, s, poly, slabs, part, drape, lift) {
   const edgeOf = (a, b) => ['x', 'y'].some((k) => [part[k], part[k] + part.size].some((v) => Math.abs(a[k] - v) < 1e-3 && Math.abs(b[k] - v) < 1e-3));
   const near = slabs.near(bboxOf(poly), 0.05);
+  const flat = drape._flat(bboxOf(poly));
   for (let i = 0; i < poly.length; i++) {
     const a = poly[i];
     const b = poly[(i + 1) % poly.length];
@@ -475,7 +482,7 @@ function sides(t, s, poly, slabs, part, drape, lift) {
           ].filter(([q, w]) => w - q > 0.01),
         );
     }
-    for (const [f, e] of open) {
+    for (const [f, e] of open.flatMap(([q, w]) => (flat ? [[q, w]] : bent(a, ux, uy, q, w, drape.grid)))) {
       const at = [f, e].map((k) => ({ x: a.x + ux * k, y: a.y + uy * k }));
       const [g, h] = at.map((q) => drape.at(q.x, q.y));
       const [A, B] = at;
@@ -500,6 +507,22 @@ function sides(t, s, poly, slabs, part, drape, lift) {
       );
     }
   }
+}
+
+/** Отрезок a + u·k, k от f до e, — кусками между изломами земли: иначе длинная грань висит над ложбиной или тонет в бугре. */
+function bent(a, ux, uy, f, e, grid) {
+  const cuts = [f, e];
+  for (const [c, v] of [
+    [a.x, ux],
+    [a.y, uy],
+    [a.x + a.y, ux + uy],
+  ]) {
+    if (Math.abs(v) < 1e-6) continue;
+    const [p, q] = [(c + v * f) / grid, (c + v * e) / grid].sort((m, n) => m - n);
+    for (let i = Math.ceil(p); i <= q; i++) cuts.push((i * grid - c) / v);
+  }
+  const list = cuts.sort((p, q) => p - q).filter((k, i, all) => !i || i === all.length - 1 || (k - all[i - 1] > 0.02 && e - k > 0.02));
+  return list.slice(1).map((k, i) => [list[i], k]);
 }
 
 /** Отрезок прямой p + u·k внутри выпуклого контура: [k0, k1] или null. */

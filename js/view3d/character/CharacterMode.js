@@ -952,7 +952,7 @@ export class CharacterMode {
       this._nearFrom = this._head.clone();
     }
     this.cam.through = c.flying; // камера, как и манекен, проходит сквозь перекрытия
-    this.cam.floorAt = c.flying ? (x, z) => this.world.groundAt(x, z) : null;
+    this.cam.floorAt = c.flying ? (x, z) => this.world.flyFloor?.(x, z, c.pos.y) ?? this.world.groundAt(x, z) : null;
     this.cam.update(dt, this._head, this._eye, this._near && this._obstacles());
     // стоит на месте — тень прежняя, пересчитывать её каждый кадр незачем (дыхание — дважды в секунду)
     this.stirring = c.speed > 0.02 || !c.grounded || c.yaw !== this._yaw0 || st.mode !== this._mode0 || now - (this._stirAt || 0) > 500;

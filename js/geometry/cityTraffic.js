@@ -5,7 +5,8 @@
  */
 import { StreetPath } from './streetSpace.js';
 
-const BUSY = { primary: 15, secondary: 13, tertiary: 11, trunk: 17 }; // м/с: с такой скоростью едут
+const BUSY = { motorway: 22, primary: 15, secondary: 13, tertiary: 11, trunk: 17 }; // м/с: с такой скоростью едут
+const APART = 45; // м: половины объездной бывают дальше друг от друга, чем у проспекта
 const NEAR = 40; // м: ближе к глазу машина не появляется из ниоткуда
 const LAG = 3.2; // 1/с: как быстро машина догоняет свою точку на полосе — на поворотах выходит дуга
 const TWIN = 26; // м: половины проспекта не дальше друг от друга
@@ -21,24 +22,28 @@ const KINDS = [
 
 const keyOf = (p) => `${Math.round(p.x)}:${Math.round(p.y)}`;
 
-/** Сеть больших улиц: [{ path, width, speed, only, bridge }] и вершины, по которым с одной сворачивают на другую. */
+/** Сеть больших улиц: [{ path, width, speed, only, bridge — мост или тоннель }] и вершины, по которым с одной сворачивают на другую. */
 export function trafficNet(tiles) {
   const ways = [];
-  const seen = new Set(); // мост записан в каждом квадрате, который задевает
+  const seen = new Set(); // мост или тоннель записан в каждом квадрате, который задевает
   for (const t of tiles) {
-    for (const b of t.bridges || []) {
+    for (const b of [...(t.bridges || []), ...(t.tunnels || [])]) {
       if (!BUSY[b.cls] || seen.has(b.id)) continue;
       seen.add(b.id);
-      ways.push({ path: b.path, width: b.width, speed: BUSY[b.cls], only: 0, bridge: b });
+      ways.push({ path: b.path, width: b.width, speed: BUSY[b.cls], only: 0, cls: b.cls, name: b.name, bridge: b });
     }
     for (const road of t.roads) {
       if (!BUSY[road.cls] || road.cut?.length) continue;
       const path = new StreetPath(road.points);
-      if (path.pts.length > 1 && path.L > 6) ways.push({ path, width: road.width, speed: BUSY[road.cls], only: 0 });
+      if (path.pts.length > 1 && path.L > 6) ways.push({ path, width: road.width, speed: BUSY[road.cls], only: 0, cls: road.cls, name: road.name });
     }
   }
   // соседняя полоса проспекта слева — значит, по этой едут только вперёд; справа — только назад
   for (const w of ways) {
+    if (w.cls === 'motorway') {
+      w.only = !w.name || halfOf(w, ways) ? 1 : 0;
+      continue;
+    }
     const q = w.path.at(w.path.L / 2);
     for (const o of ways) {
       if (o === w || o.path.beyond(q, TWIN)) continue;
@@ -57,6 +62,21 @@ export function trafficNet(tiles) {
     });
   }
   return { ways, nodes };
+}
+
+/**
+ * Половина объездной: рядом слева идёт встречная. На карте и половины, и съезды (они без названия) нарисованы по ходу
+ * движения. Там, где объездная нарисована одной линией, едут в обе стороны.
+ */
+function halfOf(w, ways) {
+  return [0.25, 0.5, 0.75].some((k) => {
+    const q = w.path.at(w.path.L * k);
+    return ways.some((o) => {
+      if (o === w || o.cls !== w.cls || o.path.beyond(q, APART)) return false;
+      const n = o.path.near(q);
+      return n.d > 4 && n.d < APART && n.ux * q.ux + n.uy * q.uy < -0.95 && (n.x - q.x) * -q.uy + (n.y - q.y) * q.ux < 0;
+    });
+  });
 }
 
 export class Traffic {

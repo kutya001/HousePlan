@@ -135,11 +135,11 @@ export class CityRoads {
   }
 }
 
-/** Сетки куска: покрытия и разметка над ними. */
-export function roadMeshes(plan, mats) {
+/** Сетки куска: покрытия и разметка над ними. glow(x, y) — 0…1, где светят лампы тоннеля. */
+export function roadMeshes(plan, mats, glow = null) {
   return [plan.base, plan.paint].flatMap((tris, i) => {
     if (!tris.pos.length) return [];
-    const mesh = new THREE.Mesh(roadGeometry(tris), mats[i]);
+    const mesh = new THREE.Mesh(roadGeometry(tris, glow), mats[i]);
     mesh.receiveShadow = true;
     mesh.renderOrder = i; // разметка — после асфальта
     mesh.raycast = () => {}; // клик — по земле и зданиям
@@ -156,7 +156,7 @@ function split(q) {
 }
 
 /** Сетка в сжатом виде: цвет, нормаль и вид покрытия — по байту на число. */
-function roadGeometry(t) {
+function roadGeometry(t, glow) {
   const n = t.pos.length / 3;
   const [nor, col, road] = [new Int8Array(n * 4), new Uint8Array(n * 4), new Uint8Array(n * 4)];
   for (let i = 0; i < n; i++) {
@@ -167,6 +167,7 @@ function roadGeometry(t) {
     road[i * 4] = t.road[i * 3];
     road[i * 4 + 1] = Math.min(255, Math.round(t.road[i * 3 + 1] * 50));
     road[i * 4 + 2] = Math.min(255, Math.round(t.road[i * 3 + 2] * 10));
+    if (glow) road[i * 4 + 3] = 255 * glow(t.pos[i * 3], t.pos[i * 3 + 2]);
     col[i * 4 + 3] = 255;
   }
   const g = new THREE.BufferGeometry();
@@ -243,12 +244,12 @@ function roadMaterial(grain, rich, paint = false) {
   });
   m.onBeforeCompile = (s) => {
     s.uniforms.grain = { value: grain };
-    s.vertexShader = `attribute vec4 road;\nvarying vec3 vRoad;\nvarying vec2 vPlace;\nvarying vec2 vLand;\n${s.vertexShader}`.replace(
+    s.vertexShader = `attribute vec4 road;\nvarying vec3 vRoad;\nvarying float vGlow;\nvarying vec2 vPlace;\nvarying vec2 vLand;\n${s.vertexShader}`.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nvRoad = vec3(road.x, road.y / 50.0, road.z / 10.0);\nvPlace = uv;\nvLand = position.xz;',
+      '#include <begin_vertex>\nvRoad = vec3(road.x, road.y / 50.0, road.z / 10.0);\nvGlow = road.w / 255.0;\nvPlace = uv;\nvLand = position.xz;',
     );
     s.fragmentShader =
-      `uniform sampler2D grain;\nvarying vec3 vRoad;\nvarying vec2 vPlace;\nvarying vec2 vLand;\nfloat roadH;\nfloat roadShine;\n${s.fragmentShader}`
+      `uniform sampler2D grain;\nvarying vec3 vRoad;\nvarying float vGlow;\nvarying vec2 vPlace;\nvarying vec2 vLand;\nfloat roadH;\nfloat roadShine;\n${s.fragmentShader}`
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -312,6 +313,8 @@ ${
 }
 diffuseColor.rgb *= tone;`,
         )
+        // под перекрытием тоннеля солнца нет — светят лампы, одинаково днём и ночью
+        .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 0.8, vGlow);\n#include <opaque_fragment>')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = roadShine;');
     if (rich)
       s.fragmentShader = s.fragmentShader

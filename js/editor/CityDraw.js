@@ -5,6 +5,7 @@
  */
 import { bboxOf, isSimplePolygon, projectOnSegment, rectCorners, toLocal } from '../core/geometry.js';
 import { overpassShape } from '../geometry/cityBridges.js';
+import { tunnelShape } from '../geometry/cityTunnels.js';
 import { StreetPath } from '../geometry/streetSpace.js';
 import { uid } from '../core/ids.js';
 import { fillQuarter } from '../model/cityFill.js';
@@ -31,7 +32,7 @@ export class CityDraw {
     this.doc = doc;
     this.on = on;
     this.mode = 'select'; // 'select' | 'road' | 'area' | 'building'
-    this.opts = {}; // road: { cls, width, lift — это эстакада }; area: { kind, fill, describe(points) — вместо застройки по fill }; building: { kind, floors, w, d, … }
+    this.opts = {}; // road: { cls, width, lift — это эстакада, deep — тоннель }; area: { kind, fill, describe(points) — вместо застройки по fill }; building: { kind, floors, w, d, … }
     this.points = [];
     this.cursor = null;
     this._acted = -Infinity; // когда рисование последний раз приняло нажатие
@@ -182,6 +183,10 @@ export class CityDraw {
       if (opts.lift) {
         if (overpassShape(new StreetPath(points).L, opts.lift, opts.cls).height < 1) return this.on.warn('Эстакаде негде подняться: протяните её дальше');
         rec.lift = opts.lift;
+      }
+      if (opts.deep) {
+        if (tunnelShape(new StreetPath(points).L, opts.deep, opts.cls).depth < 1) return this.on.warn('Тоннелю негде опуститься: протяните его дальше');
+        rec.deep = opts.deep;
       }
     } else {
       if (!isSimplePolygon(points)) return this.on.warn('Граница пересекает сама себя: уберите лишнюю точку');

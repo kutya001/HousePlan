@@ -104,7 +104,7 @@ export class CityTraffic {
       const { bridge } = car.way;
       const h = (d) => {
         const [x, y] = [car.x + car.ux * d, car.y + car.uy * d];
-        return bridge ? this.city.bridges.roadOn(bridge, x, y) : this.city.streets.roadAt(x, y);
+        return bridge ? this.city[bridge.sunk ? 'tunnels' : 'bridges'].roadOn(bridge, x, y) : this.city.streets.roadAt(x, y);
       };
       const half = CARS[car.kind].L * 0.35;
       nose.set(car.ux, (h(half) - h(-half)) / (half * 2), car.uy).normalize();

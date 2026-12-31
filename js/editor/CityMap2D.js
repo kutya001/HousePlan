@@ -310,7 +310,7 @@ export class CityMap2D {
     }
     const named = new Set();
     for (const tile of doc.tiles.values()) {
-      for (const r of [...tile.roads, ...tile.bridges]) {
+      for (const r of [...tile.roads, ...tile.bridges, ...tile.tunnels]) {
         if (!r.name || named.has(r.name) || r.points.length < 2) continue;
         const [x, y] = at(r.points[r.points.length >> 1]);
         if (x < 40 || y < 20 || x > this.w - 40 || y > this.h - 20) continue;

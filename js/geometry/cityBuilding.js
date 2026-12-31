@@ -27,9 +27,10 @@ export const hasPitchedRoof = (b) => b.look === 'private' && !b.tiers && b.floor
  * Коробка здания. simple — для средней дали: без цоколя, парапета, столбов и подшивки крыши;
  * open — без стен этажей: внутри здания гуляют, стены с окнами строит CityInterior; у здания необычной формы так открыты только нижние
  * этажи с одинаковым контуром.
+ * pit(x, y) — здесь выемка тоннеля: столб навеса встанет у её края.
  * @returns {{ wall: Tris, plain: Tris }} wall — с окнами (материал облика), plain — всё остальное, цвет в вершинах
  */
-export function buildingShell(b, groundAt, { simple = false, open = false } = {}) {
+export function buildingShell(b, groundAt, { simple = false, open = false, pit = null } = {}) {
   const out = { wall: new Tris(), plain: new Tris() };
   const { low, floor, top } = buildingLevels(b, groundAt);
   const color = rgb(b.color);
@@ -41,7 +42,16 @@ export function buildingShell(b, groundAt, { simple = false, open = false } = {}
     pts.forEach((p, i) => wall(out.plain, p, pts[(i + 1) % n], top - 0.25, top, color));
     if (simple) return out;
     const inner = insetPolygon(pts, pts.map(() => 0.4));
-    for (const p of inner) block(out.plain, p.x, p.y, 0.2, 0.2, b.rect.angle, low, top - 0.25, rgb('#7d8489'));
+    const post = (p, i) => {
+      if (!pit?.(p.x, p.y)) return p;
+      const sides = [inner[(i + 1) % n], inner[(i + n - 1) % n]].map((q) => ({ q, L: Math.hypot(q.x - p.x, q.y - p.y) || 1 }));
+      for (let d = 0.5; d < 30; d += 0.5) for (const { q, L } of sides) {
+        const e = { x: p.x + ((q.x - p.x) * d) / L, y: p.y + ((q.y - p.y) * d) / L };
+        if (d < L && !pit(e.x, e.y)) return e;
+      }
+      return null;
+    };
+    for (const p of inner.map(post)) if (p) block(out.plain, p.x, p.y, 0.2, 0.2, b.rect.angle, low, top - 0.25, rgb('#7d8489'));
     return out;
   }
   if (b.tiers || b.glass) {
@@ -241,8 +251,9 @@ export function cityTrees(tile, limit = 700, part = tile) {
   const roads = tile.roads
     .flatMap((r) => r.points.slice(1).map((q, i) => ({ a: r.points[i], b: q, bb: bboxOf([r.points[i], q]), half: r.width / 2, street: ['primary', 'secondary', 'tertiary', 'residential'].includes(r.cls) })))
     .concat(
-      // под мостом и у самых перил деревья не растут
+      // под мостом, у самых перил и на съезде в тоннель деревья не растут
       (tile.bridges || []).flatMap((b) => b.points.slice(1).map((q, i) => ({ a: b.points[i], b: q, bb: bboxOf([b.points[i], q]), half: b.side + 1.6, street: false }))),
+      (tile.openings || []).flatMap((o) => o.points.slice(1).map((q, i) => ({ a: o.points[i], b: q, bb: bboxOf([o.points[i], q]), half: o.side + 1.6, street: false }))),
     )
     .filter((s) => touches(s.bb));
   const areas = tile.areas.map((a) => ({ ...a, bb: bboxOf(a.points) })).filter((a) => touches(a.bb));
