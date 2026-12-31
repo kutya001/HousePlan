@@ -296,8 +296,9 @@ test('в доме со спины: потолок на месте, камера 
 
 test('Enter дважды — полёт сквозь стены: пробел — выше, Shift — до земли и на ноги', async () => {
   await startWalk();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Enter');
+  // не дожидаясь ответа страницы: на медленной машине между ответами проходит полсекунды и больше
+  const k = page.keyboard;
+  await Promise.all([k.down('Enter'), k.up('Enter'), k.down('Enter'), k.up('Enter')]);
   await until(() => houseplan.view3d.character.flying);
   assert.equal(await page.locator('button[aria-pressed="true"]', { hasText: 'Полёт' }).count(), 1);
   const y = (await state()).y;

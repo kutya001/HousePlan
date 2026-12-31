@@ -344,6 +344,17 @@ test('прогулка: Enter — взлёт, второй подряд его �
   assert.equal(calls.length, 2, 'позже — обратно на ноги');
   assert.equal(m.keyDown(key('KeyF')), true);
   assert.equal(calls.length, 2, 'F больше ничего не включает');
+  // картинка подвисла: нажатия дошли с опозданием, но нажаты были подряд
+  m._flyAt = -1e4;
+  m.keyDown(key('Enter', { timeStamp: 5000 }));
+  const late = performance.now;
+  performance.now = () => 9e6;
+  try {
+    m.keyDown(key('Enter', { timeStamp: 5150 }));
+  } finally {
+    performance.now = late;
+  }
+  assert.equal(calls.length, 3, 'второй Enter после подвисания взлёт не отменил');
   m.ctrl = { flying: true };
   m.keyDown(key('ShiftLeft'));
   const down = m._input();

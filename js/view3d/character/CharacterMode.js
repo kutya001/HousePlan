@@ -30,6 +30,8 @@ const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 const FORWARD = new Set(['KeyW', 'ArrowUp']);
 const TWICE = 320; // мс между нажатиями «вперёд»: побежал
 const AGAIN = 450; // мс: второй Enter подряд взлёт не отменяет — кто-то жмёт один раз, кто-то дважды
+/** Когда нажали, а не когда дошли руки: картинка подвисла — два быстрых нажатия всё равно быстрые. */
+const pressedAt = (ev) => ev.timeStamp || performance.now();
 
 export class CharacterMode {
   constructor(view) {
@@ -547,7 +549,7 @@ export class CharacterMode {
     const c = ev.code;
     if (MOVE_KEYS.has(c)) {
       if (FORWARD.has(c) && !ev.repeat && !this.keys.has(c)) {
-        const now = performance.now();
+        const now = pressedAt(ev);
         if (now - (this._forwardAt ?? -1e4) < TWICE) this.sprint = true;
         this._forwardAt = now;
       }
@@ -564,7 +566,7 @@ export class CharacterMode {
     if (c === 'KeyR' && this.app.state.selection.length) return false;
     if (c === 'Enter' || c === 'NumpadEnter') {
       if (this.hud?.floors) return false; // этаж лифта выбирают с клавиатуры
-      const now = performance.now();
+      const now = pressedAt(ev);
       if (!ev.repeat && now - (this._flyAt ?? -1e4) > AGAIN) {
         this._flyAt = now;
         this.toggleFly();
