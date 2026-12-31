@@ -13,8 +13,8 @@ import { StreetPath } from './streetSpace.js';
 export const DECK_GRID = 5; // м: шаг сетки, по которой изгибается полотно моста
 const DEEP = { road: 1, rail: 1.2, foot: 0.35 }; // м: от верха моста до низа балок
 const PLATE = 0.32; // м: сама плита, ниже — балки
-const EDGE = 0.25; // м: бортик по краю, на нём перила
-const RAIL_H = 1.1; // м: перила
+export const EDGE = 0.25; // м: бортик по краю, на нём перила
+export const RAIL_H = 1.1; // м: перила
 const GUARD = { road: 0.6, rail: 0.6, foot: 0.4 }; // м: с такой высоты нужны перила
 const OPEN = 2.4; // м: ниже — насыпь, под мостом уже не пройти
 const LOW = 1.45; // м: мост через реку: невысокий, но под ним вода
@@ -43,7 +43,7 @@ const COLORS = {
 };
 
 export const bridgeKind = (cls) => (cls === 'rail' ? 'rail' : WALKS.has(cls) ? 'foot' : 'road');
-const walkOf = (cls) => (BIG.has(cls) || LOCAL.has(cls) ? walkWidth(cls) : 0);
+export const walkOf = (cls) => (BIG.has(cls) || LOCAL.has(cls) ? walkWidth(cls) : 0);
 
 /** Высота по узлам [[s, h]]. */
 export function heightAt(z, s) {
@@ -136,7 +136,7 @@ function openSpans(b) {
   });
 }
 
-function merge(list) {
+export function merge(list) {
   const out = [];
   for (const [a, b] of [...list].sort((p, q) => p[0] - q[0])) {
     const last = out.at(-1);
@@ -306,7 +306,7 @@ export function rim(path, s, o) {
 }
 
 /** Четырёхугольник a-b-c-d (точки [x, y, z]) с нормалью в сторону out. */
-function quad(t, a, b, c, d, out, color) {
+export function quad(t, a, b, c, d, out, color) {
   const u = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   const v = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
   let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -340,7 +340,7 @@ const ring = (x, y, r) => [
 ];
 
 /** Брус между точками p и q ([x, y, z] — середина низа) шириной w и высотой h: верх и бока. */
-function bar(t, p, q, w, h, color, bottom = false) {
+export function bar(t, p, q, w, h, color, bottom = false) {
   const l = Math.hypot(q[0] - p[0], q[2] - p[2]) || 1;
   const [nx, ny] = [(-(q[2] - p[2]) / l) * (w / 2), ((q[0] - p[0]) / l) * (w / 2)];
   const at = (e, k, up) => [e[0] + nx * k, e[1] + up, e[2] + ny * k];
@@ -350,7 +350,7 @@ function bar(t, p, q, w, h, color, bottom = false) {
 }
 
 /** Перила вдоль отрезка p→q ([x, y, z]): стойки, поручень и две перекладины. */
-function railing(t, p, q, posts = true) {
+export function railing(t, p, q, posts = true) {
   const l = Math.hypot(q[0] - p[0], q[2] - p[2]);
   for (const [up, w, h] of [
     [RAIL_H - 0.06, 0.07, 0.06],
@@ -374,7 +374,7 @@ const inside = (q, p) => {
 };
 
 /** Мост продолжается другим такой же ширины: куда тот идёт от конца s (по ходу нашего) или null. */
-function follow(b, mates, s) {
+export function follow(b, mates, s) {
   const e = b.path.at(s);
   const next = [];
   for (const q of mates) {
@@ -560,9 +560,9 @@ function track(t, b, [s0, s1], axis, deck) {
   }
 }
 
-/** Ступени там, где тропинка круче пандуса. */
-function stairs(t, b, s0, s1, deck) {
-  const rise = heightAt(b.z, s1) - heightAt(b.z, s0);
+/** Ступени там, где тропинка круче пандуса; в тоннеле (sunk) z — глубина. */
+export function stairs(t, b, s0, s1, deck) {
+  const rise = (heightAt(b.z, s1) - heightAt(b.z, s0)) * (b.sunk ? -1 : 1);
   if (Math.abs(rise) / (s1 - s0) < STAIR) return;
   const n = Math.max(1, Math.round(Math.abs(rise) / 0.16));
   const w = b.half - 0.01;

@@ -3,10 +3,10 @@
  * люки, ливнёвки, места на стоянках и лежачие полицейские во дворах. Где что — решает planMarks (до тротуаров:
  * у зебры бордюр понижают), рисует roadPaint. Без DOM и без three.
  */
-import { pointInPolygon, polygonArea, toWorld } from '../core/geometry.js';
+import { bboxOf, pointInPolygon, polygonArea, toWorld } from '../core/geometry.js';
 import { cityHash, minRect } from '../model/city.js';
 import { rgb } from './cityTris.js';
-import { inConvex, positive } from './cityRoadNet.js';
+import { carve, inConvex, positive } from './cityRoadNet.js';
 import { COLORS, KIND, LIFT, laneWidth, lanesOf } from './cityRoads.js';
 
 const WHITE = rgb('#e9e8e2');
@@ -109,11 +109,12 @@ function nodeAt(r, end, dir) {
 }
 
 /** Разложить разметку по кускам земли: out.paint — краска и люки, out.base — лежачие полицейские. */
-export function* roadPaint({ out, roads, drives, slabs, paths, drape, tile, doc, detail, clipBox }) {
+export function* roadPaint({ out, roads, drives, slabs, paths, drape, tile, doc, detail, clipBox, pits }) {
   const put = (poly, color = WHITE, kind = KIND.paint, uv = null, lift = LIFT.paint) => {
     const p = clipBox(positive(poly));
     if (!p.length) return;
-    for (const q of drape.split(p)) {
+    const left = pits?.list.length ? carve(p, pits.near(bboxOf(p))) : [p];
+    for (const q of left.flatMap((v) => drape.split(v))) {
       const pts = [...q].reverse();
       out.paint.fan(
         pts.map((v) => [v.x, drape.at(v.x, v.y) + lift, v.y]),

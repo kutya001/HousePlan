@@ -31,6 +31,7 @@ SLOPE = {'big': 0.06, 'small': 0.08, 'rail': 0.03, 'foot': 0.5}  # уклон с
 STEEP = {'road': 0.13, 'rail': 0.07}  # круче не делаем, даже если внизу тесно
 RAMP = 0.12  # пологая тропинка вместо лестницы, если подъём невысок
 LOW = 1.3  # м: на столько приподнят длинный мост через реку
+OPEN = 2.4  # м: ниже — насыпь, под мостом не пройти; как в cityBridges.js
 LONG = 12  # м: мостик короче — вровень с дорогой, только с перилами
 T = 1000
 
@@ -59,22 +60,45 @@ def ups(row):
     return [(a, b, lv, br) for (a, b), (lv, br) in sorted(out.items())]
 
 
+def downs(row):
+    """Участки ниже земли: [(от, до — доли длины, уровень)]; тоннель без уровня — уровень −1."""
+    out = {}
+    for f in (row['road_flags'] or []) + (row['rail_flags'] or []):
+        if 'is_tunnel' in (f['values'] or []):
+            a, b = f['between'] or (0, 1)
+            out[round(a, 5), round(b, 5)] = -1
+    for l in row['level_rules'] or []:
+        if (l['value'] or 0) < 0:
+            a, b = l['between'] or (0, 1)
+            out[round(a, 5), round(b, 5)] = l['value']
+    return [(a, b, lv) for (a, b), lv in sorted(out.items())]
+
+
 class City:
-    def __init__(self, table, meta):
+    def __init__(self, table, meta, low=False):
+        """low — оставить и то, что ниже земли: им занимается tunnels.py."""
         lat, lon = meta['lat'], meta['lon']
         cy = 111132.95 - 559.82 * math.cos(2 * math.radians(lat))
         cx = 111412.84 * math.cos(math.radians(lat)) - 93.5 * math.cos(3 * math.radians(lat))
         geo = shapely.transform(shapely.from_wkb(table['geometry'].to_numpy(zero_copy_only=False)), lambda c: np.c_[(c[:, 0] - lon) * cx, (lat - c[:, 1]) * cy])
         self.segs = []
+        self.low = []  # переходы под землёй: (ось, половина ширины)
         for g, row in zip(geo, table.drop_columns(['geometry']).to_pylist()):
-            # подземное на карту не попадает (fetch_overture.py) — мостов над ним нет
-            if row['subtype'] not in ('road', 'rail') or g.geom_type != 'LineString' or any((l['value'] or 0) < 0 for l in row['level_rules'] or []):
+            if row['subtype'] not in ('road', 'rail') or g.geom_type != 'LineString':
                 continue
+            if not low and any((l['value'] or 0) < 0 for l in row['level_rules'] or []):
+                # Рельсы и проезды сквозь дома, гаражи и карьеры мостам не мешают. Переход под землёй — тоже, но под высоким
+                # мостом у него должен быть просвет. Улицу мост проходит поверху, как обычную: сколько ей не хватит, докопает tunnels.py
+                if row['subtype'] == 'road' and kind(row['class']) == 'foot':
+                    self.low.append((g, ROAD[row['class']] / 2))
+                if row['subtype'] == 'rail' or row['class'] not in BIG | LOCAL:
+                    continue
             c = 'rail' if row['subtype'] == 'rail' else row['class'] if row['class'] in ROAD else 'unknown'
             n = row['names'] or {}
             self.segs.append({
                 'id': row['id'], 'g': g, 'L': g.length, 'c': c, 'k': kind(c), 'w': ROAD[c], 'n': dict(n.get('common') or []).get('ru') or n.get('primary') or '',
                 'at': sorted({(min(1.0, max(0.0, k['at'])) * g.length, k['connector_id']) for k in row['connectors'] or []}), 'up': ups(row),
+                **({'down': downs(row), 'lost': any((l['value'] or 0) < 0 for l in row['level_rules'] or [])} if low else {}),
             })
         self.tree = STRtree([s['g'] for s in self.segs])
         self.roads_at = defaultdict(int)  # узел → сколько лучей улиц (без тропинок)
@@ -481,6 +505,71 @@ def record(city, net, z, chain, nodes):
     return {'s': s, 'axis': axis, 'z': [(d * k, h) for d, h in thin(prof, 0.02)], 'segs': {i for i, _ in chain}}
 
 
+def aside(r, others, homes, built):
+    """
+    Мост задевает дом: отодвинуть его ось плавной дугой ровно настолько, чтобы пройти рядом. Дома не трогаем.
+    Низенький домик под высоким мостом остаётся под пролётом (r['over']). Возвращает, скольких домов обойти не удалось.
+    """
+    axis, L = r['axis'], r['axis'].length
+    half = r['w'] / 2 + walk(r['s']['c'])
+    height = lambda d: float(np.interp(d, *zip(*r['z'])))
+    r['over'] = []
+
+    def hits(line, side):
+        deck = line.buffer(side, cap_style='flat')
+        out = []
+        for j in built.query(deck, predicate='intersects'):
+            x = homes[int(j)].intersection(deck)
+            at = [axis.project(shapely.Point(c)) for g in getattr(x, 'geoms', [x]) if g.geom_type == 'Polygon' and g.area > 0.3 for c in g.exterior.coords]
+            if at and max(height(min(at)), height(max(at))) > 0.6:  # ниже — та же улица, что и была: дом стоит на ней и без моста
+                out.append((int(j), min(at), max(at)))
+        return out
+
+    left = hits(axis, half)
+    for h in list(left):
+        if min(height(h[1]), height(h[2])) > 4.4 and homes[h[0]].area < 60:
+            r['over'].append([h[1] - 0.6, h[2] + 0.6])
+            left.remove(h)
+    if not left:
+        return 0
+    cum = np.linspace(0, L, max(3, round(L / 2)) + 1)
+    pts = np.array([axis.interpolate(d).coords[0] for d in cum])
+    way = np.gradient(pts, axis=0)
+    way /= np.linalg.norm(way, axis=1)[:, None]
+    norm = np.c_[-way[:, 1], way[:, 0]]
+    best = None
+    for sign in (1, -1):
+        off = np.zeros(len(cum))
+        for j, a, b in left:
+            # сколько не хватает от дома до края моста, если уйти в эту сторону
+            q = np.array(homes[j].exterior.segmentize(0.5).coords)
+            d = np.array([axis.project(shapely.Point(c)) for c in q])
+            near = (d >= a - 1) & (d <= b + 1)
+            k = np.array([np.argmin(abs(cum - e)) for e in d])
+            o = np.einsum('ij,ij->i', q - pts[k], norm[k]) * sign
+            need = o[near].max() + half + 0.6
+            run = np.clip(np.minimum(a - 1.5, 28), 2.4, None), np.clip(np.minimum(L - b - 1.5, 28), 2.4, None)
+            t = np.where(cum < a - 1.5, 1 - (a - 1.5 - cum) / run[0], np.where(cum > b + 1.5, 1 - (cum - b - 1.5) / run[1], 1)).clip(0, 1)
+            off = np.maximum(off, need * t * t * (3 - 2 * t))
+        # у самой земли мост сходится с улицей; рядом с другим мостом — не залезать на его асфальт
+        if off[0] > 0.05 or off[-1] > 0.05 or off.max() > 9:
+            continue
+        line = shapely.LineString(pts + norm * (off * sign)[:, None])
+        if len(hits(line, half + 0.1)) or any(line.distance(q['axis']) < (r['w'] + q['w']) / 2 + 0.3 and line.distance(q['axis']) < axis.distance(q['axis']) - 0.3 and q['axis'].distance(axis) > 0.5 for q in others):
+            continue
+        if best is None or off.max() < best[0]:
+            best = off.max(), line
+    if best is None:
+        return len(left)
+    r['was'] = axis
+    r['axis'] = shapely.LineString(best[1].simplify(0.05).coords)
+    k = r['axis'].length / L
+    r['z'] = [(d * k, h) for d, h in r['z']]
+    r['over'] = [[a * k, b * k] for a, b in r['over']]
+    print('  обходит дом:', r['s']['c'], r['s']['n'], [round(v) for v in axis.interpolate(0.5, normalized=True).coords[0]], 'на', round(best[0], 1), 'м, ширина', r['w'], 'из', r['s']['w'])
+    return 0
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('id')
@@ -513,6 +602,7 @@ def main():
     top = lambda r, p: float(np.interp(r['axis'].project(p), *zip(*r['z'])))
     for r in ups_:
         r['l'] = 1
+        r['w'] = r['s']['w']
     for _ in range(4):
         for i, r in enumerate(ups_):
             for j in tree.query(r['axis'], predicate='intersects'):
@@ -550,6 +640,26 @@ def main():
                 if (i, j) in tiles and axis.distance(shapely.box(i * T, j * T, (i + 1) * T, (j + 1) * T)) < 40:
                     tiles[i, j].append(make((i, j)))
 
+    # дома, сквозь которые прошёл бы мост
+    homes = []
+    for (i, j) in tiles:
+        for b in json.load(open(os.path.join(home, f'{i}_{j}.json'), encoding='utf-8')).get('b', []):
+            if b.get('k') != 'roof':
+                homes.append(shapely.Polygon(np.cumsum(np.array(b['p']).reshape(-1, 2), axis=0) / 10 + (i * T, j * T)).buffer(0))
+    built = STRtree(homes)
+    for r in ups_:
+        if 'j' in r:
+            continue
+        near = [ups_[int(j)] for j in tree.query(r['axis'], predicate='dwithin', distance=40) if ups_[int(j)] is not r]
+        # не обойти — попробовать мост поуже
+        for r['w'] in [round(r['s']['w'] * k, 1) for k in (1, 0.85, 0.7)]:
+            left = aside(r, near, homes, built)
+            if not left:
+                break
+        else:
+            r['w'] = r['s']['w']
+            print('  дом на пути моста:', r['s']['c'], r['s']['n'], [round(v) for v in r['axis'].interpolate(0.5, normalized=True).coords[0]])
+
     # каналы и реки под поднятыми мостами: там пролёт, а не насыпь
     water = []
     for (i, j) in tiles:
@@ -566,8 +676,8 @@ def main():
             put(r['axis'], lambda k: {'c': s['c'], 'w': s['w'], 'j': 1, 'p': ints(r['axis'].coords, k)})
             stat[s['k'], 'по чужому мосту'] += 1
             continue
-        half = s['w'] / 2 + walk(s['c'])
-        spans = []
+        half = r['w'] / 2 + walk(s['c'])
+        spans = [list(u) for u in r.get('over', [])]
         deck = r['axis'].buffer(half + 0.2, cap_style='flat')
         # что под мостом: туда нельзя ставить опоры
         for j in city.tree.query(deck, predicate='intersects'):
@@ -578,16 +688,24 @@ def main():
             for part in getattr(low, 'geoms', [low]):
                 if part.geom_type != 'LineString' or part.length < 0.5:
                     continue
-                m = part.interpolate(0.5, normalized=True)
-                d = r['axis'].project(m)
-                e = q['g'].project(m)
-                if top(r, m) < net.at(z, int(j), e) + 2.4:
-                    continue
-                x = part.buffer(q['w'] / 2 + 0.7, cap_style='flat').intersection(deck)
-                for b in getattr(x, 'geoms', [x]):
-                    if b.geom_type == 'Polygon' and b.area > 0.5:
-                        at = [r['axis'].project(shapely.Point(c)) for c in b.exterior.coords]
-                        spans.append([min(at), max(at)])
+                # улица, которая идёт вдоль спуска, у его верха — под мостом, у низа — уже рядом с насыпью: смотрим и целиком, и по кускам
+                n_ = max(1, round(part.length / 12)) if part.length > 40 else 1
+                for piece in [part] + [substring(part, i / n_, (i + 1) / n_, normalized=True) for i in range(n_) if n_ > 1]:
+                    m = piece.interpolate(0.5, normalized=True)
+                    if top(r, m) < net.at(z, int(j), q['g'].project(m)) + OPEN:
+                        continue
+                    x = piece.buffer(q['w'] / 2 + 0.7, cap_style='flat').intersection(deck)
+                    for b in getattr(x, 'geoms', [x]):
+                        if b.geom_type == 'Polygon' and b.area > 0.5:
+                            at = [r['axis'].project(shapely.Point(c)) for c in b.exterior.coords]
+                            spans.append([min(at), max(at)])
+        # переход под землёй: высокий мост стоит над ним на опорах
+        for g, h in city.low:
+            x = g.buffer(h + 0.7, cap_style='flat').intersection(deck) if g.distance(deck) < h else None
+            for b in getattr(x, 'geoms', [x]):
+                if b is not None and b.geom_type == 'Polygon' and b.area > 0.5 and top(r, b.centroid) >= OPEN:
+                    at = [r['axis'].project(shapely.Point(c)) for c in b.exterior.coords]
+                    spans.append([min(at), max(at)])
         for j in pools.query(deck, predicate='intersects') if s['k'] != 'foot' and max(h for _, h in r['z']) > LOW + 0.2 else []:
             low = water[int(j)].intersection(r['axis'])
             for part in getattr(low, 'geoms', [low]):
@@ -603,9 +721,9 @@ def main():
                 under[-1][1] = max(under[-1][1], u[1])
             else:
                 under.append(u)
-        e = {'i': f'v{n}', 'c': s['c'], 'w': s['w'], **({'n': s['n']} if s['n'] else {}), 'l': r['l'],
+        e = {'i': f'v{n}', 'c': s['c'], 'w': r['w'], **({'n': s['n']} if s['n'] else {}), 'l': r['l'],
              'z': [round(v * k) for d, h in r['z'] for v, k in ((d, 10), (h, 100))], **({'u': [round(v * 10) for u in under for v in u]} if under else {})}
-        put(r['axis'], lambda k: {**e, 'p': ints(r['axis'].coords, k)})
+        put(r['axis'], lambda k: {**e, 'p': ints(r['axis'].coords, k), **({'q': ints(r['was'].coords, k)} if 'was' in r else {})})
         stat[s['k'], 'над дорогой' if under else 'невысокий'] += 1
     up = shapely.unary_union([r['axis'].buffer(1) for r in ups_ if 'j' not in r])
     for i, a_, b_ in flat:

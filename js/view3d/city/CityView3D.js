@@ -24,6 +24,8 @@ import { CityTerrain } from './CityTerrain.js';
 import { CityInterior } from './CityInterior.js';
 import { CityRoads } from './CityRoads.js';
 import { CityBridges } from './CityBridges.js';
+import { CityTunnels } from './CityTunnels.js';
+import { inPits, splitByPits } from '../../geometry/cityTunnels.js';
 import { CityStreets } from './CityStreets.js';
 import { CityTraffic } from './CityTraffic.js';
 import { CityTrees } from './CityTrees.js';
@@ -156,6 +158,7 @@ export class CityView3D {
     this.terrain = new CityTerrain(doc.meta, this.ground, { low: this.low || coarse });
     this.scene.add(this.root, this.terrain.group);
     this.bridges = new CityBridges(this); // эстакады и путепроводы
+    this.tunnels = new CityTunnels(this); // проезды и переходы под землёй
     const grade = this.low ? 'low' : coarse ? 'coarse' : quality;
     this.streets = new CityStreets(this, geometryOf); // машины, фонари, заборы, площадки
     this.trees = new CityTrees(this.root, (x, y) => this.streets.standAt(x, y), grade);
@@ -236,12 +239,13 @@ export class CityView3D {
       t.quarters.forEach((q, i) => {
         const dq = Math.hypot(Math.max(q.x - x, 0, x - q.x - half), Math.max(q.y - y, 0, y - q.y - half));
         const px = R.ground[dq < 250 ? 0 : dq < 900 ? 1 : 2];
-        if (px > q.px || px < q.px / 2 || q.rev !== t.tile.rev) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px) });
+        if (px > q.px || px < q.px / 2 || q.rev !== t.tile.rev) jobs.push({ id: `${key} земля ${i}`, key, d: dq + 50, run: () => this._quarterJob(q, px, t) });
         if (q.trees && dq > R.trees * 1.5) this._dropTrees(t, q);
         else if ((!q.trees || q.treesRev !== t.tile.rev) && dq <= R.trees) jobs.push({ id: `${key} деревья ${i}`, key, d: dq + 100, run: () => this._treesJob(t, q) });
         for (const { c, d: dc } of this.roads.around(q, x, y)) {
           if (this.roads.want(t, c, dc)) jobs.push({ id: `${key} дороги ${c.key}`, key, d: dc + 60, run: () => this.roads.job(t, q, c) });
           if (this.bridges.want(t, c, dc)) jobs.push({ id: `${key} мосты ${c.key}`, key, d: dc + 70, run: () => this.bridges.job(t, q, c) });
+          if (this.tunnels.want(t, c, dc)) jobs.push({ id: `${key} тоннели ${c.key}`, key, d: dc + 65, run: () => this.tunnels.job(t, q, c) });
         }
         if (this.streets.want(t, q, dq)) jobs.push({ id: `${key} улицы ${i}`, key, d: dq + 120, run: () => this.streets.job(t, q) });
       });
@@ -334,6 +338,7 @@ export class CityView3D {
       this._dropTrees(t, q);
       this.streets.drop(t, q);
       this.bridges.dropAll(t, q);
+      this.tunnels.dropAll(t, q);
       this.roads.dropAll(t, q);
       q.fresh?.dispose();
       q.mesh.material.map?.dispose();
@@ -356,7 +361,7 @@ export class CityView3D {
   }
 
   /** Нарисовать землю куска с нужной чёткостью. */
-  *_quarterJob(q, px) {
+  *_quarterJob(q, px, t = null) {
     const { rev } = q.tile;
     const canvas = Object.assign(document.createElement('canvas'), { width: px, height: px });
     const k = px / q.size;
@@ -379,14 +384,25 @@ export class CityView3D {
     q.mesh.material.map = map;
     q.px = px;
     q.rev = rev;
+    // свой тоннель появился, сдвинулся или исчез — и вырез в земле тоже
+    if (t && q.pits !== q.tile.pits) {
+      const old = q.mesh;
+      q.mesh = this._groundMesh(q, old.material);
+      t.group.add(q.mesh);
+      t.group.remove(old);
+      old.traverse((m) => m.geometry.dispose());
+      for (const c of q.cells || []) this.tunnels.cover(t, c.key);
+    }
   }
 
-  _groundMesh(q) {
+  /** Земля четверти квадрата; над выемками тоннелей — вырез, закрытый крышками: их убирает CityTunnels. */
+  _groundMesh(q, material = this._pitted(new THREE.MeshStandardMaterial({ roughness: 0.97 }))) {
     const n = Math.round(q.size / GRID);
     const pos = [];
     const nor = [];
     const uv = [];
     const idx = [];
+    const pits = (q.pits = q.tile.pits || []).filter(({ bb }) => bb.minX < q.x + q.size && bb.maxX > q.x && bb.minY < q.y + q.size && bb.maxY > q.y);
     for (let j = 0; j <= n; j++) {
       for (let i = 0; i <= n; i++) {
         const x = q.x + (i / n) * q.size;
@@ -396,20 +412,66 @@ export class CityView3D {
         const l = Math.hypot(...v);
         nor.push(v[0] / l, v[1] / l, v[2] / l);
         uv.push(i / n, 1 - j / n);
-        if (i < n && j < n) {
+        if (i < n && j < n && !pits.some(({ bb }) => bb.minX < x + GRID && bb.maxX > x && bb.minY < y + GRID && bb.maxY > y)) {
           const a = j * (n + 1) + i;
           idx.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
         }
       }
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, this._pitted(new THREE.MeshStandardMaterial({ roughness: 0.97 })));
-    m.receiveShadow = true;
+    const lids = pits.length ? this._cutGround(q, pits, { pos, nor, uv, idx }) : new Map();
+    const mesh = (index) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(index);
+      const m = new THREE.Mesh(g, material);
+      m.receiveShadow = true;
+      return m;
+    };
+    const m = mesh(idx);
+    for (const [cell, index] of lids) m.add(Object.assign(mesh(index), { userData: { cell } }));
     return m;
+  }
+
+  /** Клетки земли, которых касаются выемки: остаток — в общую сетку, вырезанное — крышками по кускам в 250 м. */
+  _cutGround(q, pits, { pos, nor, uv, idx }) {
+    const lids = new Map();
+    const n = Math.round(q.size / GRID);
+    const near = [...pits];
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [q.x + i * GRID, q.y + j * GRID];
+        const here = near.filter(({ bb }) => bb.minX < x + GRID && bb.maxX > x && bb.minY < y + GRID && bb.maxY > y);
+        if (!here.length) continue;
+        const a = j * (n + 1) + i;
+        const at = (k) => ({ x: pos[k * 3], y: pos[k * 3 + 2], h: pos[k * 3 + 1] });
+        for (const tri of [
+          [a, a + 1, a + n + 1],
+          [a + 1, a + n + 2, a + n + 1],
+        ]) {
+          const [A, B, C] = tri.map(at);
+          const det = (B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y);
+          const put = (poly, into) => {
+            const from = pos.length / 3;
+            for (const p of poly) {
+              const u = ((p.x - A.x) * (C.y - A.y) - (C.x - A.x) * (p.y - A.y)) / det;
+              const v = ((B.x - A.x) * (p.y - A.y) - (p.x - A.x) * (B.y - A.y)) / det;
+              pos.push(p.x, A.h + (B.h - A.h) * u + (C.h - A.h) * v, p.y);
+              for (let k = 0; k < 3; k++) nor.push(nor[tri[0] * 3 + k] * (1 - u - v) + nor[tri[1] * 3 + k] * u + nor[tri[2] * 3 + k] * v);
+              uv.push((p.x - q.x) / q.size, 1 - (p.y - q.y) / q.size);
+            }
+            for (let k = 1; k < poly.length - 1; k++) into.push(from, from + k + 1, from + k);
+          };
+          const { out, holes } = splitByPits([A, B, C].map((p) => ({ x: p.x, y: p.y })), here);
+          for (const p of out) put(p, idx);
+          const cell = `${Math.floor(x / 250)}_${Math.floor(y / 250)}`;
+          if (holes.length && !lids.has(cell)) lids.set(cell, []);
+          for (const p of holes) put(p, lids.get(cell));
+        }
+      }
+    }
+    return lids;
   }
 
   /** Земля с вырезом под подвал открытого дома: иначе она перекрывала бы лестницу вниз. */
@@ -482,6 +544,8 @@ export class CityView3D {
   *_shellsJob(key, near) {
     const t = this.tiles.get(key);
     const bins = new Map();
+    const { pits } = t.tile;
+    const pit = pits?.length ? (x, y) => inPits(pits, { x, y }, 0.4) : null;
     let n = 0;
     const put = (name, parts, id, mark) => {
       const list = parts.filter((x) => x.pos.length);
@@ -499,7 +563,7 @@ export class CityView3D {
         if (this.houses.get(b.id)?.mesh) continue;
       } else if (!b.house && this.houses.has(b.id)) this._remove(this.houses, b.id);
       if (++n % 30 === 0) yield;
-      const s = buildingShell(b, this.ground, { simple: !near });
+      const s = buildingShell(b, this.ground, { simple: !near, pit });
       put(b.glass ? 'curtain' : b.look, [s.wall], b.id);
       const plain = [s.plain];
       if (b.mark) plain.push(landmarkParts(b.mark, b, this.ground));
@@ -1053,6 +1117,7 @@ export class CityView3D {
     this.select(null);
     this._offPhoto();
     this.materials.dispose();
+    this.tunnels.dispose();
     this.streets.dispose();
     this.roads.dispose();
     this.trees.dispose();

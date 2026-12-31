@@ -4,7 +4,8 @@
  * plan = { buildings, roads, areas } — в метрах города, поверх карты; сама карта не меняется:
  * - здание: { id, x, y, w, d, a — поворот, градусы; дальше как у правок здания: kind, floors, look, color, name, house, turn,
  *   form, glass, parts, front };
- * - дорога: { id, cls, width, name, points, lift } — lift, м: это эстакада, она поднимается над улицами (geometry/cityBridges.js);
+ * - дорога: { id, cls, width, name, points, lift, deep } — lift, м: это эстакада, она поднимается над улицами (geometry/cityBridges.js);
+ *   deep, м: это тоннель, он уходит под улицы (geometry/cityTunnels.js); или то, или другое;
  * - участок: { id, kind, points, fill } — fill { style, seed, tall } только у квартала (quarter): по нему он застраивается;
  *   about — описание словами, если квартал построил ИИ-помощник (тогда fill нет);
  * - q у здания, дороги и участка — id квартала, который их построил: с ним они и исчезают.
@@ -14,6 +15,7 @@
 import { bboxOf, distToPolygonEdges, isSimplePolygon, pointInPolygon, polygonArea, polygonSignedArea, polygonsOverlap, rectCorners } from '../core/geometry.js';
 import { uid } from '../core/ids.js';
 import { OVERPASS, ownBridge } from '../geometry/cityBridges.js';
+import { TUNNEL, inPits, openStretches, ownTunnel, tunnelPits } from '../geometry/cityTunnels.js';
 
 export const ROAD_KINDS = {
   primary: { name: 'Проспект', width: 18 },
@@ -120,7 +122,8 @@ export function normalizePlan(raw, cleanLook) {
     const pts = points(r.points, 2);
     if (!pts || pts.length < 2 || !Object.hasOwn(ROAD_KINDS, r.cls)) return null;
     const lift = num(r.lift, OVERPASS.min, OVERPASS.max);
-    return { cls: r.cls, width: num(r.width, 1, 40) ?? ROAD_KINDS[r.cls].width, name: typeof r.name === 'string' ? r.name.slice(0, 80) : '', points: pts, ...(lift != null && { lift: round(lift) }) };
+    const deep = lift == null ? num(r.deep, TUNNEL.min, TUNNEL.max) : null;
+    return { cls: r.cls, width: num(r.width, 1, 40) ?? ROAD_KINDS[r.cls].width, name: typeof r.name === 'string' ? r.name.slice(0, 80) : '', points: pts, ...(lift != null && { lift: round(lift) }), ...(deep != null && { deep: round(deep) }) };
   });
   each('buildings', (r) => {
     if (!(Math.abs(r.x) < FAR && Math.abs(r.y) < FAR)) return null;
@@ -172,19 +175,33 @@ export function indexPlan(plan, tileSize) {
   };
 }
 
+/** Улицы и рельсы под своей эстакадой — из всех загруженных квадратов: иначе в соседних у неё вышли бы разные пролёты. */
+function streetsUnder(road, index, tiles) {
+  const own = index.roads.filter((r) => !r.lift && !r.deep && boxesMeet(r.bb, road.bb));
+  const meets = (t) => boxesMeet(road.bb, { minX: t.x - 40, minY: t.y - 40, maxX: t.x + t.size + 40, maxY: t.y + t.size + 40 });
+  return [...tiles.filter(meets).flatMap((t) => t.map.roads), ...own];
+}
+
 export const MARGIN = 80; // м: дом или тротуар с соседнего квадрата может заходить на этот
 
-/** Квадрат карты и своё поверх него: что скрыть, что добавить. tile.map — квадрат как на карте. gone(id) — здание снесли. */
-export function composeTile(tile, index, gone) {
+/** Квадрат карты и своё поверх него: что скрыть, что добавить. tile.map — квадрат как на карте. gone(id) — здание снесли, tiles — все загруженные квадраты. */
+export function composeTile(tile, index, gone, tiles = [tile]) {
   const { map } = tile;
   const box = grow({ minX: tile.x, minY: tile.y, maxX: tile.x + tile.size, maxY: tile.y + tile.size }, MARGIN);
   const areas = index.areas.filter((a) => boxesMeet(a.bb, box));
   const roads = index.roads.filter((r) => boxesMeet(r.bb, box));
   const near = index.buildings.filter((b) => boxesMeet(b.bb, box));
+  const deck = (r) => 10 + index.roads.findIndex((q) => q.id === r.id); // своё — в своём слое, отдельно от того, что на карте
+  const sunk = new Map(roads.filter((r) => r.deep).map((r) => [r.id, ownTunnel(r, deck(r))]));
+  /** Где дорога занимает землю: у тоннеля — только съезды. */
+  const onLand = roads.flatMap((r) => {
+    const made = sunk.get(r.id);
+    return made ? [...openStretches([made.tunnel]), ...made.stubs].map((v) => ({ ...v, q: r.q, bb: grow(bboxOf(v.points), v.width / 2 + 2) })) : [r];
+  });
   const covers = (list, p) => list.some((a) => within(a.bb, p) && pointInPolygon(p, a.points));
   /** Участки, нарисованные позже квартала: они важнее его застройки. */
   const later = (q) => areas.slice(areas.findIndex((a) => a.id === q) + 1).filter((a) => a.q !== q);
-  const lifted = (map.bridges || []).map((b) => ({ cls: b.cls, width: b.side * 2, points: b.points }));
+  const lifted = [...(map.bridges || []).map((b) => ({ cls: b.cls, width: b.side * 2, points: b.points })), ...openStretches(map.tunnels || [])];
   const big = [...map.roads.filter((r) => BIG.has(r.cls)), ...lifted].map((r) => ({ ...r, bb: grow(bboxOf(r.points), r.width / 2 + 2) }));
   const cleared = new Map();
   const over = (q) => {
@@ -193,13 +210,13 @@ export function composeTile(tile, index, gone) {
   };
   const manual = near.filter((b) => !b.q);
   const stand = near.filter(
-    (b) => !b.q || !(covers(over(b.q), b) || manual.some((m) => boxesMeet(m.bb, b.bb) && polygonsOverlap(m.points, b.points)) || roads.some((r) => r.q !== b.q && roadHits(r, b.points, b.bb)) || big.some((r) => roadHits(r, b.points, b.bb))),
+    (b) => !b.q || !(covers(over(b.q), b) || manual.some((m) => boxesMeet(m.bb, b.bb) && polygonsOverlap(m.points, b.points)) || onLand.some((r) => r.q !== b.q && roadHits(r, b.points, b.bb)) || big.some((r) => roadHits(r, b.points, b.bb))),
   );
   tile.buildings = map.buildings.filter((b) => {
     if (gone(b.id)) return false;
     if (covers(areas, b)) return false;
     const bb = bboxOf(b.points);
-    return !stand.some((o) => boxesMeet(o.bb, bb) && polygonsOverlap(o.points, b.points)) && !roads.some((r) => roadHits(r, b.points, bb));
+    return !stand.some((o) => boxesMeet(o.bb, bb) && polygonsOverlap(o.points, b.points)) && !onLand.some((r) => roadHits(r, b.points, bb));
   });
   tile.buildings.push(...stand.filter((b) => b.tile === tile.key));
   tile.areas = [...map.areas, ...areas];
@@ -212,12 +229,15 @@ export function composeTile(tile, index, gone) {
   tile.roads = [...map.roads.map((r) => (BIG.has(r.cls) || !areas.length ? r : cut(r, areas))), ...roads.map((r) => (r.q ? cut(r, over(r.q)) : r))];
   // своя эстакада: концы остаются улицей, середина уходит на мост; каждая — в своём слое, выше тех, что на карте
   tile.bridges = map.bridges || [];
-  if (roads.some((r) => r.lift)) {
-    const under = tile.roads.filter((r) => !r.lift);
-    const raised = tile.roads.map((r) => (r.lift ? ownBridge(r, 10 + index.roads.findIndex((q) => q.id === r.id), under) : null));
-    tile.bridges = [...tile.bridges, ...raised.filter(Boolean).map((v) => v.bridge)];
+  const raised = tile.roads.map((r) => (r.lift ? ownBridge(r, deck(r), streetsUnder(r, index, tiles)) : r.deep ? sunk.get(r.id) : null));
+  if (raised.some(Boolean)) {
+    tile.bridges = [...tile.bridges, ...raised.flatMap((v) => v?.bridge || [])];
     tile.roads = tile.roads.flatMap((r, i) => raised[i]?.stubs || [r]);
   }
+  tile.tunnels = [...(map.tunnels || []), ...raised.flatMap((v) => v?.tunnel || [])];
+  tile.pits = tile.tunnels.length === (map.tunnels || []).length ? (map.pits ||= tunnelPits(tile.tunnels)) : tunnelPits(tile.tunnels);
+  tile.openings = openStretches(tile.tunnels);
+  if (tile.pits.length) tile.trees = tile.trees.filter((p) => !inPits(tile.pits, p, 1.5));
   tile.rev = (tile.rev || 0) + 1; // по номеру 3D узнаёт, что землю и деревья пора перерисовать
 }
 

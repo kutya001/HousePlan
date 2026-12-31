@@ -10,6 +10,10 @@
  * Мосты (tools/city/bridges.py) — v: { i: id, c, w, n, l: уровень, p: ось, z: [м·10 вдоль оси, см над землёй, …], u: [от, до, …] — где
  * под мостом дорога }; запись целиком лежит в каждом квадрате, который задевает, и высота на границе сходится. Без z — мостик вровень
  * с дорогой, только перила; j — тропинка по краю чужого моста: с земли её убрать. Подробнее — geometry/cityBridges.js.
+ * q у моста — его ось на карте, если сам он сдвинут в сторону, чтобы обойти дом.
+ * Тоннели (tools/city/tunnels.py) — d: { i: id, c, w, n, p: ось, z: [м·10 вдоль оси, глубина в см, …], u: [от, до, …] — где сверху перекрытие }.
+ * Там же: запись без z — дорога на земле, которую не нарисовали из-за тоннеля на ней; b — здание над самим съездом, это навес.
+ * Подробнее — geometry/cityTunnels.js.
  * Контуры — дециметры от угла квадрата: первая точка целиком, дальше приращения.
  * Координаты города, как и плана: x — на восток, y — на юг, метры от центра города.
  *
@@ -23,6 +27,7 @@ import { bboxOf, convexHull, polygonArea, polygonCentroid, polygonSignedArea, si
 import { cleanForm, cleanGlass, formTiers, rectAlong } from '../geometry/cityForms.js';
 import { cleanParts } from '../geometry/cityPartKinds.js';
 import { cutRoads, makeBridge } from '../geometry/cityBridges.js';
+import { makeTunnel } from '../geometry/cityTunnels.js';
 import { StreetPath } from '../geometry/streetSpace.js';
 import { cityFacts } from './cityCenters.js';
 import { marketFacts } from './cityMarkets.js';
@@ -137,14 +142,17 @@ export function decodeTile(raw, key, size) {
     buildings.push({ id: b.i, tile: key, points, x: c.x, y: c.y, area: polygonArea(points), floors: b.f || 0, height: b.h || 0, kind: CITY_KINDS[b.k] ? b.k : '', name: b.n || '', address: b.d || '', orgs: b.s || [], est: b.e || 0, zone: CITY_KINDS[b.z] ? b.z : '', rect: minRect(points) });
   }
   const { bridges, rails, lines } = unpackBridges(raw.v || [], ox, oy);
+  const { tunnels, roads, roofs } = unpackTunnels(raw.d || [], lines, ox, oy);
+  for (const b of buildings) if (roofs.has(b.id)) Object.assign(b, { kind: 'roof', floors: 1, est: 0, height: ROOF_OVER });
   return {
     key,
     x: ox,
     y: oy,
     size,
     buildings,
-    roads: cutRoads((raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })), lines),
+    roads: cutRoads([...(raw.r || []).map((r) => ({ cls: r.c, width: r.w, name: r.n || '', points: unpack(r.p, ox, oy) })), ...roads], lines),
     bridges,
+    tunnels,
     rails,
     areas: (raw.a || []).map((a) => ({ kind: a.k, points: unpack(a.p, ox, oy) })),
     trees: raw.g != null ? unpackTrees(raw.g, ox, oy) : unpack(raw.t || [], ox, oy),
@@ -153,21 +161,44 @@ export function decodeTile(raw, key, size) {
   };
 }
 
+const ROOF_OVER = 5.5; // м: навес над съездом в тоннель — выше любой машины
+const pairs = (a, k0, k1) => Array.from({ length: Math.floor((a?.length || 0) / 2) }, (_, i) => [a[i * 2] / k0, a[i * 2 + 1] / k1]);
+
 /** Мосты квадрата: bridges — поднятые, rails — мостики с одними перилами, lines — что убрать с земли. */
 function unpackBridges(list, ox, oy) {
   const [bridges, rails, lines] = [[], [], []];
-  const pairs = (a, k0, k1) => Array.from({ length: Math.floor((a?.length || 0) / 2) }, (_, i) => [a[i * 2] / k0, a[i * 2 + 1] / k1]);
   for (const v of list) {
     const points = unpack(v.p, ox, oy);
     if (v.z) {
       const b = makeBridge({ id: v.i, cls: v.c, width: v.w, name: v.n, points, z: pairs(v.z, 10, 100), under: pairs(v.u, 10, 10), level: v.l });
       if (!b) continue;
       bridges.push(b);
-      lines.push({ cls: b.cls, path: b.path });
+      lines.push({ cls: b.cls, path: v.q ? new StreetPath(unpack(v.q, ox, oy)) : b.path });
     } else if (v.j) lines.push({ cls: v.c, path: new StreetPath(points) });
     else rails.push({ cls: v.c, width: v.w, points });
   }
   return { bridges, rails, lines };
+}
+
+/** Подземное квадрата: tunnels — тоннели (их оси добавляются к lines), roads — дороги, которых без этого не было на карте, roofs — здания-навесы. */
+function unpackTunnels(list, lines, ox, oy) {
+  const [tunnels, roads, roofs] = [[], [], new Set()];
+  for (const v of list) {
+    if (v.b) {
+      roofs.add(v.b);
+      continue;
+    }
+    const points = unpack(v.p, ox, oy);
+    if (!v.z) {
+      roads.push({ cls: v.c, width: v.w, name: v.n || '', points });
+      continue;
+    }
+    const b = makeTunnel({ id: v.i, cls: v.c, width: v.w, name: v.n, points, z: pairs(v.z, 10, 100), cover: pairs(v.u, 10, 10) });
+    if (!b) continue;
+    tunnels.push(b);
+    lines.push({ cls: b.cls, path: b.path });
+  }
+  return { tunnels, roads, roofs };
 }
 
 /** Вид по названию: «Гостиница Каракол» — не жилой дом. */
@@ -366,6 +397,7 @@ export function townMeta({ id, name }) {
 }
 
 /** Габарит большого места вокруг его середины. */
+const reaches = (t, bb, pad = 0) => boxesMeet(bb, { minX: t.x - pad, minY: t.y - pad, maxX: t.x + t.size + pad, maxY: t.y + t.size + pad });
 const around = (m) => ({ minX: m.x - m.r, minY: m.y - m.r, maxX: m.x + m.r, maxY: m.y + m.r });
 
 /** Открытый город: загруженные квадраты, правки и их отмена. */
@@ -388,11 +420,14 @@ export class CityDoc {
     const tile = decodeTile(raw, key, this.meta.tile);
     tile.buildings = markBuildings(tile.buildings, this.meta.id);
     completeBuildings(tile.buildings, this.meta);
-    tile.map = { buildings: tile.buildings, roads: tile.roads, bridges: tile.bridges, areas: tile.areas, trees: tile.trees };
+    tile.map = { buildings: tile.buildings, roads: tile.roads, bridges: tile.bridges, tunnels: tile.tunnels, areas: tile.areas, trees: tile.trees };
     // ряды рынка могут заходить и в соседние квадраты
     tile.markets = this.marks().filter((m) => m.parts === 'rows' && tileDistance(this.meta, key, m.x, m.y) < m.r + 10).map((m) => m.params);
     this.tiles.set(key, tile);
     this._compose(tile);
+    // чужая своя эстакада на границе узнала о дорогах этого квадрата: пролёты у неё общие на всех
+    const wide = this._own.roads.filter((r) => r.lift && reaches(tile, r.bb));
+    if (wide.length) for (const t of this.tiles.values()) if (t !== tile && wide.some((r) => reaches(t, r.bb, MARGIN))) this._compose(t);
     return tile;
   }
 
@@ -435,7 +470,7 @@ export class CityDoc {
   /** Сложить квадрат заново: карта, снос и своё. */
   _compose(tile) {
     this._forget(tile.buildings);
-    composeTile(tile, this._own, (id) => !!this.edits[id]?.gone);
+    composeTile(tile, this._own, (id) => !!this.edits[id]?.gone, [...this.tiles.values()]);
     for (const b of tile.buildings) this.byId.set(b.id, b);
     this._views.delete(tile.key);
   }

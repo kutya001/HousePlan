@@ -116,7 +116,7 @@ export class CityWalk extends CharacterMode {
       if (!mesh) return null;
       mesh.userData.top ??= new THREE.Box3().setFromObject(mesh).max.y;
       return { outline: mesh.userData.outline, top: mesh.userData.top };
-    }, (x, z, r) => city.streets.solidsAround(x, z, r), (x, z) => city.roads.surface(x, z), city.bridges);
+    }, (x, z, r) => city.streets.solidsAround(x, z, r), (x, z) => city.roads.surface(x, z), city.bridges, city.tunnels);
   }
 
   spawnPoint() {
@@ -237,6 +237,8 @@ export class CityWalk extends CharacterMode {
     // на мосту — его улица, а не та, что под ним
     const on = this.world.decksAt(p.x, p.z).find((d) => Math.abs(d.y - p.y) < 1.2)?.bridge;
     if (on?.name) return on.name;
+    const low = this.world.floorAt(p.x, p.z);
+    if (low && Math.abs(low.y - p.y) < 1.2 && (low.tunnel?.name || low.roof < Infinity)) return low.tunnel?.name || 'Подземный переход';
     let best = { d: 60, name: '' };
     for (const r of doc.tiles.get(this._tileKey())?.roads || []) {
       if (!r.name) continue;

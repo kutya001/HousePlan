@@ -52,7 +52,7 @@ export class CityBridges {
       const field = meshGround(deckField(bridges), DECK_GRID);
       const top = (x, y) => this.ground(x, y) + field(x, y);
       const layer = { bridges, field, top, streets: null };
-      if (bridges[0].kind !== 'rail') layer.streets = yield* tileStreetsSteps(NOWHERE, { ...tile, areas: [], objects: [], roads: deckRoads(bridges) });
+      if (bridges[0].kind !== 'rail') layer.streets = yield* tileStreetsSteps(NOWHERE, { ...tile, areas: [], objects: [], pits: [], roads: deckRoads(bridges) });
       layers.push(layer);
       yield;
     }
