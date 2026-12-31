@@ -171,7 +171,7 @@ test('прогулка по городу: карта и 3D рядом, метк�
   await page.locator('.city-mini canvas').click({ position: { x: 30, y: 30 }, force: true });
   await page.waitForFunction((p) => Math.hypot(houseplan.city.view.walk.ctrl.pos.x - p.x, houseplan.city.view.walk.ctrl.pos.z - p.y) > 50, b);
   assert.ok((await page.evaluate(() => houseplan.city.view.walk.height)) > 4);
-  await page.keyboard.press('KeyF');
+  await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => houseplan.city.view.walk.flying), false);
   await page.click('.city-walk');
   assert.equal(await page.evaluate(() => houseplan.city.view.walking), false);

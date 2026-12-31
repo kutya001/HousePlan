@@ -34,7 +34,16 @@ const FACADE = { brick: 'brick' };
  * @returns {{ project, origin: { x, y }, base, use }} проект — в метрах от origin, стороны света — как у города;
  *   base — высота его нуля (пол первого этажа) в городе
  */
-export function interiorProject(b, groundAt, front = buildingFront(b)) {
+export function interiorProject(b, groundAt, front) {
+  const steps = interiorSteps(b, groundAt, front);
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+/** То же по этажам: у большого здания планировка занимает заметную долю секунды. */
+export function* interiorSteps(b, groundAt, front = buildingFront(b)) {
   const { floor, floorH } = buildingLevels(b, groundAt);
   const use = b.use || buildingUse(b);
   const edges = buildingEdges(b);
@@ -74,8 +83,9 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
     return { plan, cells, walls: runs.flatMap((w) => glassParts(w, pairs, cells)), doors: planDoors(cells, pairs, starts, plan.arches, n > 1 ? plan.stairs : []) };
   };
   const same = program ? null : floorPlan(0);
+  yield;
 
-  project.levels.forEach((level, f) => {
+  for (const [f, level] of project.levels.entries()) {
     const { plan, cells, walls, doors } = same || floorPlan(f);
     const keep = []; // у дверей и лестниц мебели не место
     const glass = [];
@@ -185,13 +195,15 @@ export function interiorProject(b, groundAt, front = buildingFront(b)) {
         glass.push(at((a + z) / 2, width, 0.6));
       }
     });
+    yield;
     // помещения и мебель
     for (const c of cells) {
       const kind = f ? { lobby: 'corridor', atrium: 'gallery' }[c.kind] || c.kind : c.kind;
       project.rooms.push(createRoom(level.id, c.poly, { name: c.name || roomName(kind), floor: roomFloor(kind) }));
       for (const { type, x, y, ...opts } of furnishRoom({ ...c, kind, mall: use, food: program?.[f].food }, keep, glass, `${b.id}${c.id}${f}`, cells.length)) project.items.push(createItem(level.id, type, x, y, { ...opts, onLevel: true }));
     }
-  });
+    yield;
+  }
   if (!program && n > 2) {
     const top = detachTopStorey(project, project.levels[1].id);
     project.stairs = project.stairs.filter((s) => s.levelId !== top.id);

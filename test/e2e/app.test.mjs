@@ -533,6 +533,38 @@ test('просмотр сетей: панель с метражом, рентг�
   assert.equal(await page.locator('.mep-view').isVisible(), false);
 });
 
+test('камера 3D как на карте: левая кнопка тащит, правая вращает, колесо — к курсору, есть компас', async () => {
+  await page.evaluate(async () => {
+    await houseplan.setViewMode('3d');
+    houseplan.state.clearSelection();
+    houseplan.view3d.frame();
+  });
+  const look = () => page.evaluate(() => {
+    const c = houseplan.view3d.controls;
+    return { x: c.target.x, z: c.target.z, turn: c.getAzimuthalAngle(), tilt: c.getPolarAngle(), dist: c.getDistance() };
+  });
+  const box = await page.locator('.view3d-canvas').boundingBox();
+  const [x, y] = [box.x + box.width / 2, box.y + box.height * 0.8];
+  const drag = async (button) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button });
+    await page.mouse.move(x + 120, y - 40, { steps: 5 });
+    await page.mouse.up({ button });
+  };
+  const a = await look();
+  await drag('left');
+  await page.waitForFunction((p) => Math.hypot(houseplan.view3d.controls.target.x - p.x, houseplan.view3d.controls.target.z - p.z) > 1, a);
+  const b = await look();
+  assert.ok(Math.abs(b.turn - a.turn) < 1e-3 && Math.abs(b.tilt - a.tilt) < 1e-3, 'левая кнопка не вращает');
+  await drag('right');
+  await page.waitForFunction((t) => Math.abs(houseplan.view3d.controls.getAzimuthalAngle() - t) > 0.3, b.turn);
+  await page.mouse.wheel(0, -300);
+  await page.waitForFunction((d) => houseplan.view3d.controls.getDistance() < d * 0.8, b.dist);
+  await page.click('#pane-3d [aria-label="Повернуть на север"]');
+  await page.waitForFunction(() => !houseplan.view3d.controls.flight);
+  await page.evaluate(() => houseplan.view3d.frame());
+});
+
 test('мебель в 3D: каталог → клик по сцене ставит, Esc отменяет, выделенное тянется мышью', async () => {
   await page.evaluate(async () => {
     await houseplan.setViewMode('3d');

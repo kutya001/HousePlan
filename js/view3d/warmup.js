@@ -10,6 +10,27 @@ import { mannequinMaterials } from './character/Mannequin.js';
 
 const CHUNK = 24; // сколько материалов готовить за один заход
 
+/**
+ * Приготовить материалы части сцены по нескольку за кадр и дождаться их. wait — что отдавать, пока ждём видеокарту.
+ */
+export function* prepareMaterials(renderer, root, camera, scene, wait) {
+  const seen = new Map();
+  root.traverse((o) => {
+    if (o.material && !Array.isArray(o.material) && o.layers.test(camera.layers)) seen.set(`${o.material.uuid}|${!!o.isInstancedMesh}|${!!o.instanceColor}`, o);
+  });
+  let left = 0;
+  const list = [...seen.values()];
+  while (list.length) {
+    const group = new THREE.Group();
+    group.children = list.splice(0, 3); // сетки остаются на своём месте, у них только спрашивают материалы
+    left++;
+    renderer.compileAsync(group, camera, scene).catch(() => {}).finally(() => left--);
+    yield;
+  }
+  const end = performance.now() + 4000; // видеокарта молчит — показываем как есть
+  while (left && performance.now() < end) yield wait;
+}
+
 export class WarmUp {
   constructor(view) {
     this.view = view;

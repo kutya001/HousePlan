@@ -5,7 +5,8 @@
  * стоять настоящий проект дома. Квадраты строятся понемногу за кадр, чтобы полёт не дёргался.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CameraPad } from '../CameraPad.js';
+import { MapControls } from '../MapControls.js';
 import { buildingDetails, buildingLevels, buildingShell, cityTrees } from '../../geometry/cityBuilding.js';
 import { landmarkBoxes, landmarkParts } from '../../geometry/landmarkParts.js';
 import { partsReach, userParts } from '../../geometry/cityParts.js';
@@ -165,9 +166,10 @@ export class CityView3D {
     this.traffic = new CityTraffic(this, grade); // едущие машины
     this.traffic.on = app.state.settings.cityTraffic !== false;
 
-    this.controls = new OrbitControls(this.camera, renderer.domElement);
-    Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.12, maxPolarAngle: Math.PI * 0.49, minDistance: 12, maxDistance: 45000, screenSpacePanning: false });
+    this.controls = new MapControls(this.camera, renderer.domElement, { grabAt: (x, y) => this._groundHit(this._rayAt(x, y)) });
+    Object.assign(this.controls, { maxPolarAngle: Math.PI * 0.49, minDistance: 12, maxDistance: 45000 });
     this.controls.addEventListener('change', () => (this.dirty = true));
+    this.pad = new CameraPad(host, this.controls);
     this.pace = new Pace(() => this.resize());
     this.walk = new CityWalk(this, app);
     this.setNight(false);
@@ -210,6 +212,7 @@ export class CityView3D {
   /** Подлететь к точке; dist — откуда смотреть. Сторона света, куда смотрим, остаётся прежней. */
   lookAt(x, y, dist = 160) {
     if (this.walking) return this.walk.teleport({ x, y });
+    this.controls.halt();
     const h = this.ground(x, y);
     const from = this.camera.position.clone().sub(this.controls.target).setY(0);
     if (from.lengthSq() < 1e-6) from.set(-0.5, 0, -1);
@@ -514,7 +517,8 @@ export class CityView3D {
     yield;
     this._dropTrees(t, q);
     q.treesRev = rev;
-    q.trees = this.trees.plant(q, list, q.tile.areas);
+    const meshes = yield* this.trees.plantSteps(q, list, q.tile.areas);
+    q.trees = meshes;
     if (q.trees.length) t.group.add(...q.trees);
     this._shadowDirty = true;
   }
@@ -834,10 +838,17 @@ export class CityView3D {
     this.scene.add(this.mark);
   }
 
-  pick(clientX, clientY) {
+  _rayAt(clientX, clientY) {
     const r = this.renderer.domElement.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), this.camera);
+    return ray.ray;
+  }
+
+  pick(clientX, clientY) {
+    const ray = new THREE.Raycaster();
+    ray.ray.copy(this._rayAt(clientX, clientY));
+    ray.camera = this.camera;
     const hit = ray.intersectObjects(this.root.children, true)[0];
     if (!hit) {
       const point = this._groundHit(ray.ray);
@@ -891,7 +902,7 @@ export class CityView3D {
     if (this.low) return;
     const now = performance.now();
     // тень идёт за манекеном; на телефоне и с высоты — реже или никогда
-    if (this.walking && this.walk.stirring && this.walk.height < 60 && now - (this._shadeAt || 0) > (this.coarse ? 120 : 0)) {
+    if (this.walking && this.walk.stirring && this.walk.height < 60 && now - (this._shadeAt || 0) > (this.coarse || this.walk.height > 12 ? 120 : 30)) {
       this._shadeAt = now;
       this.renderer.shadowMap.needsUpdate = true;
     }
@@ -947,7 +958,7 @@ export class CityView3D {
     this._work();
     // нажали «Зайти внутрь» и ждут — собираем быстрее, чем мимоходом
     const wait = this.interior.job && this.interior.job.b.id === this._entered;
-    if (this.interior.work(wait ? ENTER_BUDGET : Math.max(BUDGET, Math.min(40, this._frame * 0.3)))) this.dirty = true;
+    if (this.interior.work(wait ? Math.max(ENTER_BUDGET, Math.min(160, this._frame * 0.4)) : Math.max(this.interior.urgent ? 2 * BUDGET : BUDGET, Math.min(80, this._frame * 0.3)))) this.dirty = true;
     this._near();
     const green = this.trees.update(this.camera.position, now);
     if (green.gathered) this._shadowDirty = this.dirty = true;
@@ -962,7 +973,10 @@ export class CityView3D {
     if (!this.low) this.pace.tick(this._last && this.settled ? now - this._last : null);
     this._last = now;
     const eye = this.camera.position;
-    if (!this.walking) this._hold();
+    if (!this.walking) {
+      this._hold();
+      this.pad.update();
+    }
     this.interior.update(this._frame ? Math.min(0.05, this._frame / 1000) : 0.016);
     this._adaptEye();
     // сколько кадров подряд взгляд стоит на месте
@@ -1011,6 +1025,7 @@ export class CityView3D {
   startWalk(at = null) {
     const t = this.controls.target;
     this.walk.start({ at: at || { x: t.x, y: t.z } });
+    this.controls.halt();
     this.controls.enabled = false;
     this._movedAt = null;
     this.on.walk(true);
@@ -1103,7 +1118,7 @@ export class CityView3D {
     el.addEventListener('dblclick', (e) => {
       if (this.walking) return;
       const p = this.pick(e.clientX, e.clientY)?.point;
-      if (p) this.lookAt(p.x, p.z, Math.max(120, this.camera.position.distanceTo(this.controls.target) * 0.5));
+      if (p) this.controls.glide({ target: new THREE.Vector3(p.x, this.ground(p.x, p.z) + 8, p.z), dist: Math.max(120, this.controls.getDistance() * 0.5) });
     });
   }
 

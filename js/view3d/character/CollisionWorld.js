@@ -90,6 +90,11 @@ export class CollisionWorld {
   }
 
   build(project) {
+    for (const _ of this.buildSteps(project)); // eslint-disable-line no-unused-vars
+  }
+
+  /** То же понемногу: стен в большом здании сотни. */
+  *buildSteps(project) {
     this._project = project;
     this.solids = [];
     this.bands = new Map(); // высота → тела рядом (_near)
@@ -105,7 +110,8 @@ export class CollisionWorld {
     this.roofs = project.roofs.map((r) => ({ ...roofPlanes(r, levelTop(project, r.levelId)), above: [...storeysAbove(project, r), ...roofYards(project, r)] }));
     const ground = groundLevel(project);
     this.groundId = ground?.id ?? project.levels[0]?.id ?? null;
-    project.levels.forEach((level, i) => {
+    let n = 0;
+    for (const [i, level] of project.levels.entries()) {
       const base = levelElevation(project, level.id);
       const from = this.solids.length;
       this._lvl = level.id; // все тела этажа помнят свой этаж — по опоре под ногами видно, где манекен
@@ -120,6 +126,7 @@ export class CollisionWorld {
 
       // стены и проёмы
       for (const g of geoms.values()) {
+        if (++n % 25 === 0) yield;
         const h = wallHeight(project, g.wall);
         const side = lean?.edgeOf(g.wall.id);
         const list = side ? lean.fit(ops.get(g.wall.id) || []) : ops.get(g.wall.id) || [];
@@ -209,7 +216,8 @@ export class CollisionWorld {
         for (const p of slabs.lips) this._add(p.outer, y0, base, { kind: 'floor', holes: p.holes, noSide: true });
         for (const l of slabs.rails) this._addRail(l.map((p) => ({ ...p, h: 0 })), base, TERRACE_RAIL_H + 0.05);
       }
-    });
+      yield;
+    }
 
     // зоны участка (терраса чуть выше газона) и объекты участка, забор — это земля первого этажа
     this._lvl = this.groundId;

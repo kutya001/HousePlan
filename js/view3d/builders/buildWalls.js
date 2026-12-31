@@ -53,7 +53,16 @@ function ridgeCuts(g, planes, top) {
  *   part(ключ, build) — взять готовые сетки стены или проёма, если они не менялись (PartCache) }
  * Цоколь и фундамент под стенами — в buildFoundation.js.
  */
-export function buildWalls(project, levelId, base, { porch = false, part = (key, build) => build() } = {}) {
+export function buildWalls(project, levelId, base, opts) {
+  const steps = wallSteps(project, levelId, base, opts);
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+/** То же по одной стене: на большом этаже их сотни. */
+export function* wallSteps(project, levelId, base, { porch = false, part = (key, build) => build() } = {}) {
   const group = new THREE.Group();
   const level = getLevel(project, levelId);
   const walls = project.walls.filter((w) => w.levelId === levelId);
@@ -150,6 +159,7 @@ export function buildWalls(project, levelId, base, { porch = false, part = (key,
       const node = buildOpening(g, o, base, h, wallMats, { inside });
       return [side3d ? skewed(node, lean.skew(side3d, o), base) : node];
     }));
+    yield;
   }
   // крыльцо у наружных дверей, если пол поднят на цоколь
   if (porch) {

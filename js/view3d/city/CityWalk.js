@@ -164,7 +164,7 @@ export class CityWalk extends CharacterMode {
     c.pos.x = Math.min(b.maxX - EDGE, Math.max(b.minX + EDGE, c.pos.x));
     c.pos.z = Math.min(b.maxY - EDGE, Math.max(b.minY + EDGE, c.pos.z));
     if (this.world.focus(c.pos.x, c.pos.z)) c.setWorld(this.world);
-    this.city.interior.watch(c.pos, { flying: c.flying, speed: Math.hypot(c.speed, c.vy || 0) });
+    this.city.interior.watch(c.pos, { flying: c.flying, speed: Math.hypot(c.speed, c.vy || 0), vel: c.vel });
     this._within();
     super.update(dt);
   }
@@ -260,7 +260,7 @@ export class CityWalk extends CharacterMode {
   }
 
   _startTip(touch) {
-    return touch ? 'Джойстик — идти, палец по экрану — смотреть. Подойдите к любой двери — внутрь можно войти' : 'W A S D — идти, Shift — бегом, мышь — смотреть. Подойдите к любой двери — внутрь можно войти. F — полёт, Esc — закончить';
+    return touch ? 'Джойстик — идти, палец по экрану — смотреть. Подойдите к любой двери — внутрь можно войти' : 'W A S D — идти, W два раза — бегом, мышь — смотреть. Enter — взлететь. Подойдите к любой двери — внутрь можно войти. Esc — закончить';
   }
 
   _panel() {

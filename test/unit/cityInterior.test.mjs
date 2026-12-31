@@ -271,7 +271,7 @@ test('открытие здания: дом-проект ждёт загрузк
     assert.equal(inner.job?.b.id, a.id, 'ждём проект, а не показываем обычную планировку');
     assert.equal(inner.job.out.project, undefined);
     city.houses.set(a.id, { project: null, failed: true });
-    inner.job.steps.next();
+    for (let i = 0; i < 20 && !inner.job.out.project; i++) inner.job.steps.next();
     assert.ok(inner.job.out.project, 'проект не загрузился — обычная планировка');
     // собирается одно, открыто другое: снос собираемого отменяет сборку, открытое остаётся
     city.doc = old;
@@ -305,6 +305,18 @@ test('открытие здания: дом-проект ждёт загрузк
   } finally {
     city.doc = old;
   }
+});
+
+test('здание открывается, когда идут к двери, а не мимо неё', () => {
+  const [b] = every('0_0', 1).filter((x) => x.kind === 'house');
+  const { city, inner } = stage();
+  city.walk.world.around = [{ view: b, poly: b.points, top: 1e4 }];
+  const e = entries.of(b).list[0];
+  const pos = { x: e.x + e.out.x * 6, y: 0, z: e.y + e.out.y * 6 };
+  const go = (x, z) => inner._wanted(pos, false, 1.5, { x: x * 1.5, z: z * 1.5 })?.id;
+  assert.equal(go(-e.out.x, -e.out.y), b.id, 'идёт к двери');
+  assert.equal(go(-e.out.y, e.out.x), undefined, 'идёт вдоль дома');
+  assert.equal(inner._wanted(pos, false, 0, { x: 0, z: 0 })?.id, b.id, 'остановился рядом');
 });
 
 test('дверь остаётся на месте, пока в здании гуляют', () => {

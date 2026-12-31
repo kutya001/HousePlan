@@ -9,7 +9,7 @@ import { terrainOf, isHeightMark } from '../geometry/terrain.js';
 
 const levelWallHeightOf = (project, level) => levelWallHeight(level);
 import { buildSite } from './builders/buildSite.js';
-import { buildWalls } from './builders/buildWalls.js';
+import { buildWalls, wallSteps } from './builders/buildWalls.js';
 import { buildFloors, buildStairs, buildStairGuards, buildBaseboards, buildCornices, buildRoomPapers, buildTopCeilings } from './builders/buildStructure.js';
 import { buildRoof, ROOF_LIFT } from './builders/buildRoof.js';
 import { buildHouseDetails } from './builders/houseDetails.js';
@@ -38,6 +38,15 @@ import { roofSurfaceAt, chimneyTop } from '../geometry/roofSurface.js';
  * @param cache — PartCache: взять неизменившиеся части из прошлой сборки (они переезжают в новую сцену)
  */
 export function buildScene(project, opts, cache = null) {
+  const steps = sceneSteps(project, opts, cache);
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+/** То же по частям: дом в городе собирается, пока человек идёт, и не должен останавливать картинку. */
+export function* sceneSteps(project, opts, cache = null) {
   TEX.on = opts.textures !== false;
   const root = new THREE.Group();
   root.name = 'building';
@@ -67,7 +76,8 @@ export function buildScene(project, opts, cache = null) {
 
   const site = new THREE.Group();
   site.name = 'site';
-  on(
+  // дом стоит в городе — земля вокруг него городская
+  if (opts.site !== false) on(
     site,
     part(`site|${siteKey}|${itemsKey(onSite)}`, () => [...buildSite(project).children.slice(), buildBlindArea(project)]),
   );
@@ -81,6 +91,7 @@ export function buildScene(project, opts, cache = null) {
     on(site, part(`trees|${flat}`, () => [buildFarTrees(project, getQuality(), at)]));
   }
   root.add(site);
+  yield;
   // слои (электрика, сантехника, отопление) — те же переключатели, что на плане
   const shown = (it) => (opts.furniture || isBuildingPart(it.type)) && itemVisible(opts.layers, it);
   const addItem = (parent, it, base, elev, surf = null, more = '') =>
@@ -94,7 +105,7 @@ export function buildScene(project, opts, cache = null) {
 
   const ground = groundLevel(project);
   const roofItems = [];
-  project.levels.forEach((level, i) => {
+  for (const [i, level] of project.levels.entries()) {
     const base = levelElevation(project, level.id);
     const g = new THREE.Group();
     g.name = level.id;
@@ -102,19 +113,24 @@ export function buildScene(project, opts, cache = null) {
     const once = new THREE.Group();
     once.userData.levelIndex = i;
     once.userData.once = true;
-    on(
-      g,
-      part(`level|${level.id}|${levelKey(level.id)}|${itemsKey(inHouse)}`, () => [
-        buildFloors(project, level, base, i),
-        buildWalls(project, level.id, base, { porch: level === ground, part }),
-        buildBaseboards(project, level, base),
-        buildRoomPapers(project, level, base),
-        buildCornices(project, level, base),
-        i === 0 ? buildFoundation(project) : null,
-        buildStairs(project, level.id, base),
-        buildStairGuards(project, level.id, base),
-      ]),
-    );
+    const walls = () => buildWalls(project, level.id, base, { porch: level === ground, part });
+    const pieces = [
+      () => buildFloors(project, level, base, i),
+      walls,
+      () => buildBaseboards(project, level, base),
+      () => buildRoomPapers(project, level, base),
+      () => buildCornices(project, level, base),
+      () => (i === 0 ? buildFoundation(project) : null),
+      () => buildStairs(project, level.id, base),
+      () => buildStairGuards(project, level.id, base),
+    ];
+    if (cache) on(g, part(`level|${level.id}|${levelKey(level.id)}|${itemsKey(inHouse)}`, () => pieces.map((build) => build())));
+    else
+      for (const build of pieces) {
+        const made = build === walls ? yield* wallSteps(project, level.id, base, { porch: level === ground }) : build();
+        on(g, part('', () => [made]));
+        yield;
+      }
     for (const it of items.filter((x) => x.levelId === level.id && shown(x))) {
       if (catalogItem(it.type)?.roofMount) {
         // мансардное окно — в плоскости ската (крыши может не быть — тогда на перекрытии)
@@ -157,7 +173,8 @@ export function buildScene(project, opts, cache = null) {
     g.userData.levelIndex = i;
     root.add(g);
     if (once.children.length) root.add(once);
-  });
+    yield;
+  }
 
   // кабины панорамных лифтов: одна на всю шахту
   for (const shaft of liftShafts(project)) {
@@ -190,6 +207,7 @@ export function buildScene(project, opts, cache = null) {
     );
   }
 
+  yield;
   // то, чего нет в проекте, но есть у каждого дома: вентрешётки, фонарь у входа, отливы, аэраторы…
   const detailsOf = (what) =>
     buildHouseDetails(project, what).map(({ group, levelIndex: idx, isRoof }) => {

@@ -117,8 +117,19 @@ export class CityTrees {
 
   /** Посадить деревья куска: дальние формы сразу, ближние — при следующем кадре. @returns сетки куска */
   plant(q, places, areas) {
+    const steps = this.plantSteps(q, places, areas);
+    for (;;) {
+      const s = steps.next();
+      if (s.done) return s.value;
+    }
+  }
+
+  /** То же понемногу: деревьев на кусок сотни, одним шагом картинка дёргалась бы. */
+  *plantSteps(q, places, areas) {
     this.drop(q);
     const list = cityFlora(places, areas);
+    yield;
+    let n = 0;
     const by = new Map();
     const at = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
@@ -138,8 +149,10 @@ export class CityTrees {
         .clone();
       if (!by.has(s.far)) by.set(s.far, []);
       by.get(s.far).push(p);
+      if (++n % 60 === 0) yield;
     }
-    const meshes = [...by].map(([shape, set]) => {
+    const meshes = [];
+    for (const [shape, set] of by) {
       this.far[shape] ||= farTree(shape);
       const m = new THREE.InstancedMesh(this.far[shape], this._farMat, set.length);
       set.forEach((p, i) => {
@@ -151,8 +164,9 @@ export class CityTrees {
       m.receiveShadow = true;
       m.computeBoundingSphere();
       m.raycast = () => {}; // клик — по зданию за деревом
-      return m;
-    });
+      meshes.push(m);
+      yield;
+    }
     this.parts.set(q, { list, meshes, sets: [...by.values()] });
     this._at = null;
     return meshes;

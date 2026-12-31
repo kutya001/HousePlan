@@ -3,7 +3,8 @@
  * открывание дверей, выбор объектов кликом, подсветка выделения, тени.
  */
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CameraPad } from './CameraPad.js';
+import { MapControls } from './MapControls.js';
 import { CharacterMode } from './character/CharacterMode.js';
 import { DoorAnimator } from './doors.js';
 import { buildScene, disposeTree, applyCutaway, isShown } from './SceneBuilder.js';
@@ -89,13 +90,10 @@ export class View3D {
     scene.add(sun.target);
     this.sun = sun;
 
-    this.controls = new OrbitControls(this.camera, renderer.domElement);
-    this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.12;
+    this.controls = new MapControls(this.camera, renderer.domElement, { facade: true, grabAt: (clientX, clientY) => this.pickHit({ clientX, clientY })?.point });
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.minDistance = 1;
     this.controls.maxDistance = 400;
-    this.controls.screenSpacePanning = true;
 
     this.doors = new DoorAnimator();
     this.character = new CharacterMode(this);
@@ -107,6 +105,7 @@ export class View3D {
     this.parts = new PartCache(); // готовые части сцены: пересобирается только изменившееся
     this.mirrors = new Mirrors(this);
     this.warm = new WarmUp(this);
+    this.pad = new CameraPad(container.parentElement, this.controls, () => siteGeo(app.project.site).north);
     this.pace = new Pace(() => this.resize());
     // тени пересчитываем, только когда в сцене что-то сдвинулось, а не на каждый поворот камеры
     renderer.shadowMap.autoUpdate = false;
@@ -575,6 +574,7 @@ export class View3D {
     const hfov = 2 * Math.atan(Math.tan(vfov / 2) * this.camera.aspect);
     const distance = (r / Math.sin(Math.min(vfov, hfov) / 2)) * 1.05;
     const dir = new THREE.Vector3(0.62, 0.55, 0.85).normalize();
+    this.controls.halt();
     this.controls.target.set(c.x, size.y > 15 ? c.y * 0.85 : Math.min(c.y, 2), c.z);
     this.camera.position.copy(this.controls.target).addScaledVector(dir, distance);
     this.controls.update();
@@ -582,10 +582,7 @@ export class View3D {
 
   /** Вид сверху. */
   topView() {
-    const t = this.controls.target;
-    const dist = this.camera.position.distanceTo(t);
-    this.camera.position.set(t.x, t.y + dist, t.z + 0.001);
-    this.controls.update();
+    this.controls.glide({ theta: 0, phi: 0.001 });
   }
 
   resize() {
@@ -619,6 +616,7 @@ export class View3D {
       this.character.update(dt);
     } else {
       this.controls.update();
+      this.pad.update();
       this._fitDepth();
     }
     if (this.storeys.sync()) this._forceDraw = true;
@@ -651,6 +649,7 @@ export class View3D {
   /** Начать прогулку манекеном; at — точка плана на активном этаже. */
   startWalk({ at = null } = {}) {
     if (this.walking) return this.character.teleport(at);
+    this.controls.halt();
     this.controls.enabled = false;
     this._beforeWalk = { pos: this.camera.position.clone(), target: this.controls.target.clone() };
     this.character.start({ at });
@@ -689,11 +688,26 @@ export class View3D {
       this.edit.cancelMove();
       return true;
     }
-    return this.character.keyDown(ev);
+    if (ev.code === 'Enter' && this.edit.move) {
+      this.edit.confirmMove();
+      return true;
+    }
+    if (this.walking) return this.character.keyDown(ev);
+    // стрелки двигают выделенное, а когда ничего не выбрано — камеру; буквы заняты инструментами плана
+    const { state } = this.app;
+    if (!this.visible || !(this.keyFocus || state.viewMode === '3d') || (ev.code.startsWith('Arrow') && state.selection.length)) return false;
+    return this.controls.keyDown(ev);
   }
 
   keyUp(ev) {
     this.character.keyUp(ev);
+    this.controls.keyUp(ev);
+  }
+
+  /** Окно потеряло фокус: «отпускание» клавиш уже не придёт. */
+  releaseInput() {
+    this.character.releaseInput();
+    this.controls.held.clear();
   }
 
   // ── Выбор кликом ───────────────────────────────────────────────────────
@@ -701,6 +715,8 @@ export class View3D {
   _bindEvents() {
     const el = this.renderer.domElement;
     const { placer, app } = this;
+    // стрелки, + и − — у той панели, где последний раз кликнули
+    window.addEventListener('pointerdown', (ev) => (this.keyFocus = !!ev.target.closest?.('#pane-3d')), true);
     const track = (ev) => (placer.pointer = { x: ev.clientX, y: ev.clientY });
     // выделенный предмет тянут мышью или пальцем: камера в это время стоит.
     // Слушаем контейнер на погружении — раньше, чем управление камерой
@@ -852,9 +868,7 @@ export class View3D {
     const dir = this.camera.position.clone().sub(this.controls.target).normalize();
     // предмет в доме — сверху: сбоку его закрыла бы стена
     if (this.app.state.settings.cutaway && sel.kind === 'item') dir.setY(Math.max(dir.y, 1.2)).normalize();
-    this.controls.target.copy(c);
-    this.camera.position.copy(c).addScaledVector(dir, Math.max(3, r * 2.2));
-    this.controls.update();
+    this.controls.glide({ target: c, theta: Math.atan2(dir.x, dir.z), phi: Math.acos(dir.y), dist: Math.max(3, r * 2.2) });
   }
 
   /**

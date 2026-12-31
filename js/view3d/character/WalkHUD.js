@@ -27,7 +27,7 @@ export class WalkHUD {
     const exit = btn('walk-exit', 'close', 'Выйти', 'Выйти из прогулки (Esc)', () => hd.exit());
     this.camBtn = btn('walk-cam', 'eye', 'Из глаз', 'Вид из глаз / со спины (V)', () => hd.toggleCamera());
     const add = city ? null : btn('walk-add', 'sofa', 'Предмет', 'Поставить предмет из каталога (B)', () => hd.catalog());
-    this.flyBtn = btn('walk-fly', 'fly', 'Полёт', 'Летать сквозь стены / ходить (F)', () => hd.fly());
+    this.flyBtn = btn('walk-fly', 'fly', 'Полёт', 'Летать сквозь стены / ходить (Enter)', () => hd.fly());
     this.flyBtn.setAttribute('aria-pressed', 'false');
     this.lockBtn = touch ? null : btn('walk-lock', 'mouse', 'Мышь', 'Захват мыши: смотреть без зажатой кнопки (M)', () => hd.lock());
     this.viewBtn = btn('walk-view', 'settings', 'Вид', 'Убрать, что мешает: кнопки, мебель, двери', () => this.togglePanel());
@@ -73,14 +73,15 @@ export class WalkHUD {
   _desktopHelp() {
     const keys = [
       ['W A S D', 'идти'],
-      ['Shift', 'бег'],
-      ['Пробел', 'прыжок / залезть'],
+      ['W W', 'два раза — бег, в полёте быстрее'],
+      ['Enter', 'взлететь / на ноги'],
+      ['Пробел', 'прыжок / залезть; в полёте — выше'],
+      ['Shift', 'бег; в полёте — ниже'],
       ['E', 'дверь, окно, лифт, сесть, лечь'],
-      ['C', 'сесть; в полёте — ниже'],
+      ['C', 'сесть'],
       ['Z', 'лечь'],
       ['V', 'вид из глаз'],
       ['R', 'в точку появления'],
-      ['F', 'полёт сквозь стены'],
       ['M', 'захват мыши'],
       ['клик', this.city ? 'выбрать здание' : 'выбрать предмет'],
       !this.city && ['G', 'взять выбранное'],

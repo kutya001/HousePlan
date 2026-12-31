@@ -294,17 +294,19 @@ test('в доме со спины: потолок на месте, камера 
   }
 });
 
-test('F — полёт сквозь стены: летит вверх и сквозь дом, F ещё раз — обычная прогулка', async () => {
+test('Enter дважды — полёт сквозь стены: пробел — выше, Shift — до земли и на ноги', async () => {
   await startWalk();
-  await page.keyboard.press('KeyF');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
   await until(() => houseplan.view3d.character.flying);
   assert.equal(await page.locator('button[aria-pressed="true"]', { hasText: 'Полёт' }).count(), 1);
   const y = (await state()).y;
   await page.keyboard.down('Space');
   await until((y0) => houseplan.view3d.character.ctrl.pos.y > y0 + 2, y);
   await page.keyboard.up('Space');
-  await page.keyboard.press('KeyF');
+  await page.keyboard.down('ShiftLeft');
   await until(() => !houseplan.view3d.character.flying && houseplan.view3d.character.ctrl.grounded);
+  await page.keyboard.up('ShiftLeft');
 });
 
 test('во время прогулки нет ошибок в консоли', () => {

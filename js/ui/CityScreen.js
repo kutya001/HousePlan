@@ -102,6 +102,7 @@ export class CityScreen {
         e.preventDefault();
         return;
       }
+      if (this.view && this.mode !== 'map' && !typing && !this.view.walking && this.view.controls.keyDown(e, { letters: true })) return e.preventDefault();
       if (e.key === 'Escape') {
         e.preventDefault(); // иначе тот же Escape закроет и город
         if (typing) typing.blur();
@@ -112,8 +113,14 @@ export class CityScreen {
         this.doc?.undo();
       }
     };
-    this._onKeyUp = (e) => this.view?.walk.keyUp(e);
-    this._onBlur = () => this.view?.walk.releaseInput();
+    this._onKeyUp = (e) => {
+      this.view?.walk.keyUp(e);
+      this.view?.controls.keyUp(e);
+    };
+    this._onBlur = () => {
+      this.view?.walk.releaseInput();
+      this.view?.controls.held.clear();
+    };
     this._onOnline = () => this.doc && this._retry();
   }
 

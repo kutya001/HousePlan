@@ -316,6 +316,43 @@ test('прогулка: W A S D и стрелки идут относитель�
   assert.equal(m._input().run, true);
 });
 
+test('прогулка: «вперёд» дважды и держать — бег, отпустил — шаг; одно нажатие не считается', () => {
+  const { m } = mode();
+  m.keyDown(key('KeyW'));
+  m.keyDown(key('KeyW', { repeat: true }));
+  assert.equal(m._input().run, false, 'удержание — не второе нажатие');
+  m.keyUp(key('KeyW'));
+  m.keyDown(key('KeyW'));
+  assert.equal(m._input().run, true);
+  m.keyDown(key('KeyD'));
+  m.keyUp(key('KeyD'));
+  assert.equal(m._input().run, true, 'поворот на бегу бег не сбивает');
+  m.keyUp(key('KeyW'));
+  m._forwardAt -= 1000;
+  m.keyDown(key('KeyW'));
+  assert.equal(m._input().run, false, 'нажал спустя время — идёт');
+});
+
+test('прогулка: Enter — взлёт, второй подряд его не отменяет; в полёте Shift — вниз, пробел — вверх', () => {
+  const { m, calls } = mode();
+  assert.equal(m.keyDown(key('Enter')), true);
+  m.keyDown(key('Enter', { repeat: true }));
+  m.keyDown(key('Enter'));
+  assert.deepEqual(calls, ['toggleFly'], 'один раз или дважды подряд — взлетел');
+  m._flyAt -= 1000;
+  m.keyDown(key('Enter'));
+  assert.equal(calls.length, 2, 'позже — обратно на ноги');
+  assert.equal(m.keyDown(key('KeyF')), true);
+  assert.equal(calls.length, 2, 'F больше ничего не включает');
+  m.ctrl = { flying: true };
+  m.keyDown(key('ShiftLeft'));
+  const down = m._input();
+  assert.deepEqual([down.y, down.run], [-1, false]);
+  m.keyUp(key('ShiftLeft'));
+  m.keyDown(key('Space'));
+  assert.equal(m._input().y, 1);
+});
+
 test('прогулка: клавиши действий; удержание не повторяет, буквы инструментов плана молчат', () => {
   const { m, calls } = mode();
   for (const c of ['KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'Escape']) m.keyDown(key(c));
@@ -328,7 +365,6 @@ test('прогулка: клавиши действий; удержание не
   assert.equal(m._input().jump, true);
   assert.equal(m._input().jump, false, 'прыжок — один раз на нажатие');
   for (const c of ['KeyF', 'KeyB', 'KeyG']) assert.equal(m.keyDown(key(c)), true, `${c} включил бы инструмент плана`);
-  assert.ok(calls.includes('toggleFly'), 'F — полёт');
   assert.equal(m.keyDown(key('KeyZ', { ctrlKey: true })), false, 'Ctrl+Z — отмена, не «лечь»');
   assert.equal(m.keyDown(key('Delete')), false, 'Delete — правке');
 });
@@ -349,6 +385,7 @@ test('прогулка: в полёте стены не мешают, высот
   assert.ok(Math.abs(c.pos.y - y) < 0.6, 'висит на месте');
   hold(c, { y: -1 }, 20);
   assert.ok(c.pos.y > -50 && Number.isFinite(c.pos.y));
+  assert.equal(c.landed, true, 'опустился до земли');
   c.setFlying(false);
   c.place(0, 4, 3);
   hold(c, {}, 2);

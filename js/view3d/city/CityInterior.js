@@ -7,7 +7,8 @@
  * города у видеокарты не хватает точности на толщину двери.
  */
 import * as THREE from 'three';
-import { applyCutaway, buildScene, disposeTree } from '../SceneBuilder.js';
+import { applyCutaway, disposeTree, sceneSteps } from '../SceneBuilder.js';
+import { prepareMaterials } from '../warmup.js';
 import { buildItem } from '../builders/buildItems.js';
 import { Batcher } from '../batcher.js';
 import { DoorAnimator } from '../doors.js';
@@ -23,7 +24,7 @@ import { landmarkParts, openMark } from '../../geometry/landmarkParts.js';
 import { userParts } from '../../geometry/cityParts.js';
 import { innerView } from '../../geometry/cityFacade.js';
 import { housePlacement } from '../../model/city.js';
-import { interiorProject, moveProject } from '../../model/cityInterior.js';
+import { interiorSteps, moveProject } from '../../model/cityInterior.js';
 import { catalogItem } from '../../model/catalog.js';
 import { itemElevation } from '../../model/layers.js';
 import { levelElevation, repeatOf, SITE_LEVEL } from '../../model/project.js';
@@ -32,6 +33,7 @@ import { distToPolygonEdges, pointInPolygon } from '../../core/geometry.js';
 
 const COME = 9; // м до двери: пора открывать здание
 const LEAVE = 25; // м от стен: можно закрывать
+const BESIDE = 3; // м до двери: ближе здание открывается, куда бы ни шли
 const STAY = 2; // м: настолько ближе должна быть чужая дверь, чтобы открыть её вместо нынешней
 const LOOK = 250; // мс: как часто смотрим, к чему подошли
 const FAST = 9; // м/с: на такой скорости мимо домов пролетают, а не заходят
@@ -92,11 +94,11 @@ export class CityInterior {
   }
 
   /** Раз в четверть секунды: к какому зданию подошли, от какого ушли. */
-  watch(pos, { flying = false, speed = 0 } = {}) {
+  watch(pos, { flying = false, speed = 0, vel = null } = {}) {
     const now = performance.now();
     if (now - this._lookAt < LOOK) return;
     this._lookAt = now;
-    const b = this._wanted(pos, flying, speed);
+    const b = this._wanted(pos, flying, speed, vel);
     const cur = this.active?.b || this.job?.b;
     // вернулись в открытое здание — соседнее, к которому шагнули, больше не нужно
     if (b && b.id === this.active?.b.id) this._cancel();
@@ -108,7 +110,7 @@ export class CityInterior {
     }
   }
 
-  _wanted(pos, flying, speed) {
+  _wanted(pos, flying, speed, vel) {
     const { doc, entries } = this.city;
     let best = null;
     for (const s of this.city.walk.world?.around || []) {
@@ -119,11 +121,15 @@ export class CityInterior {
       if (within && speed < FAST * 2) return doc.view(b.id);
       if (flying && (speed > FAST || pos.y > s.top)) continue;
       // у проекта дома вход известен только ему — считаем от стен
-      let d = b.house ? distToPolygonEdges(p, s.poly) : Math.min(...entries.of(b).list.map((e) => Math.hypot(e.x - pos.x, e.y - pos.z)));
+      const door = b.house ? null : entries.of(b).list.map((e) => ({ x: e.x - pos.x, y: e.y - pos.z, d: Math.hypot(e.x - pos.x, e.y - pos.z) })).sort((u, v) => u.d - v.d)[0];
+      let d = b.house ? distToPolygonEdges(p, s.poly) : door?.d ?? Infinity;
       if (d >= COME) continue;
+      // идёт мимо, а не к двери: собирать здание незачем
+      if (door && vel && speed > 1 && d > BESIDE && b.id !== this.active?.b.id && b.id !== this.job?.b.id && (door.x * vel.x + door.y * vel.z) / (d * speed) < 0.6) continue;
       if (b.id === this.active?.b.id) d -= STAY; // между двумя дверями здания не сменяют друг друга
       if (!best || d < best.d) best = { d, b };
     }
+    this._near = best?.d ?? Infinity;
     return best?.b || null;
   }
 
@@ -141,6 +147,11 @@ export class CityInterior {
   _cancel() {
     if (this.job) this._free(this.job.out);
     this.job = null;
+  }
+
+  /** Дверь уже рядом: собирать быстрее. */
+  get urgent() {
+    return this._near < 4;
   }
 
   /** Кусочек сборки. @returns {boolean} здание только что открылось */
@@ -172,10 +183,11 @@ export class CityInterior {
     // проект на месте здания ещё загружается: обычную планировку вместо него не показываем
     while (b.house && !city.houses.get(b.id)?.project && !city.houses.get(b.id)?.failed) yield WAIT;
     setQuality(city.quality); // 3D редактора могли ещё не открывать
-    Object.assign(out, b.house && city.houses.get(b.id).project ? this._house(b) : this._plain(b));
+    Object.assign(out, b.house && city.houses.get(b.id).project ? this._house(b) : yield* this._plain(b));
     const { project, doors, batcher } = out;
     yield;
-    out.world = new CollisionWorld(project, { doorPassable: (id) => doors.passable(id) });
+    out.world = new CollisionWorld(null, { doorPassable: (id) => doors.passable(id) });
+    yield* out.world.buildSteps(project);
     if (b.house) out.door = entranceSpawn(project, out.world);
     // землёй под домом занимается город
     out.world.groundAt = () => -60;
@@ -185,12 +197,8 @@ export class CityInterior {
     yield;
     // мебель — отдельно, понемногу: иначе большой дом собирался бы одним долгим кадром
     const fixed = (it) => catalogItem(it.type)?.category === 'structure';
-    const root = buildScene({ ...project, items: project.items.filter(fixed) }, {
-      activeLevelId: project.levels.at(-1).id, cutaway: false, roofs: true, furniture: true, textures: !city.low, layers: {}, edges: false, scenery: false, copies: false, bare: !out.house,
-    });
-    root.children.filter((c) => c.name === 'site').forEach((c) => {
-      root.remove(c);
-      disposeTree(c);
+    const root = yield* sceneSteps({ ...project, items: project.items.filter(fixed) }, {
+      activeLevelId: project.levels.at(-1).id, cutaway: false, roofs: true, furniture: true, textures: !city.low, layers: {}, edges: false, site: false, scenery: false, copies: false, bare: !out.house,
     });
     out.root = root;
     yield;
@@ -239,13 +247,15 @@ export class CityInterior {
     out.group.userData.building = b.id;
     if (!out.house) out.outside = this._outside(b, out);
     root.updateMatrixWorld(true);
+    // программы видеокарты — до показа: иначе картинка замирала бы на первом кадре внутри
+    yield* prepareMaterials(city.renderer, out.group, city.camera, city.scene, WAIT);
   }
 
   /** Обычное здание: планировка по контуру; у необычной формы — только нижние этажи с одинаковым контуром. */
-  _plain(b) {
+  *_plain(b) {
     const inner = innerView(b, this.city.ground);
     const { low, top } = buildingLevels(inner, this.city.ground);
-    return { b, house: false, outline: b.points, low, top, ...interiorProject(inner, this.city.ground, this.city.entries.of(b).front) };
+    return { b, house: false, outline: b.points, low, top, ...(yield* interiorSteps(inner, this.city.ground, this.city.entries.of(b).front)) };
   }
 
   /** Проект дома, который стоит на месте здания: повёрнут и сдвинут туда же, где его рисует город. */

@@ -3,7 +3,7 @@
  * двери и интерфейс. Во время прогулки дом можно править как обычно:
  * клик по объекту выделяет его (свойства, удаление, поворот — те же),
  * план рядом показывает, где стоит манекен.
- * F — полёт сквозь стены и обратно. Прогулка по городу (view3d/city/CityWalk.js) — этот же режим
+ * Enter — полёт сквозь стены и обратно, как в играх: пробел — выше, Shift — ниже, W дважды — быстрее. Прогулка по городу (view3d/city/CityWalk.js) — этот же режим
  * со своим миром, точкой появления и панелью.
  */
 import { propsKey } from '../../model/itemProps.js';
@@ -27,6 +27,10 @@ import { onBack } from '../../ui/dismiss.js';
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 
+const FORWARD = new Set(['KeyW', 'ArrowUp']);
+const TWICE = 320; // мс между нажатиями «вперёд»: побежал
+const AGAIN = 450; // мс: второй Enter подряд взлёт не отменяет — кто-то жмёт один раз, кто-то дважды
+
 export class CharacterMode {
   constructor(view) {
     this.view = view;
@@ -36,6 +40,7 @@ export class CharacterMode {
     this.joy = { x: 0, y: 0 };
     this.lift = 0; // полёт кнопками телефона: 1 — вверх, −1 — вниз
     this.runToggle = false;
+    this.sprint = false; // «вперёд» нажали дважды и держат
     this.jumpQueued = false;
     this.ceilingHidden = false; // потолок на месте, камера держится под ним; «Вид» → «Этажи выше» прячет
     this._head = new THREE.Vector3();
@@ -112,8 +117,8 @@ export class CharacterMode {
     if (!this.active || on === this.flying) return;
     this.ctrl.setFlying(on);
     this.lift = 0;
-    this.keys.delete('Space');
-    this.keys.delete('KeyC');
+    // бежал с Shift и взлетел — вниз не тянет, приземлился с Shift — не бежит
+    for (const c of ['Space', 'KeyC', 'ShiftLeft', 'ShiftRight']) this.keys.delete(c);
     this.jumpQueued = false;
     if (on) this.ctrl.vy = 2.5; // чуть приподняться: видно, что режим сменился
     this.hud.setFlying(on);
@@ -124,7 +129,7 @@ export class CharacterMode {
   }
 
   _flyTip() {
-    return this.app.state.coarse ? 'Полёт: джойстик — лететь, кнопки справа — выше и ниже. Стены не мешают' : 'Полёт: W A S D — лететь, пробел — выше, C — ниже, Shift — быстрее. Стены не мешают. F — обратно на ноги';
+    return this.app.state.coarse ? 'Полёт: джойстик — лететь, кнопки справа — выше и ниже. Стены не мешают' : 'Полёт: W A S D — лететь, пробел — выше, Shift — ниже, W два раза — быстрее. Стены не мешают. Enter — обратно на ноги';
   }
 
   /**
@@ -149,6 +154,7 @@ export class CharacterMode {
     this._near = null;
     this._bump = null;
     this.runToggle = false;
+    this.sprint = false;
     this.jumpQueued = false;
     // смотрим туда же, куда смотрела камера (точка у входа повернёт лицом к дому)
     const dir = new THREE.Vector3();
@@ -212,8 +218,8 @@ export class CharacterMode {
         ? 'Джойстик — идти, до края — бегом. Палец по экрану — смотреть. Мешают кнопки или мебель — «Вид»'
         : 'Ведите пальцем слева — идти, справа — смотреть'
       : app.state.settings.walkLock
-        ? 'Кликните по 3D — мышь станет взглядом. Клик — выбрать предмет, B — каталог, H — скрыть кнопки, Esc или M — вернуть курсор'
-        : 'Тяните мышью — осмотреться, клик — выбрать объект и править его. Двери открываются сами, если в них упереться';
+        ? 'Кликните по 3D — мышь станет взглядом. W два раза — бег, Enter — взлететь, H — скрыть кнопки, Esc или M — вернуть курсор'
+        : 'Тяните мышью — осмотреться, W два раза — бег, Enter — взлететь, клик — выбрать объект и править его. Двери открываются сами, если в них упереться';
   }
 
   stop(silent = false) {
@@ -540,6 +546,11 @@ export class CharacterMode {
     if (!this.active || !this.keyFocus || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
     const c = ev.code;
     if (MOVE_KEYS.has(c)) {
+      if (FORWARD.has(c) && !ev.repeat && !this.keys.has(c)) {
+        const now = performance.now();
+        if (now - (this._forwardAt ?? -1e4) < TWICE) this.sprint = true;
+        this._forwardAt = now;
+      }
       this.keys.add(c);
       return true;
     }
@@ -551,12 +562,21 @@ export class CharacterMode {
     }
     // выделен объект — R поворачивает его (как обещает справка), а не уносит в начало
     if (c === 'KeyR' && this.app.state.selection.length) return false;
+    if (c === 'Enter' || c === 'NumpadEnter') {
+      if (this.hud?.floors) return false; // этаж лифта выбирают с клавиатуры
+      const now = performance.now();
+      if (!ev.repeat && now - (this._flyAt ?? -1e4) > AGAIN) {
+        this._flyAt = now;
+        this.toggleFly();
+      }
+      return true;
+    }
     // в полёте пробел и C держат: выше и ниже
     if (this.flying && (c === 'Space' || c === 'KeyC')) {
       this.keys.add(c);
       return true;
     }
-    if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'KeyM', 'KeyB', 'KeyH', 'KeyF'].includes(c)) return true;
+    if (ev.repeat && ['Space', 'KeyE', 'KeyC', 'KeyZ', 'KeyV', 'KeyR', 'KeyM', 'KeyB', 'KeyH'].includes(c)) return true;
     switch (c) {
       case 'Space':
         this.jumpQueued = true;
@@ -575,9 +595,6 @@ export class CharacterMode {
         return true;
       case 'KeyR':
         this.respawn();
-        return true;
-      case 'KeyF':
-        this.toggleFly();
         return true;
       case 'KeyM':
         this.toggleLock();
@@ -604,6 +621,7 @@ export class CharacterMode {
     // на Mac, пока зажат Cmd, отпускание букв не приходит — отпускаем всё вместе с ним
     if (ev.code === 'MetaLeft' || ev.code === 'MetaRight') this.keys.clear();
     this.keys.delete(ev.code);
+    if (!this.keys.has('KeyW') && !this.keys.has('ArrowUp')) this.sprint = false;
   }
 
   /** Каталог сбоку: курсор свободен, выбранный предмет окажется в руках. */
@@ -615,6 +633,7 @@ export class CharacterMode {
   /** Окно потеряло фокус: отпустить клавиши и камеру — «отпускание» уже не придёт. */
   releaseInput() {
     this.keys.clear();
+    this.sprint = false;
     this.jumpQueued = false;
     this.lift = 0;
     this._drag = null;
@@ -641,11 +660,13 @@ export class CharacterMode {
       z /= m;
     }
     const joyRun = Math.hypot(this.joy.x, this.joy.y) > 0.96 && this.app.state.coarse;
-    const run = k.has('ShiftLeft') || k.has('ShiftRight') || this.runToggle || joyRun;
+    // Shift пешком — бег, в полёте — вниз
+    const shift = k.has('ShiftLeft') || k.has('ShiftRight');
+    const run = this.sprint || (shift && !this.flying) || this.runToggle || joyRun;
     const jump = this.jumpQueued;
     this.jumpQueued = false;
     // от первого лица тело поворачивается вслед за взглядом
-    const y = this.lift + (k.has('Space') ? 1 : 0) - (k.has('KeyC') ? 1 : 0);
+    const y = this.lift + (k.has('Space') ? 1 : 0) - (k.has('KeyC') || (shift && this.flying) ? 1 : 0);
     return { x, y, z, run, jump, faceYaw: this.firstPerson ? this.cam.yaw : null };
   }
 
@@ -920,6 +941,11 @@ export class CharacterMode {
     if (!this._ride) c.carried = null;
     const input = this._input();
     const ev = c.update(dt, this._ride ? { ...input, x: 0, y: 0, z: 0, jump: false } : input);
+    // опустился до земли — встал на ноги
+    if (c.flying && c.landed && input.y < 0) {
+      c.pos.y += 0.5; // пол дома чуть выше земли города
+      this.toggleFly(false);
+    }
     if (ev.doorBump) {
       // упёрся в закрытую дверь — открыть её
       this._bump = this._bump?.id === ev.doorBump ? { id: ev.doorBump, t: this._bump.t + dt } : { id: ev.doorBump, t: 0 };
