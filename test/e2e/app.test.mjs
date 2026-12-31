@@ -178,7 +178,11 @@ test('ИИ-помощник (API подменён): ключ, постройка
   await page.click('#tab-ai .ai-card .btn-primary');
   await page.fill('.ai-key-input', `sk-ant-api03-${'t'.repeat(40)}`);
   await page.click('.ai-settings .btn-primary');
-  await page.waitForSelector('.ai-settings', { state: 'detached' });
+  await page.waitForSelector('.ai-settings', { state: 'detached' }).catch(async (err) => {
+    // в отчёте нужна причина, а не только «не дождались»
+    const said = await page.locator('.ai-key-status').textContent({ timeout: 1000 }).catch(() => '—');
+    throw new Error(`настройки ИИ не закрылись: «${said}», запросов ${requests.length}`, { cause: err });
+  });
 
   // дом строится тремя шагами одного ответа: каркас → окно → мебель
   const undoBefore = await page.evaluate(() => houseplan.store._undo.length);
@@ -720,8 +724,14 @@ test('форма здания: уступы из окна «Форма этаж�
   });
   await page.getByRole('button', { name: 'Форма этажей', exact: true }).click();
   await page.locator('.mass-loss[data-state="ready"]').waitFor();
-  await page.getByRole('button', { name: 'Поворот', exact: true }).click();
-  assert.equal(await page.locator('.mass-loss').getAttribute('data-state'), 'wait', 'настройка сменилась — прежнее число убрано');
+  // нажать и посмотреть одним махом: между двумя запросами к странице расчёт успевает закончиться
+  const now = await page.getByRole('button', { name: 'Поворот', exact: true }).evaluate((b) => {
+    b.click();
+    const loss = document.querySelector('.mass-loss');
+    return { state: loss.dataset.state, text: loss.textContent };
+  });
+  assert.equal(now.state, 'wait', 'настройка сменилась — прежнее число убрано');
+  assert.doesNotMatch(now.text, /лестниц: \d|Всё поместится/);
   await page.getByRole('button', { name: 'Уступы', exact: true }).click();
   await page.locator('.mass-loss[data-state="ready"]').waitFor();
   assert.equal(await page.locator('.mass-loss').textContent(), 'Не поместится — лестниц: 1');
