@@ -284,8 +284,18 @@ test('поиск по адресу: дом с номером находится,
 
 test('поиск места: Кант находится, карта и 3D переезжают туда', async () => {
   await page.click('.city-bar button[aria-label="Найти место"]');
+  await page.waitForTimeout(100);
+  // Tab ходит по кругу внутри окна, а печатать можно сразу; Enter — первое найденное
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await page.evaluate(() => !!document.activeElement.closest('.modal')), 'Tab ушёл из окна');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('нет такого места');
+  await page.keyboard.press('Enter');
+  assert.ok(await page.evaluate(() => houseplan.modalOpen && !!houseplan.city), 'Enter без находок закрыл окно');
   await page.fill('.modal input[type="search"]', 'кант');
-  await page.click('.city-place');
+  await page.keyboard.press('Enter');
   await page.waitForFunction(() => houseplan.city.view.focus.x > 15000 && [...houseplan.city.doc.tiles.keys()].some((k) => Number(k.split('_')[0]) > 15));
   await page.click('[data-city-mode="map"]');
   assert.ok((await page.evaluate(() => houseplan.city.map.cam.x)) > 15000);

@@ -286,7 +286,7 @@ export const BISHKEK_CENTERS = [
     about: 'Семь этажей на углу Чуй и Шопокова, открыт в 2017 году: внизу чёрный камень и витрины, выше — светлые плиты с ровной сеткой окон.',
     building: '80eb94cc06ac',
     x: 878.6, y: 111.1, angle: 0,
-    patch: { name: 'ГУМ «Чынар»', floors: 7, height: 29, look: 'public', color: '#dededa', kind: 'retail' },
+    patch: { name: 'ГУМ «Чынар»', address: 'Чуй проспект, 302', floors: 7, height: 29, look: 'public', color: '#dededa', kind: 'retail' },
     front: 'N',
     parts: 'slabs',
     params: {

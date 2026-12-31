@@ -151,8 +151,13 @@ const PAVILIONS = [
   [1, 'f5bf73855e4b e0ba0b72b25a 21bd1046f8ff d33e261a4a53 1e9a74bee0e2 359f4e3609d2 972194211872 686376de1883 cbce23e84ef5 bcb1851494de bafc2e9d87c8 953e0deeb2c5 4720f28a0e92 9dc57545d482 da0feff9d6cf'],
 ];
 
+/** Корпуса Ошского рынка к югу от «Кыяла»: два-три этажа со светлыми стенами, а не стеклянные офисы. */
+const OSH_HALLS = 'de72b5c68070 36452e684b3b 3ae79fc86798 d830259d71ba 8a2687e5bdd1 aeef91736fa2 b3c8392ed6c8 113d618947b2 2c28f409755d 490efe7d14b2 49f8c26daf78 4f3f1509b198 544b4d698519 5ed8cfe19265 88ce3aecf1c1 92b183288728 9476d876be9b 9ddeac9de7c8 add6d59a7e86 d548aadae1fc e754ba6435f2 f0899ed7f7bd f72b3672a015'.split(' ');
+/** Этим четырём тень приписала 4–7 этажей: выше трёх там нет. Сколько точно у каждого — неизвестно, это по-прежнему оценка. */
+const OSH_TALL = OSH_HALLS.slice(0, 4);
+
 const WALLS = ['#d5cdb8', '#c9ced0', '#cdbd95', '#dadbd6'];
 
 /** Уточнения к домам рынков: [id, поля]. */
 export const marketFacts = (cityId) =>
-  cityId === 'bishkek' ? PAVILIONS.flatMap(([floors, ids]) => ids.split(' ').map((id, i) => [id, { kind: 'retail', kindGuess: false, floors, floorsGuess: false, est: 0, height: 0, look: 'plaster', color: WALLS[i % WALLS.length] }])) : [];
+  cityId === 'bishkek' ? [...OSH_HALLS.map((id, i) => [id, { look: 'plaster', color: WALLS[i % WALLS.length], ...(OSH_TALL.includes(id) && { est: 3 }) }]), ...PAVILIONS.flatMap(([floors, ids]) => ids.split(' ').map((id, i) => [id, { kind: 'retail', kindGuess: false, floors, floorsGuess: false, est: 0, height: 0, look: 'plaster', color: WALLS[i % WALLS.length] }]))] : [];

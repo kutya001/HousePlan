@@ -15,12 +15,18 @@ const words = (s) => plain(s).split(/[^a-zа-яңүө0-9/-]+/).filter(Boolean);
 export function findPlaces(text, { places = [], marks = [], index = null, from = null }, limit = 60) {
   const q = plain(text.trim());
   const out = [...places, ...marks.map((m) => ({ n: m.name, x: m.x, y: m.y, k: 'mark' }))].filter((p) => plain(p.n).includes(q));
-  if (!index || q.length < 2) return out.slice(0, limit);
+  if (q.length < 2) return out.slice(0, limit);
   const all = words(q);
   // «Токтогула 123 а»: номер — от слова с цифры до конца; но «7 апреля» — улица, поэтому пробуем каждое такое слово
   const cuts = all.flatMap((w, i) => (i && /^\d/.test(w) ? [i] : []));
   const has = (name, parts) => name.length && name.every((w) => parts.some((s) => s.startsWith(w)));
   const meaning = (list) => list.filter((w) => !FILLER.has(w));
+  // у узнаваемого места свой адрес — новее, чем в указателе: проспект Чуй в 2026 году пронумеровали заново
+  for (const m of marks) {
+    const [street, no] = (m.patch?.address || '').split(', ');
+    if (no && cuts.some((i) => tight(all.slice(i).join('')) === tight(no) && has(meaning(all.slice(0, i)), words(street)))) out.push({ n: m.name, x: m.x, y: m.y, k: 'mark', exact: true });
+  }
+  if (!index) return out.slice(0, limit);
   for (const [street, list] of Object.entries(index.streets || {})) {
     const parts = words(street);
     const whole = { n: street, x: list[1], y: list[2], k: 'street', count: list.length / 3 };

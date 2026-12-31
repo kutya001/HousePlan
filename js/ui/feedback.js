@@ -102,13 +102,22 @@ export function openModal(app, { title, content, actions = [], wide = false, onC
       e.preventDefault(); // иначе браузер этим же Escape закроет и шторку под окном
       e.stopPropagation();
       close();
+    } else if (e.key === 'Tab') {
+      // Tab ходит по окну и не уходит на кнопки под ним: Enter нажал бы невидимую
+      const all = [...dialog.querySelectorAll('button, input, select, textarea, a[href], [tabindex="0"]')].filter((el) => !el.disabled && el.offsetParent);
+      const [first, last] = [all[0], all.at(-1)];
+      const at = document.activeElement;
+      if (!first || (dialog.contains(at) && at !== (e.shiftKey ? first : last))) return;
+      e.preventDefault();
+      (e.shiftKey ? last : first).focus();
     }
   };
   document.addEventListener('keydown', onKey, true);
   root.append(overlay);
   app.modalOpen = true;
   const forget = onBack(app, close);
-  requestAnimationFrame(() => (dialog.querySelector('[autofocus], .btn-primary, input, button') || dialog).focus());
+  // окно само выбрало, где курсор (строка поиска), — не отбираем
+  requestAnimationFrame(() => body.contains(document.activeElement) || (dialog.querySelector('[autofocus], .btn-primary, input, button') || dialog).focus());
   return { close, body };
 }
 

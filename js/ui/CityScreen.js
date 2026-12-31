@@ -260,7 +260,11 @@ export class CityScreen {
       );
       if (!found.length) list.append(h('p', { class: 'muted' }, 'Такого места на карте нет'));
     };
-    const input = h('input', { type: 'search', placeholder: this.doc.meta.places.length ? `${this.doc.meta.places.slice(0, 3).map((p) => p.n).join(', ')}…` : 'Название', 'aria-label': 'Название', oninput: (e) => fill(e.target.value) });
+    const input = h('input', { type: 'search', placeholder: this.doc.meta.places.length ? `${this.doc.meta.places.slice(0, 3).map((p) => p.n).join(', ')}…` : 'Название', 'aria-label': 'Название', oninput: (e) => fill(e.target.value), onkeydown: (e) => {
+      if (e.key !== 'Enter' || !input.value.trim()) return;
+      e.preventDefault();
+      list.querySelector('.city-place')?.click(); // Enter — первое из найденного
+    } });
     const modal = openModal(this.app, { title: 'Найти место', content: h('div', {}, input, list) });
     fill('');
     // адреса и организации — отдельный файл, без него поиск идёт по районам

@@ -36,7 +36,7 @@ const BISHKEK = [
     about: 'Мраморное здание у площади Ала-Тоо, где заседает парламент — Жогорку Кенеш.',
     building: '3836c03c119f',
     x: -289.5, y: -157, angle: 0,
-    patch: { name: 'Белый дом (Жогорку Кенеш)', floors: 7, height: 26, look: 'public', color: '#e9e7e0', kind: 'public' },
+    patch: { name: 'Белый дом (Жогорку Кенеш)', address: 'Чуй проспект, 445', floors: 7, height: 26, look: 'public', color: '#e9e7e0', kind: 'public' },
     front: 'S',
     parts: 'whiteHouse',
   },

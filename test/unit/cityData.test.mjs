@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CityDoc, buildingView, completeBuildings, decodeTile } from '../../js/model/city.js';
+import { LANDMARKS } from '../../js/model/landmarks.js';
 import { findPlaces } from '../../js/model/citySearch.js';
 import { cityTrees } from '../../js/geometry/cityBuilding.js';
 import { pointInPolygon } from '../../js/core/geometry.js';
@@ -40,6 +41,23 @@ test('деревья со снимков: место и высота; крона
   const out = cityTrees(tile);
   assert.equal(out.length, 2, 'вплотную к стене и внутри дома — нет, на поле тоже, лишних в парке — тоже');
   assert.ok(out[0].r <= 4 && out[1].h === 30 && out[1].r > 4);
+});
+
+test('Бишкек: новые адреса на Чуй находятся, корпуса Ошского рынка не выше трёх этажей', () => {
+  const index = { streets: { 'Чуй проспект': ['92', 879, 111, '205', -289, -157] } };
+  const go = (q) => findPlaces(q, { marks: LANDMARKS.bishkek, index })[0].n;
+  assert.match(go('Чуй 445'), /Белый дом/);
+  assert.match(go('проспект Чуй, 302'), /ГУМ/);
+  assert.equal(go('Чуй 205'), 'Чуй проспект, 205', 'старый номер тоже ведёт на место');
+  const doc = new CityDoc(read('bishkek/city.json'));
+  for (const k of ['-3_-1', '-3_0', '-1_-1', '0_0']) doc.addTile(k, read(`bishkek/${k}.json`));
+  const by = new Map([...doc.tiles.keys()].flatMap((k) => doc.views(k)).map((b) => [b.id, b]));
+  assert.equal(by.get('3836c03c119f').address, 'Чуй проспект, 445');
+  assert.equal(by.get('80eb94cc06ac').address, 'Чуй проспект, 302');
+  for (const id of ['de72b5c68070', '36452e684b3b', '3ae79fc86798', 'd830259d71ba']) {
+    const b = by.get(id);
+    assert.deepEqual([b.floors, b.floorsGuess, b.look], [3, true, 'plaster'], id);
+  }
 });
 
 test('поиск: район, улица, дом, организация', () => {
