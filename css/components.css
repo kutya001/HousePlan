@@ -2553,6 +2553,9 @@ body.has-selection .walk-keys {
 .mass-warn {
   color: var(--danger);
 }
+.mass-loss {
+  min-height: 2.6em; /* число приходит чуть позже чертежа: строки под ним не прыгают */
+}
 .mass-corner {
   cursor: pointer;
   outline: none; /* рамка считалась бы в метрах чертежа и закрыла бы его */

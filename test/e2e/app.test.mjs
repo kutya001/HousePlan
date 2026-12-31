@@ -710,6 +710,31 @@ test('форма здания: уступы из окна «Форма этаж�
   await page.evaluate(() => houseplan.commands.undo());
   assert.deepEqual(await span(), [24, 24, 24]);
 
+  // потери видны до применения, и они те же, что после него: лестница у самого фасада второго этажа не помещается
+  await page.evaluate(async () => {
+    const { createStair } = await import('./js/model/factories.js');
+    houseplan.store.commit((p) => {
+      const ws = p.walls.filter((w) => w.levelId === p.levels[1].id);
+      p.stairs.push(createStair(p.levels[1].id, Math.min(...ws.flatMap((w) => [w.x1, w.x2])) + 1, Math.min(...ws.flatMap((w) => [w.y1, w.y2])) + 3));
+    });
+  });
+  await page.getByRole('button', { name: 'Форма этажей', exact: true }).click();
+  await page.locator('.mass-loss[data-state="ready"]').waitFor();
+  await page.getByRole('button', { name: 'Поворот', exact: true }).click();
+  assert.equal(await page.locator('.mass-loss').getAttribute('data-state'), 'wait', 'настройка сменилась — прежнее число убрано');
+  await page.getByRole('button', { name: 'Уступы', exact: true }).click();
+  await page.locator('.mass-loss[data-state="ready"]').waitFor();
+  assert.equal(await page.locator('.mass-loss').textContent(), 'Не поместится — лестниц: 1');
+  assert.equal(await page.evaluate(() => houseplan.project.stairs.length), 1, 'сам дом ещё не менялся');
+  await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).click();
+  assert.equal(await page.evaluate(() => houseplan.project.stairs.length), 0);
+  assert.match(await page.locator('.toast-warn').last().textContent(), /Не поместилось — лестниц: 1/);
+  await page.evaluate(() => {
+    houseplan.commands.undo();
+    houseplan.commands.undo();
+  });
+  assert.deepEqual(await span(), [24, 24, 24]);
+
   await page.getByRole('button', { name: 'Углы', exact: true }).click();
   await page.locator('.mass-corner').first().click();
   await page.locator('.modal').getByRole('button', { name: 'Применить', exact: true }).click();

@@ -493,6 +493,14 @@ const valid = (own, next) =>
  * @returns {null | { lost, levels, split, stopped }} null — менять нечего или этажей вышло бы слишком много
  */
 export function transformFloors(project, opts) {
+  const work = floorSteps(project, opts);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+
+/** То же действие по шагам: после каждого этажа — остановка с уже потерянным, чтобы длинный расчёт можно было делать частями. */
+function* floorSteps(project, opts) {
   const plan = planFloors(project, opts);
   if (plan.same || !plan.steps.length || project.levels.length + plan.split > MAX_SPLIT) return null;
   const lost = EMPTY();
@@ -505,10 +513,36 @@ export function transformFloors(project, opts) {
     target.set(own[0], id);
   }
   for (const s of plan.steps) {
+    yield lost;
     const c = plan.centre;
     addLost(lost, reshapeLevel(project, target.get(s), s.shape, { carry: (p) => turned(p, c, s.k, { dx, dy, angle }), reach: Math.abs(s.inset) * 1.5 + 0.1 }));
   }
   return { lost, levels: plan.steps.map((s) => target.get(s)), split: plan.split, stopped: plan.stopped };
+}
+
+/**
+ * Что не поместится, если применить transformFloors с этими настройками: само действие на копии проекта.
+ * Большой дом считается порциями по budget мс, между ними окно успевает отвечать на движения.
+ * @param opts как у transformFloors
+ * @param done(lost | null) — готово; null — менять нечего
+ * @param tools later(fn) — отложить следующую порцию, budget — длина порции, мс
+ * @returns функция отмены: настройки сменились, прежний ответ не нужен
+ */
+export function previewLosses(project, opts, done, { later = (fn) => setTimeout(fn, 0), budget = 40 } = {}) {
+  let live = true;
+  let work = null;
+  const run = () => {
+    if (!live) return;
+    const until = Date.now() + budget;
+    work ??= floorSteps(structuredClone(project), opts);
+    let step;
+    do step = work.next();
+    while (!step.done && Date.now() < until);
+    if (step.done) done(step.value?.lost || null);
+    else later(run);
+  };
+  later(run);
+  return () => (live = false);
 }
 
 /** Верхние n повторов типового этажа — отдельной записью. @returns id нового этажа */

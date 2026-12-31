@@ -5,7 +5,7 @@ import { num, svg } from './ShapeDialogs.js';
 import { fmtArea, fmtLen } from '../core/format.js';
 import { bboxOf } from '../core/geometry.js';
 import { groundLevel, levelIndex } from '../model/project.js';
-import { MAX_SPLIT, levelShape, massLevels, planFloors, shapeCorners, softenShape } from '../model/massing.js';
+import { MAX_SPLIT, levelShape, lostText, massLevels, planFloors, previewLosses, shapeCorners, softenShape } from '../model/massing.js';
 
 const deg = (v) => `${String(v).replace('.', ',')}°`;
 const signed = (v) => (v ? `${v > 0 ? '+' : '−'}${fmtLen(Math.abs(v))}` : 'нет');
@@ -18,6 +18,9 @@ function topView(pic, shapes) {
   pic.setAttribute('viewBox', `${b.minX - pad} ${b.minY - pad} ${b.w + pad * 2} ${b.h + pad * 2}`);
   return Math.max(b.w, b.h);
 }
+
+/** Ползунок остановился на столько мс — считаем, что не поместится: на каждый его шаг это было бы лишней работой. */
+const LOSS_DELAY = 180;
 
 const START = {
   terraces: { label: 'Уступы', set: { inset: 1.5 } },
@@ -42,7 +45,29 @@ export function openFloorsDialog(app) {
   const pic = svg('svg', { class: 'shape-pic shape-pic-tall', 'aria-hidden': 'true' });
   const table = h('div', { class: 'mass-table', role: 'table', 'aria-label': 'Размеры этажей' });
   const note = h('p', { class: 'muted small', role: 'status' });
+  const loss = h('p', { class: 'small mass-loss', role: 'status' });
   let apply = null;
+  let stop = () => {};
+  /** Сколько окон, предметов, лестниц и комнат пропадёт: ответ приходит чуть позже чертежа. */
+  const count = (idle) => {
+    stop();
+    loss.classList.toggle('muted', true);
+    loss.classList.toggle('mass-warn', false);
+    loss.dataset.state = idle ? 'none' : 'wait';
+    loss.textContent = idle ? '' : 'Считаю, что не поместится…';
+    if (idle) return;
+    let cancel = () => {};
+    const timer = setTimeout(() => {
+      cancel = previewLosses(app.project, { ...opts }, (lost) => {
+        const text = lost ? lostText(lost) : '';
+        loss.classList.toggle('muted', !text);
+        loss.classList.toggle('mass-warn', !!text);
+        loss.dataset.state = 'ready';
+        loss.textContent = text ? `Не поместится — ${text}` : 'Всё поместится: окна, двери, мебель, лестницы и комнаты останутся.';
+      });
+    }, LOSS_DELAY);
+    stop = () => (clearTimeout(timer), cancel());
+  };
   const draw = () => {
     const plan = planFloors(app.project, opts);
     const all = [plan.base, ...plan.steps.map((s) => s.shape)].filter((s) => s.length);
@@ -61,7 +86,9 @@ export function openFloorsDialog(app) {
           'Лестницы, лифты и перегородки остаются на местах, меняется оболочка. Террасы, их ограда и низ нависающих этажей появятся сами.',
         ].filter(Boolean).join(' ');
     note.classList.toggle('mass-warn', many);
-    if (apply) apply.disabled = many || plan.same || !plan.steps.length;
+    const idle = many || plan.same || !plan.steps.length;
+    if (apply) apply.disabled = idle;
+    count(idle);
   };
   const rows = {
     inset: num('Меньше на', opts.inset, -3, 5, 0.1, (v) => ((opts.inset = v), draw(), v < 0 ? `шире ${fmtLen(-v)}` : v ? fmtLen(v) : 'нет')),
@@ -88,11 +115,12 @@ export function openFloorsDialog(app) {
       }
     },
   }, s.label)));
-  const root = h('div', { class: 'shape-dialog' }, kinds, pic, table, list.length > 1 ? [pick('from', 'С этажа'), pick('to', 'По этаж')] : null, Object.values(rows).map((r) => r.el), note);
+  const root = h('div', { class: 'shape-dialog' }, kinds, pic, table, loss, list.length > 1 ? [pick('from', 'С этажа'), pick('to', 'По этаж')] : null, Object.values(rows).map((r) => r.el), note);
   Object.values(rows).forEach((r) => r.sync());
   openModal(app, {
     title: 'Форма этажей',
     content: root,
+    onClose: () => stop(),
     actions: [{ label: 'Отмена' }, { label: 'Применить', primary: true, onClick: () => app.commands.shapeFloors({ ...opts }) }],
   });
   apply = root.closest('dialog, .modal')?.querySelector('.btn-primary') || null;
