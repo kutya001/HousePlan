@@ -171,8 +171,9 @@ const cutsOf = (r) => (r ? (r.cuts ||= (r.road.cut || []).flatMap((a) => parts(a
  * из него берут все куски квадрата — поэтому на их стыках разметка и бордюры сходятся.
  * @param houseAt(id) — контур дома-проекта на месте здания или null
  * @param standsOf(t, meets) — по одному { poly }: ступени, портики, подножия памятников квадрата; покрытие обходит и их
+ * @param walk — false: переходов и стоп-линий нет (тоннель)
  */
-export function* tileStreetsSteps(doc, tile, { houseAt = () => null, standsOf = () => [] } = {}) {
+export function* tileStreetsSteps(doc, tile, { houseAt = () => null, standsOf = () => [], walk = true } = {}) {
   const box = { minX: tile.x - EDGE, minY: tile.y - EDGE, maxX: tile.x + tile.size + EDGE, maxY: tile.y + tile.size + EDGE };
   const meets = (b) => b.minX < box.maxX && b.maxX > box.minX && b.minY < box.maxY && b.maxY > box.minY;
   const net = yield* roadNet(tile, tile, { objects: [...doc.tiles.values()].flatMap((t) => t.objects || []) });
@@ -238,7 +239,7 @@ export function* tileStreetsSteps(doc, tile, { houseAt = () => null, standsOf = 
     }
     yield;
   }
-  yield* planMarks(net, drives);
+  yield* planMarks(net, drives, walk);
   return { tile, net, builds, drives, angles, pits };
 }
 

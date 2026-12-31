@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { CityDoc, decodeTile } from '../../js/model/city.js';
 import { ROOF, TUNNEL, inPits, isCovered, layersOf, makeTunnel, ownTunnel, splitByPits, tunnelLayer, tunnelPits, tunnelShape, tunnelSteps } from '../../js/geometry/cityTunnels.js';
 import { heightAt, ownBridge, rim } from '../../js/geometry/cityBridges.js';
-import { cityRoads } from '../../js/geometry/cityRoads.js';
+import { cityRoads, tileStreetsSteps } from '../../js/geometry/cityRoads.js';
 import { cityStreets } from '../../js/geometry/cityStreets.js';
 import { CityEntries } from '../../js/model/cityEntries.js';
 import { buildingShell } from '../../js/geometry/cityBuilding.js';
@@ -201,4 +201,19 @@ test('объездная: машины едут, половины — в одн�
   // y — на юг: едем на восток, встречные — слева, то есть севернее
   assert.deepEqual(net([line(520), line(500, true)]).map((w) => w.only), [1, 1]);
   assert.deepEqual(net([line(520)]).map((w) => w.only), [0]);
+});
+
+test('внизу нет зебр и стоп-линий, а на улицах сверху они остались', () => {
+  let zebras = 0;
+  for (const t of tiles)
+    for (const tunnels of layersOf(t.tunnels).values()) {
+      const tile = { ...t, areas: [], objects: [], pits: [], roads: tunnelLayer(tunnels).roads };
+      const plan = (opts) => run(tileStreetsSteps({ tiles: new Map(), views: () => [] }, tile, opts)).net.roads;
+      zebras += plan({}).reduce((n, r) => n + (r.zebras?.length || 0), 0);
+      for (const r of plan({ walk: false })) {
+        assert.equal(r.zebras.length, 0);
+        assert.ok(r.runs.every((v) => v.stopA === undefined && v.stopB === undefined));
+      }
+    }
+  assert.ok(zebras > 0, 'проверка не пустая: без запрета зебры были бы');
 });

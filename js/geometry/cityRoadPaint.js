@@ -34,8 +34,9 @@ const strongFor = (r) => {
   return (q) => q.type === 'street' && (q.big || !r.big) && !same.has(q);
 };
 
-/** Для каждой улицы — чистые отрезки между перекрёстками, зебры, стоп-линии: r.runs = [{ a, b, stopA, stopB }], r.zebras. */
-export function* planMarks(net, drives) {
+/** Для каждой улицы — чистые отрезки между перекрёстками, зебры, стоп-линии: r.runs = [{ a, b, stopA, stopB }], r.zebras;
+ * walk: false — внизу, в тоннеле: пешеходы улицу там не переходят, зебр и стоп-линий нет. */
+export function* planMarks(net, drives, walk = true) {
   const marked = net.roads.flatMap((r) => r.crosses.map((c) => r.path.at(c))); // переходы с карты: их рисует CityStreets
   for (const r of net.roads) {
     r.runs = [];
@@ -73,7 +74,7 @@ export function* planMarks(net, drives) {
         [run.b, 1, 'stopB', run.junctionB],
         [run.a, -1, 'stopA', run.junctionA],
       ]) {
-        if (!on || long < SHORT) continue;
+        if (!walk || !on || long < SHORT) continue;
         const near = nodeAt(r, end, dir);
         // выезд с жилой улицы на жилую — без разметки
         if (!near || (!r.big && !near.arms.some((a) => a.r.big))) continue;

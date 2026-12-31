@@ -47,7 +47,7 @@ export class CityTunnels {
       const layer = tunnelLayer(tunnels);
       layer.depth = meshGround(layer.field, DECK_GRID);
       layer.top = (x, y) => this.ground(x, y) - layer.depth(x, y);
-      layer.streets = yield* tileStreetsSteps(NOWHERE, { ...tile, areas: [], objects: [], pits: [], roads: layer.roads });
+      layer.streets = yield* tileStreetsSteps(NOWHERE, { ...tile, areas: [], objects: [], pits: [], roads: layer.roads }, { walk: false });
       layers.push(layer);
       yield;
     }
