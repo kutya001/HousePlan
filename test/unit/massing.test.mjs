@@ -8,7 +8,8 @@ import { findFaces, levelYards } from '../../js/geometry/roomDetect.js';
 import { fromExchange, toExchange } from '../../js/io/exchange.js';
 import { addStackedShape } from '../../js/model/shapes.js';
 import { createItem, createOpening, createRoom, createStair, createWall } from '../../js/model/factories.js';
-import { combineOutline, curvedOutline, levelShape, planFloors, roundCorners, shapeCorners, transformFloors } from '../../js/model/massing.js';
+import { combineOutline, curvedOutline, levelShape, planFloors, previewLosses, roundCorners, shapeCorners, transformFloors } from '../../js/model/massing.js';
+import { buildHousePreset } from '../../js/model/presets.js';
 import { createEmptyProject, normalizeProject } from '../../js/model/project.js';
 
 const box = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -235,4 +236,61 @@ test('типовой этаж с парапетом: у каждого отде�
   transformFloors(p, { from: levels[1], to: levels[1], inset: 1 });
   const rails = p.levels.filter((l) => l.terraceRail === 'parapet');
   assert.equal(rails.length, 3);
+});
+
+/** Все порции предпросмотра подряд, без часов. @returns {{ lost, parts }} parts — сколько порций понадобилось */
+function preview(p, opts, budget = 0) {
+  const queue = [];
+  let [lost, parts] = [undefined, 0];
+  previewLosses(p, opts, (l) => (lost = l), { later: (fn) => queue.push(fn), budget });
+  while (queue.length) {
+    parts++;
+    queue.shift()();
+  }
+  return { lost, parts };
+}
+
+test('окно «Форма этажей»: потери, названные заранее, — те же, что после применения', () => {
+  const made = buildHousePreset('panel9', {});
+  const cases = [
+    [house(4).p, { inset: 2.5 }],
+    [house(4).p, { dx: 4, dy: -3 }],
+    [house(5).p, { angle: 12 }],
+    [made.project || made, { inset: 1.5 }],
+  ];
+  let some = 0;
+  for (const [p, set] of cases) {
+    for (const l of p.levels) delete l.repeat;
+    const opts = { from: p.levels[1].id, to: p.levels.at(-1).id, ...set };
+    const was = JSON.stringify(p);
+    const { lost, parts } = preview(p, opts);
+    assert.equal(JSON.stringify(p), was, 'сам проект не тронут');
+    assert.ok(parts > 1, 'длинный расчёт идёт порциями');
+    assert.deepEqual(preview(p, opts, 1e9).lost, lost, 'размер порции на ответ не влияет');
+    const ids = (k) => p[k].map((x) => x.id);
+    const had = Object.fromEntries(['openings', 'items', 'stairs', 'rooms'].map((k) => [k, ids(k)]));
+    const res = transformFloors(p, opts);
+    assert.deepEqual(lost, res.lost);
+    for (const [k, list] of Object.entries(had)) {
+      const left = new Set(ids(k));
+      assert.equal(lost[k], list.filter((id) => !left.has(id)).length, `${k} при ${JSON.stringify(set)}`);
+      some += lost[k];
+    }
+  }
+  assert.ok(some > 10, 'в этих домах есть что терять');
+});
+
+test('потери заранее: типовой этаж разбирается на копии, менять нечего — ответа нет, отмена останавливает расчёт', () => {
+  const { p, levels } = house(3);
+  p.levels[1].repeat = 6;
+  const opts = { from: levels[1], to: levels[2], inset: 1, every: 2 };
+  const { lost } = preview(p, opts);
+  assert.equal(p.levels.length, 3);
+  assert.deepEqual(lost, transformFloors(p, opts).lost);
+  assert.equal(preview(p, { from: levels[1], to: levels[2] }).lost, null);
+  const queue = [];
+  const cancel = previewLosses(p, { ...opts, every: 1 }, () => assert.fail('ответ после отмены'), { later: (fn) => queue.push(fn), budget: 0 });
+  queue.shift()();
+  cancel();
+  while (queue.length) queue.shift()();
 });

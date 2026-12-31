@@ -1,11 +1,13 @@
 /**
  * Открытые края перекрытий, когда этажи разной формы. Верхний этаж меньше — над выступом нижнего остаётся
  * терраса: настил, крышка по верху стены и ограда. Верхний нависает — снизу его закрывает плита с подшивкой.
+ * У нижнего этажа с наклонными стенами берётся контур по их верху.
  * Ничего этого в проекте нет: всё считается из контуров двух соседних этажей, одинаково для 3D, прогулки, плана и сметы.
  */
 import { bboxOf, insetPolygon, isSimplePolygon, pointInPolygon, polygonArea, projectOnSegment } from '../core/geometry.js';
 import { getLevel, groundLevel, isBasement, levelIndex } from '../model/project.js';
 import { RAIL_STYLES, terraceRail } from '../model/railings.js';
+import { topWalls } from './lean.js';
 import { clipPolygon, cutPolygon, partsArea } from './polygonCut.js';
 import { levelFootprints, levelYards } from './roomDetect.js';
 import { roofOutline } from './roofGeometry.js';
@@ -62,8 +64,9 @@ export function openSlabs(project, levelId) {
   const upAxis = levelFootprints(at(level), { rooms, axis: true });
   if (!upAxis.length) return null;
   const upFace = levelFootprints(at(level), { rooms });
-  const lowAxis = levelFootprints(at(low), { rooms: lowRooms, axis: true });
-  const lowFace = levelFootprints(at(low), { rooms: lowRooms });
+  const lowWalls = topWalls(project, low.id);
+  const lowAxis = levelFootprints(lowWalls, { rooms: lowRooms, axis: true });
+  const lowFace = levelFootprints(lowWalls, { rooms: lowRooms });
   const upYards = levelYards(project, level.id);
   const lowYards = levelYards(project, low.id);
   const roofs = project.roofs.filter((r) => r.levelId === low.id).map((r) => roofOutline({ ...r, overhang: 0 }));

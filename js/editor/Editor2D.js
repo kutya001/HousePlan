@@ -7,6 +7,7 @@
  * Пальцем: двойное касание — свойства объекта (по пустому месту — приблизить),
  *  короткое касание двумя пальцами — отменить. Пока палец ставит точку, рядом с ним лупа.
  */
+import { levelLean } from '../geometry/lean.js';
 import { openSlabs } from '../geometry/openSlabs.js';
 import { Viewport } from './Viewport.js';
 import { Renderer2D } from './render/Renderer2D.js';
@@ -99,6 +100,13 @@ export class Editor2D {
   slabsFor(levelId) {
     const key = `slabs|${levelId}`;
     if (!this._geomCache.has(key)) this._geomCache.set(key, openSlabs(this.project, levelId));
+    return this._geomCache.get(key);
+  }
+
+  /** Верх наклонных стен этажа: контуры по осям или null. */
+  leanFor(levelId) {
+    const key = `lean|${levelId}`;
+    if (!this._geomCache.has(key)) this._geomCache.set(key, levelLean(this.project, levelId)?.tops || null);
     return this._geomCache.get(key);
   }
 

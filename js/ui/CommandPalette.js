@@ -38,7 +38,7 @@ export class CommandPalette {
     cmd('Найти все комнаты на этаже', 'room', () => c.autoRooms());
     cmd('Крыша по контуру верхнего этажа', 'roof', () => c.autoRoof());
     cmd('Сетка колонн и балок на этаже', 'grid', () => openGridDialog(app), 'Каркас');
-    cmd('Форма этажей: уступы, нависание, поворот', 'layers', () => openFloorsDialog(app), 'Каркас');
+    cmd('Форма этажей: уступы, нависание, поворот, пирамида, наклонные стены', 'layers', () => openFloorsDialog(app), 'Каркас');
     cmd('Скруглить или срезать углы здания', 'arch', () => openCornersDialog(app), 'Каркас');
     cmd('Пристроить крыло', 'plus', () => shapeWith(app, 'add'), 'Каркас');
     cmd('Вырезать часть здания или внутренний двор', 'cut', () => shapeWith(app, 'cut'), 'Каркас');

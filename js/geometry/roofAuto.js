@@ -5,6 +5,7 @@
  * оказывается под кровлей главного объёма. Контур не из прямых углов (круг, восьмиугольник,
  * скос, эркер) — крыша, обрезанная по самому контуру.
  */
+import { topWalls } from './lean.js';
 import { levelFootprints, levelYards } from './roomDetect.js';
 import { toLocal, toWorld, pointInPolygon, simplifyPolygon, bboxOf, DEG } from '../core/geometry.js';
 import { MAX_CONTOUR } from './roofGeometry.js';
@@ -114,14 +115,15 @@ function shapeWings(rects) {
 }
 
 /**
- * Прямоугольники крыш по контуру наружных стен этажа.
+ * Прямоугольники крыш по контуру наружных стен этажа — у наклонных по их верху.
  * @param flat — крыша плоская: Г- и П-образный дом накрывает одна, по контуру, а не несколько внахлёст
  * @returns {Array<{x, y, w, d, rotation, contour?, flat?}>} w — вдоль конька; contour — см. roofGeometry.js;
  *   flat — вокруг двора не из прямых углов возможна только плоская крыша
  */
 export function autoRoofRects(project, levelId, { flat = false } = {}) {
-  const ext = project.walls.filter((w) => w.levelId === levelId && w.kind === 'exterior');
-  const walls = ext.length ? ext : project.walls.filter((w) => w.levelId === levelId);
+  const all = topWalls(project, levelId);
+  const ext = all.filter((w) => w.kind === 'exterior');
+  const walls = ext.length ? ext : all;
   if (!walls.length) return [];
   const rot = mainAngle(walls);
   const rooms = project.rooms.filter((r) => r.levelId === levelId);

@@ -23,9 +23,10 @@ function common(S, C) {
 
 /**
  * @param only(mesh) — хотя бы одна из двух граней должна быть из такого меша
+ * @param opts.slanted — смотреть и наклонные грани (наклонные стены, скаты)
  * @returns {{ nan: number, pairs: Array<{ colors, area, y }> }} nan — сколько неверных координат в сцене
  */
-export function coplanarFaces(root, only = () => true) {
+export function coplanarFaces(root, only = () => true, { slanted = false } = {}) {
   root.updateMatrixWorld(true);
   const planes = new Map();
   let nan = 0;
@@ -44,7 +45,7 @@ export function coplanarFaces(root, only = () => true) {
       if (n.length() < 1e-7) continue;
       n.normalize();
       const flat = Math.abs(n.y) > 0.99;
-      if (!flat && Math.abs(n.y) > 0.01) continue;
+      if (!slanted && !flat && Math.abs(n.y) > 0.01) continue;
       const key = `${n.x.toFixed(3)},${n.y.toFixed(3)},${n.z.toFixed(3)}|${n.dot(v[0]).toFixed(3)}`;
       if (!planes.has(key)) planes.set(key, []);
       planes.get(key).push({ id, mine, mat: o.material, y: v[0].y, tri: v.map((p) => (flat ? [p.x, p.z] : [p.z * n.x - p.x * n.z, p.y])) });

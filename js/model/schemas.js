@@ -5,7 +5,7 @@
 import { roomSunText, SUN_DAYS } from '../geometry/roomSun.js';
 import { polygonArea } from '../core/geometry.js';
 import { fmtArea, fmtSotki, fmtElev } from '../core/format.js';
-import { LEVEL_KINDS, MAX_REPEAT, getLevel, levelWallHeight, canRepeat, kneeWall, isBasement, levelElevation, levelTop, renumberLevels, repeatOf } from './project.js';
+import { LEVEL_KINDS, MAX_LEAN, MAX_REPEAT, canLean, settleLean, getLevel, levelWallHeight, canRepeat, kneeWall, isBasement, levelElevation, levelTop, renumberLevels, repeatOf } from './project.js';
 import {
   COLORS,
   FLOOR_MATERIALS,
@@ -42,6 +42,9 @@ import { siteGeo } from '../geometry/sun.js';
 import { wallLength } from './operations.js';
 import { WALL_TYPES, isBearing, wallTypeGroups, wallTypeId, wallType, finishOptions, wallSideFinish } from './wallTypes.js';
 import { computeWallGeometry } from '../geometry/wallGeometry.js';
+import { sideWalls } from '../geometry/lean.js';
+import { withRoofs } from './massing.js';
+import { setLevelLean, setWallLean } from './leanFit.js';
 import { propFields } from './itemProps.js';
 import { wallSides, sideLabel } from '../geometry/wallSides.js';
 
@@ -213,6 +216,14 @@ export const SCHEMAS = {
       ...num('height', 'Высота', { min: 0.3, max: 12, bulk: true }),
       placeholder: 'как у этажа',
       allowEmpty: true,
+    },
+    {
+      ...num('lean', 'Наклон этой стороны', { min: -MAX_LEAN, max: MAX_LEAN, step: 0.1, hint: 'Верх стены уходит наружу на столько за этаж, с минусом — внутрь; 0 — отвесная. Меняется вся сторона дома, крыша — вслед за ней' }),
+      placeholder: 'как у этажа',
+      allowEmpty: true,
+      get: (w) => (Number.isFinite(w.lean) ? w.lean : null),
+      set: (w, v, p) => withRoofs(p, w.levelId, () => setWallLean(p, w, v)),
+      visible: (w, p) => sideWalls(p, w).length > 0,
     },
     ...wallSideFields('A'),
     ...wallSideFields('B'),
@@ -496,6 +507,7 @@ export const LEVEL_SCHEMA = [
     set: (l, v, p) => {
       if (v > 1) l.repeat = Math.round(v);
       else delete l.repeat;
+      settleLean(p, l);
       renumberLevels(p);
     },
   }),
@@ -518,6 +530,15 @@ export const LEVEL_SCHEMA = [
     visible: (l) => l.kind === 'basement',
   }),
   num('slab', 'Толщина перекрытия', { min: 0.1, max: 0.6 }),
+  num('lean', 'Наклон наружных стен', {
+    min: -MAX_LEAN,
+    max: MAX_LEAN,
+    step: 0.1,
+    hint: 'На сколько верх стен уходит наружу за высоту этажа; с минусом — внутрь. План этажа — это его пол, верх показан тонким пунктиром. Своё число у стороны дома — в свойствах стены',
+    get: (l) => l.lean || 0,
+    set: (l, v, p) => withRoofs(p, l.id, () => setLevelLean(l, v)),
+    visible: (l, p) => canLean(p, l),
+  }),
   select('terraceRail', 'Ограда террасы на уступе', TERRACE_RAILS, {
     get: (l) => terraceRail(l),
     set: (l, v) => (v === 'glass' ? delete l.terraceRail : (l.terraceRail = v)),

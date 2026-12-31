@@ -4,10 +4,12 @@
  * Желоб идёт по карнизу там, где тот ничем не накрыт: у дома из нескольких крыш
  * (Г-, Т-образный) скат крыла уходит под кровлю главного объёма — там желоба нет.
  * Трубы — у свободных концов карниза, по стене; на длинном карнизе — с обеих сторон.
- * Короткие верхние карнизы (вальмы полувальмовой крыши) — только желоб.
+ * Короткие верхние карнизы (вальмы полувальмовой крыши) — только желоб. Под крышей наклонные стены — тоже:
+ * отвесная труба прошла бы сквозь них или повисла в воздухе, вода уходит внутренним стояком.
  */
 import { roofGeometry, roofPlanes, roofHeightAt } from './roofGeometry.js';
-import { levelTop } from '../model/project.js';
+import { levelIndex, levelTop } from '../model/project.js';
+import { levelLean } from './lean.js';
 
 export const GUTTER_R = 0.07; // радиус желоба
 export const PIPE_R = 0.045; // радиус трубы
@@ -27,6 +29,7 @@ export function roofGutters(project, roof) {
   const { eaves } = roofGeometry(roof, H);
   if (!eaves.length) return out;
   const others = project.roofs.filter((r) => r !== roof && r.id !== roof.id && r.type !== 'flat').map((r) => roofPlanes(r, levelTop(project, r.levelId)));
+  const leans = project.levels.some((l, i) => i <= levelIndex(project, roof.levelId) && levelLean(project, l.id));
   const lowest = Math.min(...eaves.map((e) => e.a.y));
   // у гранёной крыши карниз — много коротких кусков: труба одна на 7 м, а не на каждой грани
   let since = Infinity;
@@ -55,7 +58,7 @@ export function roofGutters(project, roof) {
       if (len < 0.4) continue;
       out.gutters.push([a, b]);
       out.length += len;
-      if (!main) continue;
+      if (!main || leans) continue;
       if (roof.contour) {
         since += len;
         if (since < 7) continue;

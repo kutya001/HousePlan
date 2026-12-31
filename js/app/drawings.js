@@ -5,6 +5,8 @@
  * Здесь только картинки и данные листов; вёрстка — в ui/DrawingsView.js.
  */
 import { applyCanvasTheme, THEME } from '../editor/render/theme.js';
+import { levelLean } from '../geometry/lean.js';
+import { sliceSolid } from '../geometry/convexSolid.js';
 import { pointOnWall, computeWallGeometry, wallPieces3D } from '../geometry/wallGeometry.js';
 import { roofPlanes } from '../geometry/roofGeometry.js';
 import { roofSurfaceAt } from '../geometry/roofSurface.js';
@@ -39,6 +41,7 @@ export function fmtMark(v) {
 export function houseBBox(project) {
   const pts = [];
   for (const w of project.walls) pts.push({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 });
+  for (const l of project.levels) pts.push(...(levelLean(project, l.id)?.tops.flat() || []));
   for (const r of project.roofs) pts.push(...roofGeometry(r, 0).plan.outline);
   if (!pts.length) return null;
   return bboxOf(pts);
@@ -484,8 +487,18 @@ export function sectionCuts(source, sec) {
     const base = levelElevation(project, level.id);
     const attic = isAttic(level) && project.roofs.some((r) => r.levelId === level.id);
     const geoms = computeWallGeometry(project.walls.filter((w) => w.levelId === level.id));
+    const lean = levelLean(project, level.id);
     for (const g of geoms.values()) {
       const H = wallHeight(project, g.wall);
+      if (lean) {
+        // наклонные стены и срезанные ими перегородки — настоящим сечением тел
+        const plane = { x: sec.n.x, y: 0, z: sec.n.y, c: -(sec.n.x * sec.p.x + sec.n.y * sec.p.y) };
+        for (const { solid } of lean.wallSolids(g, opsByWall.get(g.wall.id) || [], H)) {
+          const cut = sliceSolid(solid, plane);
+          if (cut) shapes.push(cut.map(([x, y, z]) => [{ x, y: z }, y]));
+        }
+        continue;
+      }
       for (const piece of wallPieces3D(g, opsByWall.get(g.wall.id) || [], H)) {
         for (const [t0, t1] of lineIntervals(piece.poly, sec.p, u)) {
           let y1 = base + piece.y1;
@@ -504,7 +517,10 @@ export function sectionCuts(source, sec) {
     for (const room of project.rooms.filter((r) => r.levelId === level.id)) {
       let iv = lineIntervals(room.points, sec.p, u);
       for (const hole of holes) iv = subtractIntervals(iv, lineIntervals(hole, sec.p, u));
-      for (const [t0, t1] of iv) shapes.push(rect(t0, t1, y0, base));
+      // над наклонными стенами торец плиты отступает вместе с ними
+      const under = below && levelLean(project, below.id);
+      const low = (t) => (under ? (([x, , z]) => ({ x, y: z }))(under.along([at(t).x, 0, at(t).y], 1, under.part(y0))) : at(t));
+      for (const [t0, t1] of iv) shapes.push([[low(t0), y0], [low(t1), y0], [at(t1), base], [at(t0), base]]);
     }
   });
   // кровля — полоса толщиной ~22 см по верху ската

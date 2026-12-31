@@ -63,7 +63,7 @@ export function buildContextItems(app, { hit, world }) {
       { label: 'Показать весь дом', icon: 'fit', kbd: 'Home', onClick: () => app.editor.fitToContent() },
       { label: 'Новая стена отсюда', icon: 'wall', onClick: () => app.editor.setTool('wall') },
       app.project.walls.length ? { label: 'Сетка колонн и балок…', icon: 'grid', onClick: () => openGridDialog(app) } : null,
-      app.project.walls.length ? { label: 'Форма этажей: уступы, поворот…', icon: 'layers', onClick: () => openFloorsDialog(app) } : null,
+      app.project.walls.length ? { label: 'Форма этажей: уступы, поворот, наклон…', icon: 'layers', onClick: () => openFloorsDialog(app) } : null,
       app.project.walls.length ? { label: 'Скруглить углы здания…', icon: 'arch', onClick: () => openCornersDialog(app) } : null,
       walkHere,
       spawnHere,

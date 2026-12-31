@@ -14,6 +14,7 @@ import { wallSides } from '../../geometry/wallSides.js';
 import { levelFootprints } from '../../geometry/roomDetect.js';
 import { insetPolygon, polygonSignedArea } from '../../core/geometry.js';
 import { bar } from './buildRoof.js';
+import { moveGeometry } from '../leanMesh.js';
 
 export const EPS = 0.012; // грани стен в одной плоскости
 
@@ -32,7 +33,8 @@ export function newBins() {
   };
 }
 
-export function pushGroup(out, bins, index, isRoof) {
+/** move — сдвиг вершин вслед за наклонной стеной (geometry/lean.js). */
+export function pushGroup(out, bins, index, isRoof, move = null) {
   const group = new THREE.Group();
   group.name = 'house-details';
   // детали снаружи: комнатный свет (daylight.js) им не нужен
@@ -40,6 +42,7 @@ export function pushGroup(out, bins, index, isRoof) {
   for (const { look, geos } of bins.map.values()) {
     let g = mergeGeometries(geos);
     if (!g) continue;
+    if (move) g = moveGeometry(g, move);
     if (look.map && TEX.on) g = planarUV(g);
     const m = mesh(g, look.glow ? lampGlowMat : mat(look.color, { roughness: look.roughness, metalness: look.metalness, map: look.map }), null, { cast: look.cast ?? true });
     // клик проходит сквозь детали — выделяется стена или крыша под ними

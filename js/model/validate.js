@@ -10,6 +10,9 @@
  * Чистые функции без DOM: работают в редакторе, при импорте и в тестах.
  * Каждая проблема: { id, level: 'error' | 'warn', title, text, levelId, refs, at, area, fix }.
  */
+import { solidRange, solidShadow } from '../geometry/convexSolid.js';
+import { levelLean } from '../geometry/lean.js';
+import { leanNotes } from './leanFit.js';
 import { computeWallGeometry, wallPieces3D, clipWallRange, pointOnWall } from '../geometry/wallGeometry.js';
 import { stairLayout } from '../geometry/stairGeometry.js';
 import { levelFootprints, levelYards } from '../geometry/roomDetect.js';
@@ -271,6 +274,7 @@ export function checkProject(project) {
     checkDoors(project, level, geoms, rooms, [...items, ...pillars], shapes, stairs, lid, push, ground);
     checkOpenings(project, geoms, openingsByWall, lid, push);
     checkAtticOpenings(project, level, geoms, openingsByWall, lid, push);
+    for (const note of leanNotes(project, lid)) push({ ...note, levelId: lid });
     checkWallsDuplicate(geoms, lid, push);
     checkWallCrossings(geoms, lid, push);
     checkBuildings(project, lid, push);
@@ -481,20 +485,30 @@ function checkItemPairs(items, shapes, lid, push) {
 /** Ограждение в открытом проёме наружной стены верхнего этажа (лоджия, балкон): там и должно стоять. */
 const guardsArch = (it, o, wall, upper) => upper && o.kind === 'arch' && wall.kind === 'exterior' && it.type.startsWith('railing');
 
+/** Часть наклонного тела на высотах предмета — как обычный кусок стены. */
+function leanPiece(solid, base, sh) {
+  const [y0, y1] = solidRange(solid).map((y) => y - base);
+  const poly = solidShadow(solid, base + Math.max(y0, sh.y0), base + Math.min(y1, sh.y1));
+  return poly.length > 2 && { y0, y1, poly: ccw(poly) };
+}
+
 /** Предметы в стенах и в дверных проёмах. */
 function checkItemsWalls(project, items, shapes, geoms, openingsByWall, lid, push) {
+  const lean = levelLean(project, lid);
   const upper = levelIndex(project, lid) > levelIndex(project, groundLevel(project).id);
   for (const g of geoms.values()) {
     const ops = openingsByWall.get(g.wall.id) || [];
     const h = wallHeight(project, g.wall);
-    const pieces = wallPieces3D(g, ops, h).map((p) => ({ ...p, poly: ccw(hull(p.poly)) }));
-    const wb = boxOf(g.poly);
+    // у наклонной стены на каждой высоте своё место
+    const tilted = lean?.wallSolids(g, ops, h).map((p) => p.solid);
+    const pieces = tilted ? null : wallPieces3D(g, ops, h).map((p) => ({ ...p, poly: ccw(hull(p.poly)) }));
+    const wb = tilted ? boxOf([...g.poly, ...tilted.flat(2).map((p) => ({ x: p[0], y: p[2] }))]) : boxOf(g.poly);
     for (const it of items) {
       if (isSoft(it)) continue;
       const sh = shapes.get(it.id);
       if (!boxesMeet(wb, boxOf(sh.outline))) continue;
       let worst = null;
-      for (const pc of pieces) {
+      for (const pc of pieces || tilted.map((s) => leanPiece(s, lean.base, sh)).filter(Boolean)) {
         if (Math.min(sh.y1, pc.y1) - Math.max(sh.y0, pc.y0) <= 0.01) continue;
         const r = deepest(sh.parts, [pc.poly]);
         if (r && r.depth > TOL && (!worst || r.depth > worst.depth)) worst = r;

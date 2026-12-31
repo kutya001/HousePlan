@@ -9,7 +9,8 @@ import { PARAPET_T, TERRACE_RAIL_H, openSlabs, terraceLook } from '../../geometr
 import { levelBelow, repeatOf } from '../../model/project.js';
 import { railLook, terraceRail } from '../../model/railings.js';
 import { wallType } from '../../model/wallTypes.js';
-import { CEILING_T, FLOOR_LIFT } from './buildStructure.js';
+import { CEILING_T, FLOOR_LIFT, underLean } from './buildStructure.js';
+import { moveGeometry } from '../leanMesh.js';
 import { facadeLook } from './buildRoof.js';
 import { railingMesh } from './railing.js';
 
@@ -28,8 +29,10 @@ export function buildOpenSlabs(project, level, base) {
   const group = new THREE.Group();
   group.name = 'open-slabs';
   const y0 = base - ((repeatOf(project, level) > 1 ? level : levelBelow(project, level.id))?.slab ?? 0.25);
+  const lean = underLean(project, levelBelow(project, level.id));
   const put = (parts, from, to, material, uv = true) => {
-    const geo = mergeGeometries(parts.map((p) => extrudePolygon(p.outer, from, to, p.holes)).filter(Boolean));
+    let geo = mergeGeometries(parts.map((p) => extrudePolygon(p.outer, from, to, p.holes)).filter(Boolean));
+    if (geo && lean) geo = moveGeometry(geo, lean);
     if (geo) group.add(mesh(uv && TEX.on ? planarUV(geo) : geo, material));
   };
   put(s.decks, y0 + CEILING_T, base + FLOOR_LIFT, mat(DECK_COLOR, { roughness: 0.85, map: 'tile' }));

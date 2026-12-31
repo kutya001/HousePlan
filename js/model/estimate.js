@@ -20,6 +20,7 @@ import { floorGuards, floorShare } from '../geometry/floorHoles.js';
 import { isEscalator } from '../geometry/escalator.js';
 import { isGlassLift, isLift, liftKind } from '../geometry/lift.js';
 import { roomWindowDirections } from '../geometry/orientation.js';
+import { leanArea, levelLean, topWalls } from '../geometry/lean.js';
 import { openSlabs } from '../geometry/openSlabs.js';
 import { roofYards } from '../geometry/roofClip.js';
 import { terraceRail } from './railings.js';
@@ -371,7 +372,9 @@ export function computeEstimate(project) {
   const times = repeats(project);
   const voidArea = (lid) => voidsOf(project, lid).reduce((s, v) => s + polygonArea(v.points), 0);
   const count = (list) => list.reduce((n, e) => n + times(e.levelId), 0);
-  const footprintArea = (lid) => levelFootprints(project.walls.filter((w) => w.levelId === lid)).reduce((s, p) => s + polygonArea(p), 0) - levelYards(project, lid).reduce((s, y) => s + polygonArea(y.open), 0);
+  const leans = new Map(levels.map((l) => [l.id, levelLean(project, l.id)]));
+  // контур этажа по полу; у наклонных стен перекрытие над этажом лежит на верхнем контуре
+  const footprintArea = (lid, top = false) => levelFootprints(top && leans.get(lid) ? topWalls(project, lid) : project.walls.filter((w) => w.levelId === lid)).reduce((s, p) => s + polygonArea(p), 0) - levelYards(project, lid).reduce((s, y) => s + polygonArea(y.open), 0);
 
   // ── Фундамент ──
   const fnd = sec('Фундамент и земляные работы');
@@ -452,10 +455,12 @@ export function computeEstimate(project) {
       const H = wallHeight(project, w);
       const ops = opsByWall.get(w.id) || [];
       const open = ops.reduce((s, o) => s + OPENING_AREA(o), 0);
-      const gross = wallAreaClipped(project, g, base, H);
-      const net = Math.max(0, gross - open);
+      // у наклонной стены отделка идёт по скату, а толщина мерится поперёк плана
+      const tilted = leans.get(level.id) && leanArea(leans.get(level.id), g, ops, H);
+      const net = tilted ? tilted.solid : Math.max(0, wallAreaClipped(project, g, base, H) - open);
+      const face = net * (tilted?.slope || 1);
       const below = underground && w.kind === 'exterior'; // стены подвала — в бетоне фундамента
-      if (!below) bump(byType, wallTypeId(w), n * (t.unit === 'm3' ? net * w.thickness : net));
+      if (!below) bump(byType, wallTypeId(w), n * (t.unit === 'm3' ? net * w.thickness : face));
       if (t.bearing) lintels += n * ops.filter((o) => w.kind !== 'exterior' || o.kind !== 'arch').length;
       // отделка каждой стороны; «родная» поверхность (брус, бревно, стекло) отделки не требует
       const side = sides.get(w.id);
@@ -464,7 +469,7 @@ export function computeEstimate(project) {
         if (below && outside) continue;
         const f = wallSideFinish(w, k, { outside, facade: project.facade || 'plaster' }).finish;
         if (NATIVE_FINISH.has(f) && f === (outside ? t.out : t.in) && !w[`finish${k}`]) continue;
-        bump(outside ? outFinish : inFinish, f, n * net);
+        bump(outside ? outFinish : inFinish, f, n * face);
       }
     }
   }
@@ -481,7 +486,7 @@ export function computeEstimate(project) {
   levels.forEach((level, i) => {
     if (i > 0) {
       const edges = openSlabs(project, level.id);
-      slab += Math.max(0, footprintArea(levels[i - 1].id) + (edges?.over || 0) - voidArea(level.id)) * (level.slab ?? 0.25);
+      slab += Math.max(0, footprintArea(levels[i - 1].id, true) + (edges?.over || 0) - voidArea(level.id)) * (level.slab ?? 0.25);
       decks += edges?.area || 0;
       deckRails += terraceRail(level) === 'none' || !edges ? 0 : edges.rails.reduce((s, l) => s + l.slice(1).reduce((q, p, k) => q + dist(p, l[k]), 0), 0);
       soffits += edges?.over || 0;
@@ -544,7 +549,12 @@ export function computeEstimate(project) {
   const plain = (inFinish.get('plaster') || 0) + (inFinish.get('paint') || 0);
   row(fin, 'int_finish', 'Стены внутри: штукатурка и покраска', plain, 'м²');
   for (const [f, area] of inFinish) if (f !== 'plaster' && f !== 'paint') row(fin, `int_${f}`, `Стены внутри: ${WALL_FINISHES[f].name.toLowerCase()}`, area, 'м²');
-  row(fin, 'ceiling', 'Потолки', screed, 'м²');
+  // под наклонными стенами потолок не такой, как пол
+  const more = project.rooms.reduce((s, r) => {
+    const lean = leans.get(r.levelId);
+    return lean ? s + lean.room(r.points, 1).reduce((a, p) => a + polygonArea(p.outer), 0) - polygonArea(r.points) : s;
+  }, 0);
+  row(fin, 'ceiling', 'Потолки', screed + more, 'м²');
 
   // ── Окна, двери, лестницы ──
   const od = sec('Окна, двери, лестницы');
@@ -562,7 +572,9 @@ export function computeEstimate(project) {
     if (!wallKind.has(o.wallId)) continue;
     const n = wallTimes.get(o.wallId);
     if (o.kind === 'window') {
-      winArea += n * OPENING_AREA(o);
+      const w = project.walls.find((x) => x.id === o.wallId);
+      const side = leans.get(w.levelId)?.edgeOf(w.id);
+      winArea += n * OPENING_AREA(o) * (side ? leans.get(w.levelId).slope(side) : 1);
       winCount += n;
     } else if (o.kind === 'door') {
       if (isGate(o)) gates[o.style] = (gates[o.style] || 0) + n;

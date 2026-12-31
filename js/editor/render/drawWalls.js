@@ -18,6 +18,21 @@ export function openingsByWall(project) {
   return map;
 }
 
+/** Верх наклонных стен — тонким пунктиром: план остаётся планом пола. */
+export function drawLeanTop(ctx, r) {
+  const tops = r.editor.leanFor(r.levelId);
+  if (!tops) return;
+  ctx.save();
+  ctx.strokeStyle = THEME.dim;
+  ctx.lineWidth = r.px(1);
+  ctx.setLineDash([r.px(7), r.px(4)]);
+  for (const t of tops) {
+    r.path(ctx, t);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawWalls(ctx, r) {
   const byWall = openingsByWall(r.project);
   const pieces = [];

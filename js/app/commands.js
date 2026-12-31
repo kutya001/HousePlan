@@ -7,7 +7,7 @@ import { unpackPhotos } from '../io/photoStore.js';
 import { getEntity, removeEntity, removeLevel, renumberLevels, levelIndex, createEmptyProject, normalizeProject, SITE_LEVEL, groundLevel, levelAbove } from '../model/project.js';
 import { duplicateEntities, collectMoveRefs, setAutoRoofs, splitRoomInHalf, addBasementLevel, addAtticLevel, addFloorLevel, addTypicalLevel, detachTopStorey, settleGround } from '../model/operations.js';
 import { arcWall, columnGrid, outwardSign, setGlassFacade } from '../model/shapes.js';
-import { combineOutline, lostText, massLevels, roundCorners, transformFloors } from '../model/massing.js';
+import { combineOutline, lostText, massLevels, roundCorners, seatOnLean, transformFloors } from '../model/massing.js';
 import { fmtLen } from '../core/format.js';
 import { addBridge, twinLift, voidOverRoom } from '../model/atrium.js';
 import { createRoom } from '../model/factories.js';
@@ -227,7 +227,10 @@ export class Commands {
   /** mode: 'exterior' — копировать наружные стены, 'all' — всю планировку, 'empty' — пустой. */
   addLevel(mode = 'exterior') {
     let lvl;
-    this.store.commit((p) => (lvl = addFloorLevel(p, mode)));
+    this.store.commit((p) => {
+      lvl = addFloorLevel(p, mode);
+      if (mode === 'all') seatOnLean(p, lvl.id);
+    });
     this.state.setLevel(lvl.id);
     this.app.toast(mode === 'empty' ? 'Добавлен пустой этаж' : 'Этаж добавлен, наружные стены скопированы');
   }
@@ -235,7 +238,10 @@ export class Commands {
   /** Типовой этаж: рисуется один раз, а в доме повторяется. */
   addTypicalLevel() {
     let lvl;
-    this.store.commit((p) => (lvl = addTypicalLevel(p)));
+    this.store.commit((p) => {
+      lvl = addTypicalLevel(p);
+      seatOnLean(p, lvl.id);
+    });
     this.state.setLevel(lvl.id);
     this.app.toast('Типовой этаж добавлен и повторён 5 раз. Сколько их — «Повторов по высоте» в свойствах этажа', 'info', this._undoAction());
   }
